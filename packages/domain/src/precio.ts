@@ -111,7 +111,7 @@ export interface CosteLinea {
  * Coste de compra que se envía a Siweb360 para el proveedor de la recepción (specs/016), en céntimos como
  * `cost_cents` de la variante. Por defecto el precio de coste (con RE) y, si no existe, el neto; con
  * `coste_proveedor_base: precio_neto` primero el neto. `null` si no hay un coste positivo: nunca se envía 0 ni
- * se borra un coste existente. TODO(decision D-15).
+ * se borra un coste existente (decisión D-15: por defecto `precio_coste`).
  */
 export function costeProveedorCents(
   linea: CosteLinea,

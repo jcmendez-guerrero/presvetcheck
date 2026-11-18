@@ -43,7 +43,8 @@ proveedores ya vinculados a ese producto.
 ## D5. Estado «proveedor sin resolver»
 - **Decisión**: nuevo valor `needs_supplier` en `outbox.status` (columna `text`, sin migración de esquema). El
   dispatcher no lo toma; se reactiva (`pending`) cuando se vincula el proveedor (acción de administración) o por un
-  barrido diario que reintenta la resolución. Visible en `/api/admin/outbox` (ya admite filtro por estado).
+  barrido diario que reintenta la resolución (`REINTENTO_PROVEEDOR_MS`, 24 h; si Siweb360 no respondió al
+  identificar al proveedor, el reintento es a los 30 min: `REINTENTO_PROVEEDOR_RED_MS`). Visible en `/api/admin/outbox` (ya admite filtro por estado).
 - **Razón**: no es un envío dudoso (`needs_reconciliation`: sí se envió) ni un fallo definitivo (`failed`): no se
   envió nada y puede resolverse. Mantiene la regla «timeout → `needs_reconciliation`, sin reintento automático».
 - **Alternativas**: dejarlo `pending` (reintenta y busca en cada ejecución: ruido); `failed` (pierde la reanudación).
@@ -56,9 +57,8 @@ proveedores ya vinculados a ese producto.
 
 ## D7. Valor enviado como coste del proveedor
 - **Decisión**: por defecto el mismo que la variante hoy: `precio_coste ?? precio_neto_compra`, en céntimos. Se
-  expone como configuración `coste_proveedor_base` en `config/rules/precios.v1.yaml` (`precio_coste` | `precio_neto`)
-  con `TODO(decision D-15)`, porque el coste de compra de un proveedor suele ser el neto (sin RE).
-- **Razón**: la spec lo deja abierto (Assumptions); cambiarlo no requiere código. **Pendiente de decisión del dueño (D-15, registrada en `SPEC.md` §13 y `docs/dudas.md`).**
+  expone como configuración `coste_proveedor_base` en `config/rules/precios.v1.yaml` (`precio_coste` | `precio_neto`).
+- **Razón**: la spec lo deja abierto (Assumptions); cambiarlo no requiere código. **Decidido (D-15, 2026-11-19): `precio_coste`, con RE; ver `SPEC.md` §13.**
 
 ## D8. Idempotencia y reintentos
 - 4xx → `failed` (p. ej. 404 de contacto/producto, 400); timeout, red, 5xx o respuesta no interpretable →

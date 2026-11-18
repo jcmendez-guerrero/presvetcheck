@@ -597,7 +597,7 @@ inventory/movements`, specs/011, ADR-18): las entradas con la marca `MMX-REC-` e
 
 #### 5.2.5 Outbox e idempotencia
 
-- Tabla `outbox` con `operation`, `payload`, `idempotency_key` (`MMX-{entidad}-{id}-{n}`), `status ∈ {pending, sent, failed, needs_reconciliation}`, intentos y último error.
+- Tabla `outbox` con `operation`, `payload`, `idempotency_key` (`MMX-{entidad}-{id}-{n}`), `status ∈ {pending, sent, failed, needs_reconciliation, needs_supplier, resolved_manually}`, intentos y último error.
 - La clave de idempotencia viaja en `notes` del ajuste. Ante un **timeout o respuesta ambigua** la operación pasa a
   `needs_reconciliation` y **nunca se reintenta sola**. El dispatcher la busca en el historial de movimientos (`GET
 inventory/movements`, igualdad exacta de `notes`) a los 10 minutos y cada 15 durante 24 h: si aparece una vez se da
@@ -613,7 +613,7 @@ inventory/movements`, igualdad exacta de `notes`) a los 10 minutos y cada 15 dur
   producto → búsqueda por nombre con CIF del detalle del contacto (la lista de contactos no trae CIF). Con una única
   coincidencia se recuerda en `distribuidor.siweb_contact_id`; si no, la fila queda en `needs_supplier` (no se envía nada,
   motivo en `last_error`), visible en administración y en la recepción, y se reactiva al vincular el proveedor o en el
-  barrido diario. Valor enviado: `coste_proveedor_base` de `config/rules/precios.v1.yaml`, **TODO(decision D-15)**.
+  barrido diario. Valor enviado: `coste_proveedor_base` de `config/rules/precios.v1.yaml`, Decisión D-15: `precio_coste` (ver §13).
 
 ### 5.3 Extracción de recetas (`packages/extraction`)
 
@@ -903,7 +903,7 @@ Script `apps/worker/src/spikes/siweb-write-check.ts`. Como solo existe el almac�
 | D-14  | ~~Plataformas de receta electrónica~~ **RESUELTA:** semilla con GeneraRecetas, recetas.vet, Prescrivet y Recevet; marcar `reconocida_mapa` tras contrastar con el listado publicado por el MAPA                                                                                 | —                                                          | JC                                    |
 | D-11b | ~~Ticket multi-receta (1:N)~~ **RESUELTA:** asociación explícita de un ticket de Siweb360 a múltiples recetas (`ticket_receta`), con validación consolidada bloqueante por exceso dispensado (`conciliarTicketMultiReceta`, specs/004)                                          | —                                                          | JC                                    |
 | D-14b | ~~Modo retrospectivo (formación)~~ **RESUELTA:** configurable con `RETROSPECTIVE_DISPENSATION_MODE=enabled`, valida salidas históricas (`sale_shipment`) de Siweb360 y registra evidencia en `evidencia_stock_retrospectiva` (specs/004)                                        | —                                                          | JC                                    |
-| D-15  | Valor que se envía a Siweb360 como **coste de compra del proveedor** al recibir mercancía (specs/016): ¿precio de coste con recargo de equivalencia o precio neto de compra? Se configura con `coste_proveedor_base` en `config/rules/precios.v1.yaml`. **TODO(decision D-15)** | `precio_coste` (con RE, igual que el coste de la variante) | JC                                    |
+| D-15  | ~~Coste de compra del proveedor~~ **RESUELTA (2026-11-19):** el valor enviado a Siweb360 como coste de compra del proveedor al recibir mercancía (specs/016) es `precio_coste` (con recargo de equivalencia, igual que el coste de la variante); sigue siendo configurable con `coste_proveedor_base` en `config/rules/precios.v1.yaml` | `precio_coste` (con RE, igual que el coste de la variante) | JC                                    |
 
 ---
 

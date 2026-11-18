@@ -108,7 +108,7 @@ export class OutboxService {
       almacenId: () => Promise<number>;
       /** Fecha de la última prueba de escritura superada (o null). */
       pruebaVigente: () => Promise<Date | null>;
-      /** `coste_proveedor_base` de `config/rules/precios.v1.yaml` (TODO(decision D-15)); por defecto `precio_coste`. */
+      /** `coste_proveedor_base` de `config/rules/precios.v1.yaml` (decisión D-15: `precio_coste`). */
       costeProveedorBase?: 'precio_coste' | 'precio_neto';
     },
     private readonly opts: { now?: () => Date; log?: (m: string, d?: Record<string, unknown>) => void } = {},

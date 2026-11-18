@@ -157,7 +157,8 @@ supplier's cost in Siweb360 is always updated, and describe only what the tick s
   the receipt and its stock entries normally, and make the pending update and its cause visible to staff.
 - **FR-007**: A pending update MUST be sent once, with the receipt's own cost, without staff re-entering the
   receipt: immediately when an administrator links the supplier, and otherwise on the next daily automatic retry
-  of the supplier lookup.
+  of the supplier lookup. If Siweb360 does not respond while identifying the supplier (network failure or 5xx),
+  the lookup is retried after 30 minutes instead, because nothing is wrong with the supplier data itself.
 - **FR-008**: Lines not yet linked to a Siweb360 product MUST get their supplier-cost update queued when they are
   linked, regardless of the tick.
 - **FR-009**: A given receipt line MUST result in at most one supplier-cost update, even if finalisation, the
@@ -210,8 +211,8 @@ supplier's cost in Siweb360 is always updated, and describe only what the tick s
 - Looking up a supplier by tax ID uses the contact search Siweb360 already offers; a match is a contact of type
   supplier with the same normalised tax ID.
 - The value sent as supplier cost is the same as for the variant cost today (cost price, else net purchase price).
-  Whether it should be the net purchase price instead is an open decision (D-15) implemented as configuration with
-  that default, so it can change without changing this scope.
+  Decision D-15 (resolved 2026-11-19): keep the cost price; the net purchase price remains selectable by configuration
+  without changing this scope.
 - The tick is neither removed nor renamed; it keeps governing the variant's general cost and the app's reference
   cost used in the weekly cost report.
 - "Without prices" finalisation and the write-mode / write-test safeguards are intentional and stay as they are.

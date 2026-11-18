@@ -34,6 +34,9 @@ pending ──envío ok──────────────▶ sent
    │ └─proveedor no resuelto────▶ needs_supplier ──vincular proveedor / barrido diario──▶ pending
 ```
 
+`needs_supplier` reintenta la resolución a las 24 h (`REINTENTO_PROVEEDOR_MS`), o a los 30 min si Siweb360 no
+respondió al identificar al proveedor (`REINTENTO_PROVEEDOR_RED_MS`, `last_error = SIWEB_NO_DISPONIBLE`).
+
 `needs_supplier` guarda en `last_error` el motivo estable: `SIN_CIF`, `SIN_COINCIDENCIA`, `VARIAS_COINCIDENCIAS`,
 `PROVEEDOR_INEXISTENTE` (el código se traduce a español en la UI).
 
