@@ -15,11 +15,11 @@
     "@mmx/domain": "workspace:*",
     "@mmx/shared": "workspace:*",
     "drizzle-orm": "^0.45.4",
-    "yauzl": "3.2.1",
+    "yauzl": "3.4.0",
     "zod": "^4.0.5"
   },
   "devDependencies": {
-    "@types/yauzl": "2.10.3",
+    "@types/yauzl": "3.4.0",
     "msw": "^2.10.0",
     "tsx": "^4.20.0"
   }

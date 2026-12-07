@@ -18,7 +18,7 @@
     "drizzle-orm": "^0.45.4",
     "@azure/identity": "^4.14.1",
     "@azure/storage-blob": "^12.27.0",
-    "nodemailer": "^10.3.1"
+    "nodemailer": "^10.6.1"
   },
   "devDependencies": {
     "@testcontainers/postgresql": "^11.14.0",
