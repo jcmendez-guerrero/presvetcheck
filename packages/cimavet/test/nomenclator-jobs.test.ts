@@ -279,9 +279,8 @@ describe('jobs de sincronización', () => {
         return new HttpResponse(null, { status: 404 });
       }),
     );
-    // Las pruebas anteriores verifican con la fecha real: «ahora» va 30 días por delante para que estén caducados.
-    const en30Dias = new Date(Date.now() + 30 * 86_400_000);
-    const r = await jobCimavetFull({ client, repo, now: () => en30Dias, limite: 5 });
+    // Fecha lejana: la carga del Nomenclátor sin `now` fecha la caché con el día real y debe contar como antigua.
+    const r = await jobCimavetFull({ client, repo, now: () => new Date('2099-01-01T02:00:00Z'), limite: 5 });
     expect(r).toMatchObject({ maestras: 3, refrescados: 0, noEncontrados: 5, errores: 0 });
     expect(medicamentos).toBe(5);
   });
