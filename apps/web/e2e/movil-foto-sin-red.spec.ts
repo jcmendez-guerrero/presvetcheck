@@ -25,12 +25,17 @@ async function movilEmparejado(page: Page, browser: Browser) {
 }
 
 test.describe('foto del código sin red', () => {
-  test('con el lector ya cargado se lee sin red y se avisa de que no se ha enviado', async ({ page, browser }) => {
+  test('con el lector ya cargado se lee sin red y se avisa de que no se ha enviado', async ({
+    page,
+    browser,
+  }) => {
     const { ctx, movil } = await movilEmparejado(page, browser);
     const buffer = await foto();
     let n = 0;
     const leer = () =>
-      movil.getByLabel('Foto del código').setInputFiles({ name: `dm-${++n}.png`, mimeType: 'image/png', buffer });
+      movil
+        .getByLabel('Foto del código')
+        .setInputFiles({ name: `dm-${++n}.png`, mimeType: 'image/png', buffer });
     await leer();
     await expect(movil.getByText('Enviado', { exact: true })).toBeVisible({ timeout: 15_000 });
     await ctx.setOffline(true);
@@ -40,7 +45,10 @@ test.describe('foto del código sin red', () => {
     await ctx.close();
   });
 
-  test('si el lector no se puede cargar sin red, se explica en vez de quedarse callado', async ({ page, browser }) => {
+  test('si el lector no se puede cargar sin red, se explica en vez de quedarse callado', async ({
+    page,
+    browser,
+  }) => {
     const { ctx, movil } = await movilEmparejado(page, browser);
     await ctx.setOffline(true);
     await movil
