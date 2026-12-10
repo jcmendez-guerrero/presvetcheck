@@ -34,7 +34,7 @@ test('receta de compañía completa hasta la dispensación', async ({ page }) =>
 
   // Dispensación: lote FEFO y escaneo de un DataMatrix GS1 (lector HID simulado).
   await expect(page.getByTestId('lote-recomendado')).toHaveText('CLV-2611');
-  await page.getByTestId('campo-escaneo').fill('01084700057001681770113010CLV-2611');
+  await page.getByTestId('campo-escaneo').fill('01084700057001681766113010CLV-2611');
   await page.getByTestId('campo-escaneo').press('Enter');
   await expect(page.getByLabel('Lote').first()).toHaveValue('CLV-2611');
   await page.getByTestId('confirmar-dispensacion').click();
