@@ -868,7 +868,8 @@ export class RecetasService {
     if (formacion) {
       if (this.d.config.RETROSPECTIVE_DISPENSATION_MODE !== 'enabled')
         throw new DomainError('MODO_RETROSPECTIVO_DESHABILITADO');
-      if (!fechaFormacion) throw new DomainError('VALIDACION', 'Indica la fecha original en modo retrospectivo');
+      if (!fechaFormacion)
+        throw new DomainError('VALIDACION', 'Indica la fecha original en modo retrospectivo');
       if (fechaFormacion > hoyDe(this.d)) throw new DomainError('FECHA_ORIGINAL_INVALIDA');
     }
 
@@ -903,26 +904,27 @@ export class RecetasService {
       if (ctxL.medicamento && ctxL.presentacion) {
         const candidatos = await this.med.candidatos(ctxL.medicamento.nregistro, ctxL.presentacion.cn);
         // Alta manual y modo formación: la entrega ya ocurrió y el TPV ya descontó el stock; el de hoy no cuenta.
-        const stock = manual || formacion
-          ? {
-              stock: {
-                [ctxL.presentacion.cn]: [
-                  {
-                    lote: '(entregado)',
-                    caducidad: null,
-                    disponible: l.cantidadEnvases ?? 1,
-                    creadoAt: null,
-                    variantId: 0,
-                  },
-                ],
-              },
-              avisos: [],
-            }
-          : await this.leerStock(
-              ctxL.presentacion.cn,
-              ctxL.medicamento,
-              candidatos.map((x) => x.presentacion.cn),
-            );
+        const stock =
+          manual || formacion
+            ? {
+                stock: {
+                  [ctxL.presentacion.cn]: [
+                    {
+                      lote: '(entregado)',
+                      caducidad: null,
+                      disponible: l.cantidadEnvases ?? 1,
+                      creadoAt: null,
+                      variantId: 0,
+                    },
+                  ],
+                },
+                avisos: [],
+              }
+            : await this.leerStock(
+                ctxL.presentacion.cn,
+                ctxL.medicamento,
+                candidatos.map((x) => x.presentacion.cn),
+              );
         res = decidirLinea({
           linea: l.orden,
           incidencias: incs,
@@ -976,6 +978,11 @@ export class RecetasService {
           hoy: hoyDe(this.d),
           reglaVersion: ev.reglaVersion,
         });
+      }
+      // El lote «(entregado)» es ficticio: en formación no se recomienda ni se avisa de su caducidad.
+      if (formacion) {
+        const { lotes: _ficticio, ...evidencias } = res.evidencias;
+        res = { ...res, evidencias, motivos: res.motivos.filter((m) => m.code !== 'LOTE_SIN_CADUCIDAD') };
       }
       const soloPA = incs.some((i) => i.code === 'PRESCRIPCION_SOLO_PA');
       resultado.push({

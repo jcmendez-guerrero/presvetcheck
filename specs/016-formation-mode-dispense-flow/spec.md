@@ -106,6 +106,12 @@ unchanged.
 - Hard blocks unrelated to stock (expired prescription, wrong species, etc.) still apply in formation mode.
 - A formation case must never deduct stock or send any stock movement to Siweb360.
 
+## Clarifications
+
+### Session 2026-11-18
+
+- Q: How should the end-to-end browser test for formation mode (T024) get a Siweb360 sale on the original date? → A: A separate Playwright project with its own API server pointed at a small local Siweb360 stub (stock, warehouse, movements). Siweb360 has no development environment, so the stub is the only source of sales in tests; the real service is never called and the existing smoke test is untouched.
+
 ## Requirements *(mandatory)*
 
 ### Functional Requirements

@@ -19,7 +19,17 @@ export class RetrospectivoService {
       .where(eq(siwebVariantMap.cn, body.cn))
       .limit(1);
 
-    const variantId = mapa?.variantId ?? null;
+    let variantId = mapa?.variantId ?? null;
+    // En formación no se lee stock, así que un producto nunca relacionado se relaciona aquí: sin ello la venta
+    // existente se daría por inexistente.
+    if (!variantId && this.d.siweb?.resolver) {
+      try {
+        const res = await this.d.siweb.resolver.resolver(body.cn, null);
+        if (res.estado === 'MAPEADO') variantId = res.variantes[0]?.variantId ?? null;
+      } catch {
+        throw new DomainError('SIWEB_NO_DISPONIBLE');
+      }
+    }
     let movimientosRaw: Array<{
       id: number;
       variant_id: number;

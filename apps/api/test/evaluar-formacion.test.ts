@@ -61,6 +61,9 @@ describe('Evaluación en modo formación (specs/016)', () => {
     const linea = r.json.lineas[0];
     expect(linea.resultado.decision).toBe('DISPENSAR');
     expect(linea.resultado.evidencias.pedido ?? null).toBeNull();
+    // El lote ficticio no se muestra ni genera avisos.
+    expect(linea.resultado.evidencias.lotes).toBeUndefined();
+    expect(JSON.stringify(linea.resultado.motivos)).not.toContain('LOTE_SIN_CADUCIDAD');
     await app.close();
   });
 
@@ -319,6 +322,30 @@ describe('Ticket ya emitido en formación (specs/016, FR-005 y FR-010)', () => {
       encontradas: 0,
       requeridas: 1,
     });
+    await app.close();
+  });
+});
+
+describe('Producto aún sin relacionar con Siweb360 (specs/016, FR-002)', () => {
+  it('lo relaciona antes de mirar las ventas: no da la venta por inexistente', async () => {
+    const { app, deps, h } = await conSiweb({ RETROSPECTIVE_DISPENSATION_MODE: 'enabled' }, async () => [
+      venta(1),
+    ]);
+    await h.db.delete(siwebVariantMap);
+    const resolver = vi.fn(async () => ({
+      estado: 'MAPEADO',
+      variantes: [{ variantId: 9001, sku: 'NORBROOK-0001-CN570016', metodo: 'auto_sku' }],
+    }));
+    deps.siweb = { ...deps.siweb, resolver: { resolver } } as never;
+    const id = await crearReceta(app);
+    await confirmar(app, id, (base) => ({
+      ...recetaCorrecta('R-SIN-MAPEO')(base),
+      modo: 'retrospectivo',
+      fechaOriginal: FECHA,
+    }));
+    const r = await api(app, 'dev-empleado', 'POST', `/api/recetas/${id}/evaluar`, {});
+    expect(resolver).toHaveBeenCalledWith('570016', null);
+    expect(r.json.lineas[0].resultado.decision).toBe('DISPENSAR');
     await app.close();
   });
 });

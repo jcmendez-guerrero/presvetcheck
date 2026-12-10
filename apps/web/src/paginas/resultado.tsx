@@ -27,6 +27,8 @@ export function Resultado() {
   });
   const qReceta = useQuery({
     queryKey: ['receta', id],
+    // La revisión usa la misma clave: la copia en caché puede ser anterior a lo guardado (p. ej. el modo formación).
+    refetchOnMount: 'always',
     queryFn: () =>
       get<{
         confirmacion?: {
@@ -35,9 +37,7 @@ export function Resultado() {
           modo?: 'en_vivo' | 'retrospectivo';
           fechaOriginal?: string | null;
         };
-      }>(
-        `/api/recetas/${id}`,
-      ),
+      }>(`/api/recetas/${id}`),
     refetchOnWindowFocus: false,
   });
   if (q.isLoading) return <Cargando texto="Comprobando la receta…" />;
