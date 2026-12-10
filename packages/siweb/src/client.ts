@@ -260,7 +260,8 @@ export class SiwebClient {
 
   /** `GET contacts/{id}`: el detalle incluye el CIF (la lista no). */
   contacto(id: number): Promise<ContactDetail> {
-    return this.get(ContactDetailSchema, `contacts/${id}`);
+    // `Number` deja claro (también a CodeQL) que el id no puede cambiar la ruta.
+    return this.get(ContactDetailSchema, `contacts/${Number(id)}`);
   }
 
   /** Proveedores activos cuyo nombre contiene `nombre` (`GET contacts?tipo=Proveedor&search=`), máximo `limite`. */
