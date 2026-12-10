@@ -469,7 +469,10 @@ Flujo de captura (los dos caminos acaban en la misma validación):
 - Dato opcional en cada línea de entrada: **precio neto de compra unitario** (sin IVA, después de descuentos del albarán).
 - `precio_coste = precio_neto_compra × (1 + RE%)`, con el RE según el tipo de IVA del producto, configurado en `config/rules/precios.v1.yaml`: IVA 10 % → RE 1,4 % (medicamentos veterinarios: `× 1,014`); IVA 21 % → 5,2 %; IVA 4 % → 0,5 % (editable). Por defecto IVA 10 % para medicamentos.
 - Decimal exacto (`decimal.js`), redondeo a 4 decimales en almacenamiento y a 2 en pantalla.
-- **Desde la API 1.2.0 Siweb360 documenta `PUT inventory/variants/{id}/pricing` (coste de la variante, gobernado por la casilla «Actualizar precio») y, desde la 1.3.0, el coste por proveedor (ver 5.2.5, specs/016).** Además, v1 genera el informe **"Precios de coste de la semana"** (producto, SKU, CN, lote, precio neto, RE, precio de coste, y precio de coste anterior si existía) para actualizarlo a mano en Siweb360. Si Siweb360 confirma un
+- **Desde la API 1.2.0 Siweb360 documenta `PUT inventory/variants/{id}/pricing` (coste de la variante, gobernado
+  por la casilla «Actualizar precio») y, desde la 1.3.0, el coste por proveedor (ver 5.2.5, specs/016).** Además,
+  v1 genera el informe **"Precios de coste de la semana"** (producto, SKU, CN, lote, precio neto, RE, precio de
+  coste, y precio de coste anterior si existía) para actualizarlo a mano en Siweb360. Si Siweb360 confirma un
   endpoint de precios, se añade como operación de outbox detrás del flag `SIWEB_PRICE_WRITE`.
 
 ### 4.11 Reportes
@@ -903,7 +906,7 @@ Script `apps/worker/src/spikes/siweb-write-check.ts`. Como solo existe el almac�
 | D-14  | ~~Plataformas de receta electrónica~~ **RESUELTA:** semilla con GeneraRecetas, recetas.vet, Prescrivet y Recevet; marcar `reconocida_mapa` tras contrastar con el listado publicado por el MAPA                                                      | —                                 | JC                                    |
 | D-11b | ~~Ticket multi-receta (1:N)~~ **RESUELTA:** asociación explícita de un ticket de Siweb360 a múltiples recetas (`ticket_receta`), con validación consolidada bloqueante por exceso dispensado (`conciliarTicketMultiReceta`, specs/004)               | —                                 | JC                                    |
 | D-14b | ~~Modo retrospectivo (formación)~~ **RESUELTA:** configurable con `RETROSPECTIVE_DISPENSATION_MODE=enabled`, valida salidas históricas (`sale_shipment`) de Siweb360 y registra evidencia en `evidencia_stock_retrospectiva` (specs/004)             | —                                 | JC                                    |
-| D-15  | ~~Coste de compra del proveedor~~ **RESUELTA (2026-11-19):** el valor enviado a Siweb360 como coste de compra del proveedor al recibir mercancía (specs/016) es `precio_coste` (con recargo de equivalencia, igual que el coste de la variante); sigue siendo configurable con `coste_proveedor_base` en `config/rules/precios.v1.yaml` | `precio_coste` (con RE, igual que el coste de la variante) | JC                                    |
+| D-15  | ~~Coste de compra del proveedor~~ **RESUELTA (2026-11-19):** se envía a Siweb360 `precio_coste` (con recargo de equivalencia); configurable con `coste_proveedor_base` en `config/rules/precios.v1.yaml` (specs/016)                                 | `precio_coste`                    | JC                                    |
 
 ---
 

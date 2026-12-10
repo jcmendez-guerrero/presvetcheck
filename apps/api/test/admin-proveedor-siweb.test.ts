@@ -94,9 +94,12 @@ describe('POST /api/admin/distribuidores/:id/proveedor-siweb (specs/016)', () =>
     const [d] = await e.h.db.select().from(distribuidor).where(eq(distribuidor.id, id));
     expect(d!.siwebContactId).toBe(41);
     await expect
-      .poll(async () => (await e.h.db.select().from(outbox).where(eq(outbox.idempotencyKey, clave)))[0]!.status, {
-        timeout: 3000,
-      })
+      .poll(
+        async () => (await e.h.db.select().from(outbox).where(eq(outbox.idempotencyKey, clave)))[0]!.status,
+        {
+          timeout: 3000,
+        },
+      )
       .toBe('sent');
     expect(puts).toEqual([{ purchase_cost_cents: 1014 }]);
     const audit = await e.h.db.select().from(auditEvent).where(eq(auditEvent.entidadId, id));
