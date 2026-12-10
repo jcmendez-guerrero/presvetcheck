@@ -279,7 +279,8 @@ describe('jobs de sincronización', () => {
         return new HttpResponse(null, { status: 404 });
       }),
     );
-    const r = await jobCimavetFull({ client, repo, now: () => new Date('2026-11-30T02:00:00Z'), limite: 5 });
+    // Fecha lejana: la carga del Nomenclátor sin `now` fecha la caché con el día real y debe contar como antigua.
+    const r = await jobCimavetFull({ client, repo, now: () => new Date('2099-01-01T02:00:00Z'), limite: 5 });
     expect(r).toMatchObject({ maestras: 3, refrescados: 0, noEncontrados: 5, errores: 0 });
     expect(medicamentos).toBe(5);
   });
