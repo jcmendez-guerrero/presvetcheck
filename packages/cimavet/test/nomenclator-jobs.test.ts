@@ -279,9 +279,8 @@ describe('jobs de sincronización', () => {
         return new HttpResponse(null, { status: 404 });
       }),
     );
-    // Los registros llevan la fecha real de importación: «ahora» va 8 días por delante para que ya estén caducados.
-    const dentroDe8Dias = new Date(Date.now() + 8 * 86_400_000);
-    const r = await jobCimavetFull({ client, repo, now: () => dentroDe8Dias, limite: 5 });
+    // Fecha lejana: la carga del Nomenclátor sin `now` fecha la caché con el día real y debe contar como antigua.
+    const r = await jobCimavetFull({ client, repo, now: () => new Date('2099-01-01T02:00:00Z'), limite: 5 });
     expect(r).toMatchObject({ maestras: 3, refrescados: 0, noEncontrados: 5, errores: 0 });
     expect(medicamentos).toBe(5);
   });
