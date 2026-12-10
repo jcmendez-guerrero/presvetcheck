@@ -40,6 +40,8 @@ export const recepcion = pgTable(
     empleado: text().notNull(),
     finalizadaAt: timestamp({ withTimezone: true }),
     syncEstado: text(),
+    /** Finalizada enviando el coste del proveedor (specs/016); las anteriores o «sin precios», no. */
+    costeProveedor: boolean().notNull().default(false),
     ...timestamps,
   },
   (t) => [index().on(t.estado)],

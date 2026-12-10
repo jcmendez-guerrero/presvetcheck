@@ -41,11 +41,14 @@ export const OPERACION_ACTUALIZAR_COSTE_PROVEEDOR = 'siweb_actualizar_coste_prov
  * nada y se reintenta sola al vincular el proveedor o en el siguiente barrido. No es un `ResultadoEnvio`.
  */
 export const ESTADO_SIN_PROVEEDOR = 'needs_supplier';
+/** Coste de proveedor que no se envía porque ya hay uno de una recepción posterior (specs/016). */
+export const ESTADO_SUPERADO = 'superseded';
 /** Reintento de la resolución del proveedor: diario (spec FR-007) y a la media hora si Siweb360 no respondió. */
 export const REINTENTO_PROVEEDOR_MS = 24 * 3_600_000;
 export const REINTENTO_PROVEEDOR_RED_MS = 30 * 60_000;
 /** `last_error` cuando no se pudo consultar Siweb360 para identificar al proveedor (la UI lo traduce). */
 export const ERROR_PROVEEDOR_SIN_RESPUESTA = 'SIWEB_NO_DISPONIBLE';
+export const ERROR_PROVEEDOR_CONSULTA_RECHAZADA = 'SIWEB_CONSULTA_RECHAZADA';
 
 /** Carga útil de `siweb_actualizar_coste_proveedor`. `product_id` y `contact_id` se completan al resolver el envío. */
 export interface PayloadCosteProveedor {
@@ -141,6 +144,9 @@ export class OutboxService {
       return { encoladas: 0, pendientesAlta: 0, escrituraDesactivada: true };
     }
     const almacen = await this.cfg.almacenId();
+    // Marca para el alta posterior (reencolarPendientesAlta): sin ella no se envía el coste (FR-010, FR-014).
+    if (!o.sinPrecios)
+      await tx.update(recepcion).set({ costeProveedor: true }).where(eq(recepcion.id, recepcionId));
     const [rec] = await tx
       .select({ distribuidorId: recepcion.distribuidorId })
       .from(recepcion)
@@ -292,7 +298,15 @@ export class OutboxService {
             ),
           ),
         );
+      let enlazadas = 0;
       for (const l of lineas) {
+        const [rec] = await tx
+          .select({ distribuidorId: recepcion.distribuidorId, costeProveedor: recepcion.costeProveedor })
+          .from(recepcion)
+          .where(eq(recepcion.id, l.recepcionId));
+        // Las líneas sin entrada de stock solo se enlazan para enviar el coste: las recepciones antiguas no se tocan.
+        if (l.estado === 'SIN_ACTUALIZAR_STOCK' && !rec?.costeProveedor) continue;
+        enlazadas++;
         await tx.update(recepcionLinea).set({ siwebVariantId: variantId }).where(eq(recepcionLinea.id, l.id));
         if (l.estado === 'PENDIENTE_ALTA_SIWEB') {
           await this.encolarLinea(tx, { ...l, siwebVariantId: variantId }, almacen);
@@ -300,16 +314,12 @@ export class OutboxService {
             await this.encolarActualizarPrecio(tx, { ...l, siwebVariantId: variantId });
           }
         }
-        // Coste del proveedor: siempre, salvo en recepciones enviadas a mano con la escritura apagada, que no
-        // mandan precios (un precio antiguo podría pisar uno más reciente; ver `enviarRecepcionDesactivada`).
-        const [rec] = await tx
-          .select({ distribuidorId: recepcion.distribuidorId, syncEstado: recepcion.syncEstado })
-          .from(recepcion)
-          .where(eq(recepcion.id, l.recepcionId));
-        if (rec && rec.syncEstado !== 'ESCRITURA_DESACTIVADA')
+        // Coste del proveedor: no en recepciones anteriores a specs/016 ni en las enviadas a mano con la escritura
+        // apagada (un precio antiguo podría pisar uno más reciente).
+        if (rec?.costeProveedor)
           await this.encolarCosteProveedor(tx, { ...l, siwebVariantId: variantId }, rec.distribuidorId);
       }
-      return lineas.length;
+      return enlazadas;
     });
   }
 
@@ -359,12 +369,14 @@ export class OutboxService {
         .returning({ id: outbox.id });
       if (!tomadas.length) continue;
       const r = await this.enviar(f);
-      if (r !== ESTADO_SIN_PROVEEDOR) cuenta[r]++;
+      if (r !== ESTADO_SIN_PROVEEDOR && r !== ESTADO_SUPERADO) cuenta[r]++;
     }
     return cuenta;
   }
 
-  private async enviar(f: typeof outbox.$inferSelect): Promise<ResultadoEnvio | typeof ESTADO_SIN_PROVEEDOR> {
+  private async enviar(
+    f: typeof outbox.$inferSelect,
+  ): Promise<ResultadoEnvio | typeof ESTADO_SIN_PROVEEDOR | typeof ESTADO_SUPERADO> {
     let status: ResultadoEnvio;
     let error: string | null = null;
     let response: unknown = null;
@@ -385,7 +397,7 @@ export class OutboxService {
         response = r;
       } else if (f.operation === OPERACION_ACTUALIZAR_COSTE_PROVEEDOR) {
         const r = await this.enviarCosteProveedor(f);
-        if (r.sinProveedor) return r.sinProveedor;
+        if (r.noEnviado) return r.noEnviado;
         status = 'sent';
         response = r.response;
       } else {
@@ -427,7 +439,8 @@ export class OutboxService {
   private async enviarCosteProveedor(
     f: typeof outbox.$inferSelect,
   ): Promise<
-    { response: unknown; sinProveedor?: undefined } | { sinProveedor: typeof ESTADO_SIN_PROVEEDOR }
+    | { response: unknown; noEnviado?: undefined }
+    | { noEnviado: typeof ESTADO_SIN_PROVEEDOR | typeof ESTADO_SUPERADO }
   > {
     const p = f.payload as PayloadCosteProveedor;
     let productId: number;
@@ -438,17 +451,27 @@ export class OutboxService {
       const r = await resolverProveedor({ db: this.db, client: this.client }, p.distribuidor_id, productId);
       if ('motivo' in r) {
         await this.marcarSinProveedor(f, r.motivo, REINTENTO_PROVEEDOR_MS);
-        return { sinProveedor: ESTADO_SIN_PROVEEDOR };
+        return { noEnviado: ESTADO_SIN_PROVEEDOR };
       }
       contactId = r.contactId;
       eraRecordado = r.origen === 'recordado';
     } catch (e) {
       if (e instanceof HttpError || e instanceof SiwebValidationError) {
         // Solo se ha leído: no se sabe nada del proveedor, pero tampoco se ha escrito nada. Se reintenta pronto.
-        await this.marcarSinProveedor(f, ERROR_PROVEEDOR_SIN_RESPUESTA, REINTENTO_PROVEEDOR_RED_MS);
-        return { sinProveedor: ESTADO_SIN_PROVEEDOR };
+        // Un 4xx o una respuesta sin sentido no se arregla en media hora: al día siguiente (FR-007).
+        const sinRespuesta = e instanceof HttpError && e.retryable;
+        await this.marcarSinProveedor(
+          f,
+          sinRespuesta ? ERROR_PROVEEDOR_SIN_RESPUESTA : ERROR_PROVEEDOR_CONSULTA_RECHAZADA,
+          sinRespuesta ? REINTENTO_PROVEEDOR_RED_MS : REINTENTO_PROVEEDOR_MS,
+        );
+        return { noEnviado: ESTADO_SIN_PROVEEDOR };
       }
       throw e;
+    }
+    if (await this.hayCosteMasReciente(f, productId, contactId)) {
+      await this.marcarSuperado(f);
+      return { noEnviado: ESTADO_SUPERADO };
     }
     await this.db
       .update(outbox)
@@ -466,10 +489,59 @@ export class OutboxService {
             .set({ siwebContactId: null })
             .where(eq(distribuidor.id, p.distribuidor_id));
         await this.marcarSinProveedor(f, 'PROVEEDOR_INEXISTENTE', REINTENTO_PROVEEDOR_MS);
-        return { sinProveedor: ESTADO_SIN_PROVEEDOR };
+        return { noEnviado: ESTADO_SIN_PROVEEDOR };
       }
       throw e;
     }
+  }
+
+  /**
+   * ¿Ya se ha enviado (o puede haberse enviado) el coste de una recepción posterior para el mismo producto y
+   * proveedor? Entonces este no debe pisarlo. Posterior = finalizada después; en la misma, línea mayor.
+   */
+  private async hayCosteMasReciente(f: typeof outbox.$inferSelect, productId: number, contactId: number) {
+    const orden = (id: string) =>
+      this.db
+        .select({ at: recepcion.finalizadaAt, numero: recepcionLinea.numero })
+        .from(recepcionLinea)
+        .innerJoin(recepcion, eq(recepcion.id, recepcionLinea.recepcionId))
+        .where(eq(recepcionLinea.id, id));
+    const [propia] = await orden(f.entidadId as string);
+    if (!propia?.at) return false;
+    const enviadas = await this.db
+      .select({ entidadId: outbox.entidadId })
+      .from(outbox)
+      .where(
+        and(
+          eq(outbox.operation, OPERACION_ACTUALIZAR_COSTE_PROVEEDOR),
+          inArray(outbox.status, ['sent', 'needs_reconciliation', 'resolved_manually']),
+          sql`${outbox.payload}->>'product_id' = ${String(productId)}`,
+          sql`${outbox.payload}->>'contact_id' = ${String(contactId)}`,
+        ),
+      );
+    for (const e of enviadas) {
+      const [otra] = await orden(e.entidadId as string);
+      if (!otra?.at) continue;
+      const dif = otra.at.getTime() - propia.at.getTime();
+      if (dif > 0 || (dif === 0 && otra.numero > propia.numero)) return true;
+    }
+    return false;
+  }
+
+  private async marcarSuperado(f: typeof outbox.$inferSelect) {
+    await this.db.transaction(async (tx) => {
+      await tx
+        .update(outbox)
+        .set({ status: ESTADO_SUPERADO, lastError: null, lockedAt: null, nextAttemptAt: null })
+        .where(eq(outbox.id, f.id));
+      await appendAudit(tx, {
+        actor: 'outbox-dispatcher',
+        accion: 'outbox_superseded',
+        entidad: 'outbox',
+        entidadId: f.id,
+        despues: { idempotencyKey: f.idempotencyKey },
+      });
+    });
   }
 
   /** `product_id` de una variante: del mapa CN↔variante si lo tiene; si no, de Siweb360 (y se guarda en el mapa). */

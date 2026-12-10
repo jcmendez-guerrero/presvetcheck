@@ -284,14 +284,21 @@ describe('envío con el proveedor ya recordado (US1)', () => {
     const variantes = Array.from({ length: 12 }, (_, i) => 9101 + i);
     for (const v of variantes) await mapa(v, 3120);
     const id = await recepcionFinalizada(
-      variantes.map((v, i) => ({ variant: v, actualizarPrecio: false, neto: String(i + 1), coste: String(i + 1) })),
+      variantes.map((v, i) => ({
+        variant: v,
+        actualizarPrecio: false,
+        neto: String(i + 1),
+        coste: String(i + 1),
+      })),
     );
     await encolar(id);
     // Mismas horas de creación (como en una sola transacción) y filas guardadas en orden inverso.
     const filasId = await filas(id);
     expect(filasId).toHaveLength(12);
     await h.db.delete(outbox).where(like(outbox.idempotencyKey, `MMX-PRV-${id}-%`));
-    await h.db.insert(outbox).values(filasId.reverse().map((f) => ({ ...f, createdAt: filasId[0]!.createdAt })));
+    await h.db
+      .insert(outbox)
+      .values(filasId.reverse().map((f) => ({ ...f, createdAt: filasId[0]!.createdAt })));
     expect(await svc().despachar(50)).toMatchObject({ sent: 12 });
     expect(recibidos.map((r) => (r.body as { purchase_cost_cents: number }).purchase_cost_cents)).toEqual(
       Array.from({ length: 12 }, (_, i) => (i + 1) * 100),
@@ -606,7 +613,9 @@ describe('alta posterior del producto (US3)', () => {
   });
 
   it('línea sin variante y con «Actualizar stock» desmarcado: al enlazarla se encola el coste y no se mueve stock (FR-008)', async () => {
-    const id = await recepcionFinalizada([{ variant: null, actualizarPrecio: false, actualizarStock: false }]);
+    const id = await recepcionFinalizada([
+      { variant: null, actualizarPrecio: false, actualizarStock: false },
+    ]);
     await encolar(id);
     const [antes] = await h.db.select().from(recepcionLinea).where(eq(recepcionLinea.recepcionId, id));
     expect(antes!.estado).toBe('SIN_ACTUALIZAR_STOCK');
@@ -646,5 +655,60 @@ describe('alta posterior del producto (US3)', () => {
     const [linea] = await h.db.select().from(recepcionLinea).where(eq(recepcionLinea.recepcionId, id));
     await svc().reencolarPendientesAlta(linea!.cn!, 9100);
     expect(await filas(id)).toHaveLength(0);
+  });
+});
+
+describe('convergencia: recepciones antiguas, costes superados y causas del pendiente', () => {
+  it.each(['PENDIENTE_ALTA_SIWEB', 'SIN_ACTUALIZAR_STOCK'])(
+    'recepción finalizada antes del cambio, línea %s: al darse de alta no se envía su coste (FR-014)',
+    async (estado) => {
+      const id = await recepcionFinalizada([{ variant: null, actualizarPrecio: false }]);
+      await h.db.update(recepcionLinea).set({ estado }).where(eq(recepcionLinea.recepcionId, id));
+      const [linea] = await h.db.select().from(recepcionLinea).where(eq(recepcionLinea.recepcionId, id));
+      await svc().reencolarPendientesAlta(linea!.cn!, 9100);
+      expect(await filas(id)).toHaveLength(0);
+    },
+  );
+
+  it('un pendiente antiguo no pisa el coste ya enviado de una recepción posterior (SC-002)', async () => {
+    await mapa(9001, 3120);
+    const finalizar = async (coste: string, cuando: string) => {
+      const id = await recepcionFinalizada([{ variant: 9001, coste, actualizarPrecio: false }]);
+      await h.db
+        .update(recepcion)
+        .set({ finalizadaAt: new Date(cuando) })
+        .where(eq(recepcion.id, id));
+      await encolar(id);
+      return id;
+    };
+    const antigua = await finalizar('9.0000', '2026-11-01T10:00:00Z');
+    await h.db.update(outbox).set({ status: 'needs_supplier' });
+    const nueva = await finalizar('11.0000', '2026-11-05T10:00:00Z');
+    const recibidos: Array<{ product: string; contact: string; body: unknown }> = [];
+    putProveedor(recibidos);
+    await recordar(41);
+    await svc().despachar();
+    await svc().reactivarCosteProveedor(dist, 'admin');
+    expect(await svc().despachar()).toEqual({ sent: 0, failed: 0, needs_reconciliation: 0 });
+    expect(recibidos).toEqual([{ product: '3120', contact: '41', body: { purchase_cost_cents: 1100 } }]);
+    expect((await filas(nueva))[0]!.status).toBe('sent');
+    const [vieja] = await filas(antigua);
+    expect(vieja).toMatchObject({ status: 'superseded', lockedAt: null });
+    const audit = await h.db.select().from(auditEvent).where(eq(auditEvent.entidadId, vieja!.id));
+    expect(audit.map((a) => a.accion)).toContain('outbox_superseded');
+  });
+
+  it('un 4xx al consultar no es «Siweb360 no responde»: se reintenta al día siguiente (FR-007)', async () => {
+    await mapa(9001, 3120);
+    server.use(
+      http.get(`${BASE}inventory/products/3120/suppliers`, () => new HttpResponse('x', { status: 403 })),
+    );
+    const id = await recepcionFinalizada([{ variant: 9001 }]);
+    await encolar(id);
+    const ahora = new Date('2026-11-18T10:00:00Z');
+    await svc('entries_only', { now: () => ahora }).despachar();
+    const [f] = await filas(id);
+    expect(f).toMatchObject({ status: 'needs_supplier', lastError: 'SIWEB_CONSULTA_RECHAZADA' });
+    expect(f!.nextAttemptAt!.toISOString()).toBe('2026-11-19T10:00:00.000Z');
   });
 });

@@ -14,4 +14,10 @@ describe('AvisoCosteProveedor (specs/016)', () => {
     expect(html).toContain('El stock no se ve afectado');
     expect(html).not.toMatch(/needs_supplier|outbox_/);
   });
+
+  it('si Siweb360 no se pudo consultar, no pide vincular el proveedor', () => {
+    const html = renderToString(<AvisoCosteProveedor pendientes={0} sinConsulta={1} />);
+    expect(html).toContain('No se ha podido consultar Siweb360');
+    expect(html).not.toContain('falta vincular');
+  });
 });

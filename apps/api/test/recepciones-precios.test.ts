@@ -157,5 +157,14 @@ describe('Encolado de actualización de precios en el outbox tras finalizar rece
     const detalle = await api(app, 'dev-empleado', 'GET', `/api/recepciones/${recepcionId}`);
     expect(detalle.status).toBe(200);
     expect((detalle.json as { costeProveedorPendiente: number }).costeProveedorPendiente).toBe(1);
+
+    await h.db
+      .update(outbox)
+      .set({ lastError: 'SIWEB_NO_DISPONIBLE' })
+      .where(and(eq(outbox.entidadId, lineaId), eq(outbox.operation, 'siweb_actualizar_coste_proveedor')));
+    expect((await api(app, 'dev-empleado', 'GET', `/api/recepciones/${recepcionId}`)).json).toMatchObject({
+      costeProveedorPendiente: 0,
+      costeProveedorSinConsulta: 1,
+    });
   });
 });

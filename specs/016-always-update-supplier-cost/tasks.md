@@ -173,3 +173,10 @@ T020 resolver-proveedor.test.ts   |  T021 outbox needs_supplier test  |  T022 ad
 
 - [X] T045 Actualizar `SPEC.md` §5.2.5 (línea de `status ∈ {…}` de la tabla `outbox`) para incluir `needs_supplier` (y `resolved_manually`, que ya existe en el código), de modo que no contradiga el párrafo del coste de proveedor ni `packages/db/src/schema/infra.ts` per plan: Documentación / Constitution IV (partial)
 - [X] T046 [P] Resolver la diferencia entre el reintento a los 30 minutos cuando Siweb360 no responde al identificar al proveedor (`REINTENTO_PROVEEDOR_RED_MS` en `packages/siweb/src/outbox.ts`) y el «reintento diario» que dicen FR-007 y `research.md` D5: recogerlo en la spec/plan (y en `data-model.md`) o alinear el código, con su test per FR-007 (unrequested)
+
+## Phase 10: Convergence
+
+- [X] T047 No encolar el coste del proveedor en `reencolarPendientesAlta` (`packages/siweb/src/outbox.ts`) para líneas de recepciones finalizadas antes de este cambio (hoy se encola al completar el alta, incluidas las `PENDIENTE_ALTA_SIWEB` antiguas y las `SIN_ACTUALIZAR_STOCK` sin variante, con un coste que puede estar desfasado), y cubrirlo con un test per FR-014 (contradicts)
+- [X] T048 Impedir que un coste de proveedor pendiente (`needs_supplier`) reintentado más tarde pise el coste, ya enviado, de una recepción posterior del mismo producto y proveedor, dejando la fila antigua cerrada y auditada, con test en `packages/siweb/test/coste-proveedor.test.ts` per Edge Case «latest receipt wins» / SC-002 (partial)
+- [X] T049 Tratar los 4xx de las consultas previas a identificar el proveedor (`enviarCosteProveedor`) de forma distinta de «Siweb360 no respondió»: hoy se reintentan cada 30 minutos con `SIWEB_NO_DISPONIBLE`, y la spec reserva ese plazo para fallos de red y 5xx per FR-007 (partial)
+- [X] T050 Ajustar `apps/web/src/paginas/aviso-coste-proveedor.tsx` y el recuento de `apps/api/src/servicios/recepciones.ts` para que el aviso no pida vincular el proveedor cuando la causa es que Siweb360 no respondió per FR-012 (partial)

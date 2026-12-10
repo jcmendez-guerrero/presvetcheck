@@ -483,6 +483,7 @@ const TEXTO_ENVIO: Record<string, string> = {
   needs_reconciliation: 'En revisión: no se sabe si llegó',
   needs_supplier: 'Falta vincular el proveedor en Siweb360',
   resolved_manually: 'Resuelto a mano en Siweb360',
+  superseded: 'No enviado: ya hay un coste más reciente',
 };
 
 /** Por qué no se pudo identificar al proveedor de Siweb360 (specs/016); el código viaja en `lastError`. */
@@ -492,6 +493,7 @@ const MOTIVO_PROVEEDOR: Record<string, string> = {
   VARIAS_COINCIDENCIAS: 'Hay varios proveedores en Siweb360 con ese CIF: elige el correcto.',
   PROVEEDOR_INEXISTENTE: 'El proveedor que estaba vinculado ya no existe en Siweb360.',
   SIWEB_NO_DISPONIBLE: 'Siweb360 no respondió. Se volverá a intentar solo.',
+  SIWEB_CONSULTA_RECHAZADA: 'Siweb360 rechazó la consulta del proveedor. Se volverá a intentar mañana.',
 };
 
 /** Vincula el proveedor de Siweb360 de un distribuidor y reactiva sus costes pendientes (specs/016). */

@@ -35,7 +35,14 @@ pending ──envío ok──────────────▶ sent
 ```
 
 `needs_supplier` reintenta la resolución a las 24 h (`REINTENTO_PROVEEDOR_MS`), o a los 30 min si Siweb360 no
-respondió al identificar al proveedor (`REINTENTO_PROVEEDOR_RED_MS`, `last_error = SIWEB_NO_DISPONIBLE`).
+respondió al identificar al proveedor (`REINTENTO_PROVEEDOR_RED_MS`, `last_error = SIWEB_NO_DISPONIBLE`). Un 4xx
+en esas consultas se reintenta a las 24 h (`SIWEB_CONSULTA_RECHAZADA`).
+
+`superseded`: no se envía porque ya se envió (o pudo enviarse) el coste de una recepción posterior para el mismo
+producto y proveedor. Estado final, auditado (`outbox_superseded`).
+
+`recepcion.coste_proveedor` (boolean, migración 0023): `true` si se finalizó enviando el coste del proveedor; las
+anteriores y las enviadas «sin precios» no lo envían al completar un alta (FR-014, FR-010).
 
 `needs_supplier` guarda en `last_error` el motivo estable: `SIN_CIF`, `SIN_COINCIDENCIA`, `VARIAS_COINCIDENCIAS`,
 `PROVEEDOR_INEXISTENTE` (el código se traduce a español en la UI).

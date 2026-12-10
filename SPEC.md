@@ -597,7 +597,7 @@ inventory/movements`, specs/011, ADR-18): las entradas con la marca `MMX-REC-` e
 
 #### 5.2.5 Outbox e idempotencia
 
-- Tabla `outbox` con `operation`, `payload`, `idempotency_key` (`MMX-{entidad}-{id}-{n}`), `status ∈ {pending, sent, failed, needs_reconciliation, needs_supplier, resolved_manually}`, intentos y último error.
+- Tabla `outbox` con `operation`, `payload`, `idempotency_key` (`MMX-{entidad}-{id}-{n}`), `status ∈ {pending, sent, failed, needs_reconciliation, needs_supplier, resolved_manually, superseded}`, intentos y último error.
 - La clave de idempotencia viaja en `notes` del ajuste. Ante un **timeout o respuesta ambigua** la operación pasa a
   `needs_reconciliation` y **nunca se reintenta sola**. El dispatcher la busca en el historial de movimientos (`GET
 inventory/movements`, igualdad exacta de `notes`) a los 10 minutos y cada 15 durante 24 h: si aparece una vez se da

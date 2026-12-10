@@ -70,6 +70,7 @@ interface Recepcion {
   syncEstado: string | null;
   /** Costes de proveedor que esperan a que se vincule el proveedor en Siweb360 (specs/016). */
   costeProveedorPendiente?: number;
+  costeProveedorSinConsulta?: number;
   fechaCorte: string | null;
   escrituraStock: string;
   lectura: {
@@ -1432,7 +1433,10 @@ function CabeceraRecepcion({ r, onCambio }: { r: Recepcion; onCambio: () => void
           </div>
         </dl>
         {r.correcciones.length > 0 && <HistorialCorrecciones correcciones={r.correcciones} />}
-        <AvisoCosteProveedor pendientes={r.costeProveedorPendiente ?? 0} />
+        <AvisoCosteProveedor
+          pendientes={r.costeProveedorPendiente ?? 0}
+          sinConsulta={r.costeProveedorSinConsulta ?? 0}
+        />
         {msg && <Mensaje tipo="error">{msg}</Mensaje>}
         {enviable && (
           <div className="mt-3">
