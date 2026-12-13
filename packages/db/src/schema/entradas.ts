@@ -40,6 +40,8 @@ export const recepcion = pgTable(
     empleado: text().notNull(),
     finalizadaAt: timestamp({ withTimezone: true }),
     syncEstado: text(),
+    /** Finalizada enviando el coste del proveedor (specs/016); las anteriores o «sin precios», no. */
+    costeProveedor: boolean().notNull().default(false),
     ...timestamps,
   },
   (t) => [index().on(t.estado)],
@@ -76,7 +78,7 @@ export const recepcionLinea = pgTable(
     siwebVariantId: integer(),
     /** Al finalizar, dar entrada de stock en Siweb360 (si la escritura está activada). */
     actualizarStock: boolean().notNull().default(true),
-    /** Este precio pasa a ser el precio de coste de referencia (solo en la app: Siweb360 no permite cambiarlo). */
+    /** Este precio pasa a ser el coste de la variante en Siweb360 y el de referencia en la app (el coste del proveedor se envía siempre; specs/016). */
     actualizarPrecio: boolean().notNull().default(true),
     estado: text().notNull().default('OK'),
     empleado: text().notNull(),

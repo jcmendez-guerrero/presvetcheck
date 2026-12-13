@@ -15,6 +15,7 @@ import { EstadoBusqueda, ListaResultados } from '../componentes/estado-busqueda'
 import { Pagina } from '../componentes/layout';
 import { TablaRecepciones } from './recepciones-tabla';
 import { Boton, Campo, Cargando, Etiqueta, Info, Mensaje, Tarjeta } from '../componentes/ui';
+import { AvisoCosteProveedor } from './aviso-coste-proveedor';
 
 interface LineaRecepcion {
   id: string;
@@ -67,6 +68,9 @@ interface Recepcion {
   regimen: 'recargo_equivalencia' | 'nacional';
   totales: Totales;
   syncEstado: string | null;
+  /** Costes de proveedor que esperan a que se vincule el proveedor en Siweb360 (specs/016). */
+  costeProveedorPendiente?: number;
+  costeProveedorSinConsulta?: number;
   fechaCorte: string | null;
   escrituraStock: string;
   lectura: {
@@ -936,7 +940,7 @@ function Casillas({
           checked={precio}
           onChange={(e) => onCambio({ stock, precio: e.target.checked })}
         />
-        {compacto ? 'Precio' : 'Actualizar precio de coste'}
+        {compacto ? 'Coste variante' : 'Actualizar coste de la variante'}
         {!compacto && <Info texto={AY.actualizarPrecio} />}
       </label>
     </div>
@@ -1429,6 +1433,10 @@ function CabeceraRecepcion({ r, onCambio }: { r: Recepcion; onCambio: () => void
           </div>
         </dl>
         {r.correcciones.length > 0 && <HistorialCorrecciones correcciones={r.correcciones} />}
+        <AvisoCosteProveedor
+          pendientes={r.costeProveedorPendiente ?? 0}
+          sinConsulta={r.costeProveedorSinConsulta ?? 0}
+        />
         {msg && <Mensaje tipo="error">{msg}</Mensaje>}
         {enviable && (
           <div className="mt-3">

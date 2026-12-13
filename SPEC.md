@@ -469,7 +469,10 @@ Flujo de captura (los dos caminos acaban en la misma validación):
 - Dato opcional en cada línea de entrada: **precio neto de compra unitario** (sin IVA, después de descuentos del albarán).
 - `precio_coste = precio_neto_compra × (1 + RE%)`, con el RE según el tipo de IVA del producto, configurado en `config/rules/precios.v1.yaml`: IVA 10 % → RE 1,4 % (medicamentos veterinarios: `× 1,014`); IVA 21 % → 5,2 %; IVA 4 % → 0,5 % (editable). Por defecto IVA 10 % para medicamentos.
 - Decimal exacto (`decimal.js`), redondeo a 4 decimales en almacenamiento y a 2 en pantalla.
-- **La API de inventario de Siweb360 no documenta actualización de precios.** v1 genera el informe **"Precios de coste de la semana"** (producto, SKU, CN, lote, precio neto, RE, precio de coste, y precio de coste anterior si existía) para actualizarlo a mano en Siweb360. Si Siweb360 confirma un
+- **Desde la API 1.2.0 Siweb360 documenta `PUT inventory/variants/{id}/pricing` (coste de la variante, gobernado
+  por la casilla «Actualizar precio») y, desde la 1.3.0, el coste por proveedor (ver 5.2.5, specs/016).** Además,
+  v1 genera el informe **"Precios de coste de la semana"** (producto, SKU, CN, lote, precio neto, RE, precio de
+  coste, y precio de coste anterior si existía) para actualizarlo a mano en Siweb360. Si Siweb360 confirma un
   endpoint de precios, se añade como operación de outbox detrás del flag `SIWEB_PRICE_WRITE`.
 
 ### 4.11 Reportes
@@ -597,7 +600,7 @@ Lectura en vivo al evaluar una línea (no se cachea stock más de 60 s). Si Siwe
 
 #### 5.2.5 Outbox e idempotencia
 
-- Tabla `outbox` con `operation`, `payload`, `idempotency_key` (`MMX-{entidad}-{id}-{n}`), `status ∈ {pending, sent, failed, needs_reconciliation}`, intentos y último error.
+- Tabla `outbox` con `operation`, `payload`, `idempotency_key` (`MMX-{entidad}-{id}-{n}`), `status ∈ {pending, sent, failed, needs_reconciliation, needs_supplier, resolved_manually, superseded}`, intentos y último error.
 - La clave de idempotencia viaja en `notes` del ajuste. Ante un **timeout o respuesta ambigua** la operación pasa a
   `needs_reconciliation` y **nunca se reintenta sola**. El dispatcher la busca en el historial de movimientos (`GET
   inventory/movements`, igualdad exacta de `notes`) a los 10 minutos y cada 15 durante 24 h: si aparece una vez se da
@@ -605,6 +608,15 @@ Lectura en vivo al evaluar una línea (no se cachea stock más de 60 s). Si Siwe
   esa evidencia y el stock actual. Cualquier usuario la cierra («Revisado» o «Resuelto a mano en Siweb360»); reenviar
   o descartar es de administración (specs/011). Errores 4xx deterministas → `failed` con motivo.
 - Dispatcher: job cada 5 minutos en horario comercial y disparo inmediato tras finalizar una recepción.
+- **Coste de compra del proveedor (specs/016).** Al finalizar una recepción, cada línea de medicamento con coste y variante
+  de Siweb360 encola siempre `siweb_actualizar_coste_proveedor` (clave `MMX-PRV-{recepcion}-L{n}`), **sin depender** de la
+  casilla «Actualizar precio» (que solo gobierna el coste de la variante y el de referencia de la app). Se envía con
+  `PUT inventory/products/{id}/suppliers/{contact_id}` (API 1.3.0) y **solo** `purchase_cost_cents`, nunca `null`. El
+  proveedor se identifica al enviar: contacto recordado en el distribuidor → CIF entre los proveedores ya vinculados al
+  producto → búsqueda por nombre con CIF del detalle del contacto (la lista de contactos no trae CIF). Con una única
+  coincidencia se recuerda en `distribuidor.siweb_contact_id`; si no, la fila queda en `needs_supplier` (no se envía nada,
+  motivo en `last_error`), visible en administración y en la recepción, y se reactiva al vincular el proveedor o en el
+  barrido diario. Valor enviado: `coste_proveedor_base` de `config/rules/precios.v1.yaml`, Decisión D-15: `precio_coste` (ver §13).
 
 ### 5.3 Extracción de recetas (`packages/extraction`)
 
@@ -894,6 +906,7 @@ Script `apps/worker/src/spikes/siweb-write-check.ts`. Como solo existe el almac�
 | D-14  | ~~Plataformas de receta electrónica~~ **RESUELTA:** semilla con GeneraRecetas, recetas.vet, Prescrivet y Recevet; marcar `reconocida_mapa` tras contrastar con el listado publicado por el MAPA                                                      | —                                 | JC                                    |
 | D-11b | ~~Ticket multi-receta (1:N)~~ **RESUELTA:** asociación explícita de un ticket de Siweb360 a múltiples recetas (`ticket_receta`), con validación consolidada bloqueante por exceso dispensado (`conciliarTicketMultiReceta`, specs/004)               | —                                 | JC                                    |
 | D-14b | ~~Modo retrospectivo (formación)~~ **RESUELTA:** configurable con `RETROSPECTIVE_DISPENSATION_MODE=enabled`, valida salidas históricas (`sale_shipment`) de Siweb360 y registra evidencia en `evidencia_stock_retrospectiva` (specs/004)             | —                                 | JC                                    |
+| D-15  | ~~Coste de compra del proveedor~~ **RESUELTA (2026-11-19):** se envía a Siweb360 `precio_coste` (con recargo de equivalencia); configurable con `coste_proveedor_base` en `config/rules/precios.v1.yaml` (specs/016)                                 | `precio_coste`                    | JC                                    |
 
 ---
 
