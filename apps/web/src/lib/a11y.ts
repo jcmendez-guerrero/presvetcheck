@@ -30,6 +30,11 @@ export function useFocusTrap(
 
     const contenedor = contenedorRef.current;
     const enfocarPrimero = () => {
+      // Si en el retardo el foco ya se ha movido (la persona, o el propio componente), no se le quita.
+      const actual = document.activeElement;
+      if (contenedor.contains(actual)) return;
+      if (actual !== elementoPrevioRef.current && actual !== document.body) return;
+
       // `data-autofocus` permite empezar arriba (p. ej. el título) en vez de en un botón al fondo de un panel desplazable.
       const destino = contenedor.querySelector<HTMLElement>('[data-autofocus]');
       const elementos = contenedor.querySelectorAll<HTMLElement>(SELECTOR_ELEMENTOS_ENFOCABLES);
