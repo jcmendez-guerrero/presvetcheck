@@ -902,7 +902,7 @@ describe('outbox de entradas (SPEC §5.2.4–5.2.5)', () => {
       const t0 = new Date();
       const { id, fila } = await envioDudoso(t0);
       expect(fila.nextAttemptAt?.getTime()).toBe(t0.getTime() + 10 * 60_000);
-      server.use(historial(['otra cosa', fila.idempotencyKey]));
+      server.use(historial(['otra cosa', `${fila.idempotencyKey} — [API pública, token #71]`]));
       expect(await svc('entries_only', { now: despues(t0, 5) }).verificarDudosos()).toEqual({
         verificadas: 0,
         noConsta: 0,

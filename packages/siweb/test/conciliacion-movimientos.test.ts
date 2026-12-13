@@ -40,7 +40,8 @@ let consultas: URLSearchParams[] = [];
 function historial() {
   const doc = fx('movements-conciliacion.json');
   const data = doc.data.map((m: { notes: string | null }) =>
-    m.notes?.startsWith('MMX-REC-') ? { ...m, notes: clave } : m,
+    // Siweb360 devuelve la nota con el token que hizo el ajuste.
+    m.notes?.startsWith('MMX-REC-') ? { ...m, notes: `${clave} — [API pública, token #71]` } : m,
   );
   return http.get(`${BASE}inventory/movements`, ({ request }) => {
     const u = new URL(request.url);

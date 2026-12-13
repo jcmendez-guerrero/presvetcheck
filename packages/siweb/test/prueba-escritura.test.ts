@@ -25,7 +25,8 @@ function stockHandlers(conLote: boolean, notasEnHistorial = true) {
               variant_id: 5,
               quantity: a.quantity,
               reason: a.reason,
-              notes: a.notes,
+              // Formato real de Siweb360 (13-12-2026): añade el token que hizo el ajuste.
+              notes: `${String(a.notes)} — [API pública, token #71]`,
             }))
           : ajustes.map((a, i) => ({
               id: i + 1,
