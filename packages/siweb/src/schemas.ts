@@ -171,6 +171,9 @@ export const VariantPricingResponseSchema = z.looseObject({
 });
 export type VariantPricingResponse = z.infer<typeof VariantPricingResponseSchema>;
 
+// Solo en las notas de la app (MMX-…): en las demás el token dice qué integración hizo el movimiento.
+const SUFIJO_NOTA_API = /^(MMX-\S+) — \[API pública, token #\d+\]$/;
+
 export const StockMovementSchema = z.looseObject({
   id: num,
   variant_id: num,
@@ -188,7 +191,12 @@ export const StockMovementSchema = z.looseObject({
   movement_type: z.string().nullish(),
   batch_number: z.string().nullish(),
   expiry_date: z.string().nullish(),
-  notes: z.string().nullish(),
+  // Siweb360 añade a la nota el token que hizo el ajuste («… — [API pública, token #71]»); se quita
+  // para que la nota sea la que envió la app (prueba de escritura, verificación y conciliación).
+  notes: z
+    .string()
+    .nullish()
+    .transform((v) => (typeof v === 'string' ? v.replace(SUFIJO_NOTA_API, '$1') : v)),
   /** Hora local de la empresa, sin zona horaria (p. ej. "2026-10-28T09:41:12.000"). */
   created_at: z.string().nullish(),
 });

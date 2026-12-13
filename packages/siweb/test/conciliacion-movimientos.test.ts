@@ -39,8 +39,13 @@ let consultas: URLSearchParams[] = [];
 /** Historial derivado de fixtures/siweb/movements-conciliacion.json, servido en páginas de 3. */
 function historial() {
   const doc = fx('movements-conciliacion.json');
-  const data = doc.data.map((m: { notes: string | null }) =>
-    m.notes?.startsWith('MMX-REC-') ? { ...m, notes: clave } : m,
+  // Siweb360 devuelve la nota con el token que hizo el ajuste; la rotura viene de otra integración (#85).
+  const data = doc.data.map((m: { id: number; notes: string | null }) =>
+    m.notes?.startsWith('MMX-REC-')
+      ? { ...m, notes: `${clave} — [API pública, token #71]` }
+      : m.id === 80003
+        ? { ...m, notes: `${m.notes} — [API pública, token #85]` }
+        : m,
   );
   return http.get(`${BASE}inventory/movements`, ({ request }) => {
     const u = new URL(request.url);
@@ -145,6 +150,10 @@ describe('conciliación nocturna de movimientos de Siweb360 (specs/011, US3)', (
     // La hora sin zona de Siweb360 se interpreta en Madrid (10:15 CET = 09:15 UTC).
     const [m] = await h.db.select().from(siwebMovimiento).where(eq(siwebMovimiento.id, 80001));
     expect(m?.createdAtSiweb.toISOString()).toBe('2026-11-03T09:15:00.000Z');
+    // Solo se quita el token de las notas de la app; en las demás se guarda tal cual.
+    expect(m?.notes).toBe(clave);
+    const [rotura] = await h.db.select().from(siwebMovimiento).where(eq(siwebMovimiento.id, 80003));
+    expect(rotura?.notes).toBe('Caja rota en el almacén — [API pública, token #85]');
   });
 
   it('releer la misma noche no duplica movimientos ni vínculos', async () => {

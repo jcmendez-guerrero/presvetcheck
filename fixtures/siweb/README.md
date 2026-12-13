@@ -31,5 +31,6 @@ Consecuencias para la app:
   (TODO(decision D-02b): confirmar con tickets reales que el nombre conserva el CN).
 - No hay endpoints de alta/edición de productos: D-04b sigue en tareas manuales. El historial de movimientos
   (`GET inventory/movements`) sí existe y devuelve `notes`: con él se verifican los envíos dudosos y se
-  concilian los movimientos de medicamentos (specs/011).
+  concilian los movimientos de medicamentos (specs/011). En producción (13-12-2026) Siweb360 añade a la nota el
+  token que hizo el ajuste (`MMX-SPIKE-20261213-ENTRADA — [API pública, token #71]`); `StockMovementSchema` lo quita.
 - La app nunca usa `POST/DELETE tickets` ni `PUT tickets/{id}/status`.
