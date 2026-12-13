@@ -21,6 +21,7 @@ import {
   appendAudit,
   auditEvent,
   distribuidor,
+  outbox,
   pedidoPendiente,
   recepcion,
   recepcionLinea,
@@ -780,9 +781,30 @@ export class RecepcionesService {
         rePct: l.rePct,
       })),
     );
+    // Costes de proveedor que esperan a que se vincule el proveedor en Siweb360 (specs/016).
+    const lineaIds = lineas.map((l) => l.id);
+    const pendientesProveedor = lineaIds.length
+      ? await this.d.db
+          .select({ motivo: outbox.lastError })
+          .from(outbox)
+          .where(
+            and(
+              inArray(outbox.entidadId, lineaIds),
+              eq(outbox.operation, 'siweb_actualizar_coste_proveedor'),
+              eq(outbox.status, 'needs_supplier'),
+            ),
+          )
+      : [];
+    // Si no se pudo consultar Siweb360 no hay nada que vincular: el aviso es otro.
+    const costeProveedorSinConsulta = pendientesProveedor.filter(
+      (f) => f.motivo === 'SIWEB_NO_DISPONIBLE' || f.motivo === 'SIWEB_CONSULTA_RECHAZADA',
+    ).length;
+    const costeProveedorPendiente = pendientesProveedor.length - costeProveedorSinConsulta;
     return {
       ...r,
       totales,
+      costeProveedorPendiente,
+      costeProveedorSinConsulta,
       distribuidor: dist?.nombre ?? null,
       correcciones: r.estado === 'ABIERTA' ? [] : await this.correcciones(id),
       lectura: r.lecturaDocumento ?? null,
