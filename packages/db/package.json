@@ -17,7 +17,7 @@
     "seed": "tsx src/cli/seed.ts"
   },
   "dependencies": {
-    "@electric-sql/pglite": "^0.3.4",
+    "@electric-sql/pglite": "^0.6.1",
     "@mmx/shared": "workspace:*",
     "decimal.js": "^10.5.0",
     "drizzle-orm": "^0.45.4",
