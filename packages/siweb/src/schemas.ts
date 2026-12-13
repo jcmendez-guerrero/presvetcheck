@@ -171,7 +171,8 @@ export const VariantPricingResponseSchema = z.looseObject({
 });
 export type VariantPricingResponse = z.infer<typeof VariantPricingResponseSchema>;
 
-const SUFIJO_NOTA_API = / — \[API pública, token #\d+\]$/;
+// Solo en las notas de la app (MMX-…): en las demás el token dice qué integración hizo el movimiento.
+const SUFIJO_NOTA_API = /^(MMX-\S+) — \[API pública, token #\d+\]$/;
 
 export const StockMovementSchema = z.looseObject({
   id: num,
@@ -195,7 +196,7 @@ export const StockMovementSchema = z.looseObject({
   notes: z
     .string()
     .nullish()
-    .transform((v) => (typeof v === 'string' ? v.replace(SUFIJO_NOTA_API, '') : v)),
+    .transform((v) => (typeof v === 'string' ? v.replace(SUFIJO_NOTA_API, '$1') : v)),
   /** Hora local de la empresa, sin zona horaria (p. ej. "2026-10-28T09:41:12.000"). */
   created_at: z.string().nullish(),
 });
