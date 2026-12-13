@@ -171,6 +171,9 @@ export const VariantPricingResponseSchema = z.looseObject({
 });
 export type VariantPricingResponse = z.infer<typeof VariantPricingResponseSchema>;
 
+// Solo en las notas de la app (MMX-…): en las demás el token dice qué integración hizo el movimiento.
+const SUFIJO_NOTA_API = /^(MMX-\S+) — \[API pública, token #\d+\]$/;
+
 export const StockMovementSchema = z.looseObject({
   id: num,
   variant_id: num,
@@ -188,7 +191,12 @@ export const StockMovementSchema = z.looseObject({
   movement_type: z.string().nullish(),
   batch_number: z.string().nullish(),
   expiry_date: z.string().nullish(),
-  notes: z.string().nullish(),
+  // Siweb360 añade a la nota el token que hizo el ajuste («… — [API pública, token #71]»); se quita
+  // para que la nota sea la que envió la app (prueba de escritura, verificación y conciliación).
+  notes: z
+    .string()
+    .nullish()
+    .transform((v) => (typeof v === 'string' ? v.replace(SUFIJO_NOTA_API, '$1') : v)),
   /** Hora local de la empresa, sin zona horaria (p. ej. "2026-10-28T09:41:12.000"). */
   created_at: z.string().nullish(),
 });
@@ -234,3 +242,32 @@ export function leerNivel(l: Level): {
     l.available === null || l.available === undefined || Number.isNaN(l.available) ? null : l.available;
   return { lote, disponible, caducidad: l.expiry_date ? l.expiry_date.slice(0, 10) : null };
 }
+
+/** Proveedor vinculado a un producto (`GET inventory/products/{id}/suppliers`, API 1.3.0; specs/016). */
+export const ProveedorProductoSchema = z.looseObject({
+  id: numN,
+  product_id: numN,
+  contact_id: num,
+  supplier_name: z.string().nullish(),
+  supplier_cif: z.string().nullish(),
+  supplier_reference: z.string().nullish(),
+  purchase_cost_cents: numN,
+  currency: z.string().nullish(),
+  is_preferred: z.boolean().nullish(),
+});
+export type ProveedorProducto = z.output<typeof ProveedorProductoSchema>;
+
+/** Cuerpo de `PUT inventory/products/{id}/suppliers/{contact_id}`: solo el coste; nunca `null` (borraría el coste). */
+export const ActualizarCosteProveedorRequestSchema = z.object({
+  purchase_cost_cents: z.number().nonnegative().finite(),
+});
+export type ActualizarCosteProveedorRequest = z.infer<typeof ActualizarCosteProveedorRequestSchema>;
+
+/** Detalle de un contacto (`GET contacts/{id}`): es el único que devuelve el CIF. */
+export const ContactDetailSchema = z.looseObject({
+  id: num,
+  nombre_empresa: z.string().nullish(),
+  cif: z.string().nullish(),
+  tipo_relacion: z.string().nullish(),
+});
+export type ContactDetail = z.output<typeof ContactDetailSchema>;

@@ -101,3 +101,11 @@ test('con el asistente abierto, Tab en la página no salta al panel', async ({ p
   await page.keyboard.press('Tab');
   expect(await panel.evaluate((el) => el.contains(document.activeElement))).toBe(false);
 });
+
+test('al abrir el asistente el foco queda en la pregunta', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('asistente-abrir').click();
+  // El autofoco del diálogo va con retardo: se comprueba pasado ese retardo.
+  await page.waitForTimeout(100);
+  await expect(page.getByTestId('asistente-pregunta')).toBeFocused();
+});

@@ -13,7 +13,9 @@ import { CampoEscaneo } from '../componentes/escaner';
 import { prepararPagina } from '../lib/imagen';
 import { EstadoBusqueda, ListaResultados } from '../componentes/estado-busqueda';
 import { Pagina } from '../componentes/layout';
+import { TablaRecepciones } from './recepciones-tabla';
 import { Boton, Campo, Cargando, Etiqueta, Info, Mensaje, Tarjeta } from '../componentes/ui';
+import { AvisoCosteProveedor } from './aviso-coste-proveedor';
 
 interface LineaRecepcion {
   id: string;
@@ -66,6 +68,9 @@ interface Recepcion {
   regimen: 'recargo_equivalencia' | 'nacional';
   totales: Totales;
   syncEstado: string | null;
+  /** Costes de proveedor que esperan a que se vincule el proveedor en Siweb360 (specs/016). */
+  costeProveedorPendiente?: number;
+  costeProveedorSinConsulta?: number;
   fechaCorte: string | null;
   escrituraStock: string;
   lectura: {
@@ -199,19 +204,6 @@ const TEXTO_SYNC: Record<string, string> = {
 export function Recepciones() {
   const nav = useNavigate();
   const { config } = useAuth();
-  const lista = useQuery({
-    queryKey: ['recepciones'],
-    queryFn: () =>
-      get<
-        Array<{
-          id: string;
-          estado: string;
-          fechaCompra: string;
-          fechaRecepcion: string | null;
-          albaran: string | null;
-        }>
-      >('/api/recepciones'),
-  });
   const prov = useQuery({
     queryKey: ['proveedores'],
     queryFn: () =>
@@ -506,19 +498,7 @@ export function Recepciones() {
           </div>
         )}
       </Tarjeta>
-      <Tarjeta titulo="Recepciones recientes">
-        <ul className="divide-y">
-          {lista.data?.map((r) => (
-            <li key={r.id} className="py-2">
-              <Link to="/recepciones/$id" params={{ id: r.id }} className="text-marca underline">
-                Compra {fecha(r.fechaCompra)}
-                {r.fechaRecepcion ? ` · recibida ${fecha(r.fechaRecepcion)}` : ''} ·{' '}
-                {r.albaran ?? 'sin albarán'} · {r.estado}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </Tarjeta>
+      <TablaRecepciones />
     </Pagina>
   );
 }
@@ -960,7 +940,7 @@ function Casillas({
           checked={precio}
           onChange={(e) => onCambio({ stock, precio: e.target.checked })}
         />
-        {compacto ? 'Precio' : 'Actualizar precio de coste'}
+        {compacto ? 'Coste variante' : 'Actualizar coste de la variante'}
         {!compacto && <Info texto={AY.actualizarPrecio} />}
       </label>
     </div>
@@ -1453,6 +1433,10 @@ function CabeceraRecepcion({ r, onCambio }: { r: Recepcion; onCambio: () => void
           </div>
         </dl>
         {r.correcciones.length > 0 && <HistorialCorrecciones correcciones={r.correcciones} />}
+        <AvisoCosteProveedor
+          pendientes={r.costeProveedorPendiente ?? 0}
+          sinConsulta={r.costeProveedorSinConsulta ?? 0}
+        />
         {msg && <Mensaje tipo="error">{msg}</Mensaje>}
         {enviable && (
           <div className="mt-3">

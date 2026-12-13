@@ -276,13 +276,19 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
             ': al finalizar, da entrada de esas unidades (con lote y caducidad) en Siweb360, si la escritura de stock está activada. Desmárcala si la línea no debe sumar stock.',
           ],
           [
-            { b: 'Actualizar precio' },
-            ': ese precio pasa a ser el precio de coste de referencia en la app (informe de precios de coste). El precio de Siweb360 se cambia allí: su API no lo permite.',
+            { b: 'Actualizar coste de la variante' },
+            ': ese precio pasa a ser el coste de la variante en Siweb360 y el precio de coste de referencia en la app (informe de precios de coste). El coste del proveedor en Siweb360 se actualiza siempre, esté marcada o no.',
           ],
           [
             { b: 'Modificar o descartar' },
             ': mientras la recepción está abierta se puede cambiar la cabecera o descartarla con un motivo (no se borra). Una recepción finalizada ya no se modifica.',
           ],
+        ],
+      },
+      {
+        p: [
+          { b: 'Buscar una recepción' },
+          ': la tabla de recepciones se puede filtrar por nº de albarán o factura, proveedor, estado y fechas (recepción, compra y registro), y ordenar pulsando la cabecera de cada columna. Las descartadas solo salen si se marcan en «Estado». Al volver de una recepción, la tabla conserva los filtros.',
         ],
       },
     ],
