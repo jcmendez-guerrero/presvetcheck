@@ -1,0 +1,178 @@
+import { z } from 'zod';
+
+/** Retiradas de medicamentos con albarán (specs/018). Contrato en specs/018-medicine-withdrawal-note/contracts/api.md. */
+
+export const MOTIVOS_RETIRADA = [
+  'CADUCADO',
+  'ALERTA_SANITARIA',
+  'DEVOLUCION_PROVEEDOR',
+  'ROTURA',
+  'ROBO_PERDIDA',
+  'OTRO',
+] as const;
+export type MotivoRetirada = (typeof MOTIVOS_RETIRADA)[number];
+
+export const TEXTO_MOTIVO_RETIRADA: Record<MotivoRetirada, string> = {
+  CADUCADO: 'Caducado',
+  ALERTA_SANITARIA: 'Alerta sanitaria',
+  DEVOLUCION_PROVEEDOR: 'Devolución a proveedor',
+  ROTURA: 'Rotura',
+  ROBO_PERDIDA: 'Robo o pérdida',
+  OTRO: 'Otro',
+};
+
+export const AVISOS_STOCK_RETIRADA = ['STOCK_INSUFICIENTE', 'STOCK_NO_CONSULTADO'] as const;
+export type AvisoStockRetirada = (typeof AVISOS_STOCK_RETIRADA)[number];
+
+const fechaIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa el formato AAAA-MM-DD');
+const textoOpcional = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .transform((v) => (v ? v : undefined));
+
+/** Proveedor de origen: un distribuidor conocido, un texto (entrada importada) o `null` = «Desconocido». */
+export const ProveedorRetirada = z
+  .union([
+    z.object({ distribuidorId: z.string().uuid() }),
+    z.object({ texto: z.string().trim().min(1).max(200) }),
+  ])
+  .nullable();
+export type ProveedorRetirada = z.infer<typeof ProveedorRetirada>;
+
+export const LineaRetiradaBody = z.object({
+  cn: z
+    .string()
+    .trim()
+    .regex(/^\d{6,7}$/, 'El código nacional tiene 6 o 7 cifras'),
+  lote: z.string().trim().min(1).max(60),
+  // Admite día 00 o solo mes/año; el dominio lo pasa a último día del mes.
+  caducidad: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}(-\d{2})?$/, 'Usa el formato AAAA-MM-DD'),
+  unidades: z.number().int().positive(),
+  motivo: z.enum(MOTIVOS_RETIRADA),
+  referenciaAlerta: textoOpcional(200),
+  nota: textoOpcional(500),
+  proveedor: ProveedorRetirada,
+  actualizarStock: z.boolean(),
+});
+export type LineaRetiradaBody = z.infer<typeof LineaRetiradaBody>;
+
+export const CrearRetiradaBody = z.object({
+  nota: textoOpcional(500),
+  lineas: z.array(LineaRetiradaBody).min(1).max(100),
+});
+export type CrearRetiradaBody = z.infer<typeof CrearRetiradaBody>;
+
+export const AnularRetiradaBody = z.object({
+  motivo: z.string().trim().min(5, 'Escribe un motivo de al menos 5 caracteres').max(500),
+});
+export type AnularRetiradaBody = z.infer<typeof AnularRetiradaBody>;
+
+export const RecordatorioStock = z.object({
+  cn: z.string(),
+  lote: z.string(),
+  unidades: z.number().int(),
+});
+export type RecordatorioStock = z.infer<typeof RecordatorioStock>;
+
+export const ProveedorConocido = z.object({ id: z.string().uuid().nullable(), nombre: z.string() });
+export type ProveedorConocido = z.infer<typeof ProveedorConocido>;
+
+export const LotesRetiradaResponse = z.object({
+  cn: z.string(),
+  nombre: z.string(),
+  psicotropo: z.boolean(),
+  lotes: z.array(
+    z.object({ lote: z.string(), caducidad: fechaIso, proveedores: z.array(ProveedorConocido) }),
+  ),
+  /** `null` cuando Siweb360 no respondió o el producto no está relacionado. */
+  stock: z.array(z.object({ lote: z.string(), unidades: z.number() })).nullable(),
+});
+export type LotesRetiradaResponse = z.infer<typeof LotesRetiradaResponse>;
+
+export const ESCRITURAS_STOCK_RETIRADA = ['encolada', 'desactivada', 'no_marcada'] as const;
+export type EscrituraStockRetirada = (typeof ESCRITURAS_STOCK_RETIRADA)[number];
+
+export const CrearRetiradaResponse = z.object({
+  id: z.string().uuid(),
+  numero: z.string(),
+  escrituraStock: z.enum(ESCRITURAS_STOCK_RETIRADA),
+  recordatorios: z.array(RecordatorioStock),
+});
+export type CrearRetiradaResponse = z.infer<typeof CrearRetiradaResponse>;
+
+export const AnularRetiradaResponse = z.object({ recordatorios: z.array(RecordatorioStock) });
+export type AnularRetiradaResponse = z.infer<typeof AnularRetiradaResponse>;
+
+/**
+ * Estado de una línea: vinculada a un movimiento de Siweb360, enviada por la app, pendiente de dar de baja en
+ * Siweb360, todavía dentro del plazo de vinculación, o importada (ni vínculo ni pendiente).
+ */
+export const ESTADOS_LINEA_RETIRADA = [
+  'vinculada',
+  'enviada',
+  'pendiente',
+  'en_plazo',
+  'importada',
+] as const;
+export type EstadoLineaRetirada = (typeof ESTADOS_LINEA_RETIRADA)[number];
+
+export const RetiradaResponse = z.object({
+  id: z.string().uuid(),
+  numero: z.string(),
+  fecha: fechaIso,
+  nota: z.string().nullable(),
+  creadaPor: z.string(),
+  confirmadaAt: z.string(),
+  importada: z.boolean(),
+  estado: z.enum(['vigente', 'anulada']),
+  anulacion: z.object({ motivo: z.string(), actor: z.string(), at: z.string() }).nullable(),
+  lineas: z.array(
+    z.object({
+      numero: z.number().int(),
+      cn: z.string(),
+      nombre: z.string(),
+      lote: z.string(),
+      caducidad: fechaIso,
+      unidades: z.number().int(),
+      motivo: z.enum(MOTIVOS_RETIRADA),
+      referenciaAlerta: z.string().nullable(),
+      nota: z.string().nullable(),
+      proveedor: z.string().nullable(),
+      origenDatos: z.enum(['entradas', 'manual']),
+      actualizarStock: z.boolean(),
+      avisoStock: z.enum(AVISOS_STOCK_RETIRADA).nullable(),
+      stockLeido: z.number().int().nullable(),
+      estado: z.enum(ESTADOS_LINEA_RETIRADA),
+    }),
+  ),
+});
+export type RetiradaResponse = z.infer<typeof RetiradaResponse>;
+
+export const ListaRetiradasQuery = z.object({
+  desde: fechaIso.optional(),
+  hasta: fechaIso.optional(),
+  motivo: z.enum(MOTIVOS_RETIRADA).optional(),
+  proveedor: z.string().trim().min(1).optional(),
+  cn: z.string().trim().min(1).optional(),
+  lote: z.string().trim().min(1).optional(),
+});
+export type ListaRetiradasQuery = z.infer<typeof ListaRetiradasQuery>;
+
+export const RetiradaResumen = z.object({
+  id: z.string().uuid(),
+  numero: z.string(),
+  fecha: fechaIso,
+  estado: z.enum(['vigente', 'anulada']),
+  pendienteSiweb: z.boolean(),
+  importada: z.boolean(),
+  lineas: z.number().int(),
+  motivos: z.array(z.enum(MOTIVOS_RETIRADA)),
+  proveedores: z.array(z.string()),
+});
+export type RetiradaResumen = z.infer<typeof RetiradaResumen>;

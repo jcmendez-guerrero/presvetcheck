@@ -96,3 +96,19 @@ export const AYUDA_RECEPCION = {
   iva: 'Tipo de IVA del producto. El recargo de equivalencia correspondiente se añade al calcular el coste.',
   escaneo: 'Escanea el DataMatrix del envase para rellenar el código nacional, el lote y la caducidad.',
 } as const;
+
+/** Ayudas de la retirada de medicamentos con albarán (specs/018). */
+export const AYUDA_RETIRADA = {
+  cn: 'Código nacional del envase (6 o 7 cifras). El nombre se toma de CIMAVet; también vale si el medicamento ya está dado de baja.',
+  lote: 'Lote impreso en el envase. Si ese lote entró en la farmacia, se proponen su caducidad y su proveedor.',
+  caducidad: 'Caducidad del envase. Si solo figura mes y año, se toma el último día del mes.',
+  unidades: 'Número de envases que se retiran de ese lote.',
+  motivo:
+    'Por qué se retira: caducado, roto o en mal estado, robo o pérdida, devolución al proveedor, alerta sanitaria u otro motivo.',
+  referenciaAlerta: 'Número o referencia de la alerta sanitaria (p. ej. el de la nota de la AEMPS).',
+  nota: 'Explica el motivo de la retirada. Es obligatoria cuando el motivo es «Otro».',
+  proveedor:
+    'Proveedor del que vino el lote. Se proponen los del registro de entradas; si no figura, escríbelo. Obligatorio en una devolución al proveedor.',
+  actualizarStock:
+    'Al confirmar, da de baja estas unidades en el stock de Siweb360 (si la escritura de retiradas está activada). Desmárcala si ya las has dado de baja a mano.',
+} as const;

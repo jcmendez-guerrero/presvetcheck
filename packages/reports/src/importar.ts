@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs';
-import { normalizeText } from '@mmx/shared';
+import { MOTIVOS_RETIRADA, TEXTO_MOTIVO_RETIRADA, normalizeText, type MotivoRetirada } from '@mmx/shared';
 
 /**
  * Importación de registros anteriores (entradas y salidas llevadas antes de la app, p. ej. en Excel). El fichero
@@ -7,7 +7,7 @@ import { normalizeText } from '@mmx/shared';
  * informe «Todas las salidas»), reconocidas por su nombre y en cualquier orden. Aquí solo se lee y se valida:
  * guardar es cosa del servicio, que exige que no haya errores.
  */
-export type TipoImportacion = 'entradas' | 'salidas';
+export type TipoImportacion = 'entradas' | 'salidas' | 'retiradas';
 export type Celda = string | number | Date | null;
 
 export interface EntradaImportada {
@@ -56,6 +56,34 @@ export interface SalidaImportada {
     direccion: string | null;
   } | null;
 }
+
+/** Fila de una retirada anterior (specs/018). Caducidad y proveedor pueden venir vacíos: se buscan en las entradas. */
+export interface RetiradaImportada {
+  fila: number;
+  fecha: string;
+  cn: string;
+  lote: string;
+  /** `aaaa-mm-dd` o `aaaa-mm` (solo mes y año: último día del mes al guardar); null si no viene. */
+  caducidad: string | null;
+  unidades: number;
+  motivo: MotivoRetirada;
+  proveedor: string | null;
+  referenciaAlerta: string | null;
+  nota: string | null;
+}
+
+/** Cabeceras de la plantilla de retiradas (la que se descarga para rellenar). */
+export const COLUMNAS_RETIRADAS = [
+  'FECHA',
+  'CÓDIGO NACIONAL',
+  'LOTE',
+  'CADUCIDAD',
+  'UNIDADES',
+  'MOTIVO',
+  'PROVEEDOR',
+  'REFERENCIA ALERTA',
+  'NOTA',
+] as const;
 
 export interface AnalisisImportacion<T> {
   tipo: TipoImportacion;
@@ -123,6 +151,18 @@ const COL_SALIDAS: Record<string, string[]> = {
   propDni: ['dni', 'dni nie', 'nif'],
   propDireccion: ['direccion'],
   tipoSalida: ['tipo de salida', 'tipo salida'],
+};
+
+const COL_RETIRADAS: Record<keyof Omit<RetiradaImportada, 'fila'>, string[]> = {
+  fecha: ['fecha', 'fecha retirada', 'fecha de retirada'],
+  cn: ['codigo nacional', 'cn'],
+  lote: ['lote'],
+  caducidad: ['caducidad'],
+  unidades: ['unidades'],
+  motivo: ['motivo', 'motivo de retirada'],
+  proveedor: ['proveedor', 'distribuidor'],
+  referenciaAlerta: ['referencia alerta', 'referencia de la alerta', 'alerta'],
+  nota: ['nota', 'observaciones'],
 };
 
 function indice(cabecera: string[], mapa: Record<string, string[]>) {
@@ -432,4 +472,101 @@ function parsearCsv(txt: string): string[][] {
     filas.push(fila);
   }
   return filas.filter((f) => f.some((c) => c.trim() !== ''));
+}
+
+/** Motivo escrito como código (`CADUCADO`) o como lo muestra la app («Caducado»), sin mayúsculas ni tildes. */
+const MOTIVOS_TEXTO = new Map<string, MotivoRetirada>(
+  MOTIVOS_RETIRADA.flatMap((m) => [
+    [n(m.replace(/_/g, ' ')), m],
+    [n(TEXTO_MOTIVO_RETIRADA[m]), m],
+  ]),
+);
+
+/** Caducidad: fecha completa, día 00 o solo «mm/aaaa» → `aaaa-mm-dd` / `aaaa-mm`; undefined si no vale. */
+function caducidadDe(v: Celda | undefined): string | null | undefined {
+  if (texto(v) === null) return null;
+  const f = fechaDe(v ?? null);
+  if (f) return f;
+  const s = String(v).trim();
+  const dma = /^(?:00[/.-])?(\d{1,2})[/.-](\d{4})$/.exec(s); // mm/aaaa o 00/mm/aaaa
+  const iso = /^(\d{4})-(\d{2})(?:-00)?$/.exec(s); // aaaa-mm o aaaa-mm-00
+  const [anio, mes] = dma ? [dma[2], dma[1]] : iso ? [iso[1], iso[2]] : [];
+  if (!mes || !anio || Number(mes) < 1 || Number(mes) > 12) return undefined;
+  return `${anio}-${mes.padStart(2, '0')}`;
+}
+
+/**
+ * Retiradas anteriores (specs/018, R10). Solo formato: el código nacional contra CIMAVet, la caducidad o el
+ * proveedor que falten (del registro de entradas) y la devolución sin proveedor los resuelve el servicio.
+ */
+export function analizarRetiradas(
+  cabecera: string[],
+  filas: Celda[][],
+): AnalisisImportacion<RetiradaImportada> {
+  const cab = cabecera.map((c) => n(c ?? ''));
+  const { idx, reconocidas, ignoradas } = indice(cab, COL_RETIRADAS);
+  const obligatorias = { fecha: 'FECHA', cn: 'CÓDIGO NACIONAL', lote: 'LOTE', unidades: 'UNIDADES', motivo: 'MOTIVO' };
+  const faltan = (Object.keys(obligatorias) as (keyof typeof obligatorias)[]).filter((c) => idx[c] === undefined);
+  if (faltan.length)
+    return {
+      tipo: 'retiradas',
+      reconocidas,
+      ignoradas,
+      filas: [],
+      errores: [
+        { fila: 1, mensajes: [`Faltan columnas obligatorias: ${faltan.map((c) => obligatorias[c]).join(', ')}`] },
+      ],
+    };
+  const errores: AnalisisImportacion<RetiradaImportada>['errores'] = [];
+  const out: RetiradaImportada[] = [];
+  filas.forEach((f, k) => {
+    const fila = k + 2;
+    if (f.every((c) => texto(c) === null)) return;
+    const v = (c: keyof typeof COL_RETIRADAS) => (idx[c] === undefined ? undefined : f[idx[c] as number]);
+    const m: string[] = [];
+    const fecha = fechaDe(v('fecha'));
+    if (!fecha) m.push('Fecha no válida (usa dd/mm/aaaa)');
+    const cn = texto(v('cn'));
+    if (!cn || !/^\d{6,7}$/.test(cn)) m.push('Código nacional no válido (6 o 7 cifras)');
+    const lote = texto(v('lote'));
+    if (!lote) m.push('Falta el lote');
+    const caducidad = caducidadDe(v('caducidad'));
+    if (caducidad === undefined) m.push('Caducidad no válida (usa dd/mm/aaaa o mm/aaaa)');
+    const uds = Number(String(texto(v('unidades')) ?? '').replace(',', '.'));
+    if (!Number.isInteger(uds) || uds < 1) m.push('Unidades no válidas (número entero de 1 o más)');
+    const motivoTxt = texto(v('motivo'));
+    const motivo = motivoTxt ? MOTIVOS_TEXTO.get(n(motivoTxt)) : undefined;
+    if (!motivo) m.push(motivoTxt ? `Motivo no reconocido: «${motivoTxt}»` : 'Falta el motivo');
+    const referenciaAlerta = texto(v('referenciaAlerta'));
+    const nota = texto(v('nota'));
+    if (motivo === 'ALERTA_SANITARIA' && !referenciaAlerta) m.push('Falta la referencia de la alerta sanitaria');
+    if (motivo === 'OTRO' && !nota) m.push('Con el motivo «Otro» la nota es obligatoria');
+    if (m.length) return errores.push({ fila, mensajes: m });
+    out.push({
+      fila,
+      fecha: fecha as string,
+      cn: (cn as string).slice(0, 6),
+      lote: lote as string,
+      caducidad: caducidad ?? null,
+      unidades: uds,
+      motivo: motivo as MotivoRetirada,
+      proveedor: texto(v('proveedor')),
+      referenciaAlerta,
+      nota,
+    });
+  });
+  return { tipo: 'retiradas', reconocidas, ignoradas, filas: out, errores };
+}
+
+/** Una retirada por (FECHA, PROVEEDOR) (R10); el proveedor se compara sin mayúsculas ni tildes. */
+export function agruparRetiradas<T extends { fecha: string }>(
+  filas: T[],
+  proveedor: (f: T) => string | null,
+): T[][] {
+  const grupos = new Map<string, T[]>();
+  for (const f of filas) {
+    const k = `${f.fecha}|${n(proveedor(f) ?? '')}`;
+    grupos.set(k, [...(grupos.get(k) ?? []), f]);
+  }
+  return [...grupos.values()].sort((a, b) => a[0]!.fecha.localeCompare(b[0]!.fecha));
 }

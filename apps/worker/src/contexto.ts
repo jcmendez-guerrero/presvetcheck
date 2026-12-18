@@ -22,6 +22,7 @@ import {
   VariantResolver,
   resolverAlmacen,
   ultimaPruebaEscritura,
+  ultimaPruebaSalida,
   type SalesMovementsSource,
 } from '@mmx/siweb';
 
@@ -86,6 +87,7 @@ export async function crearContexto(
           modo: config.SIWEB_STOCK_WRITE_MODE,
           almacenId,
           pruebaVigente: () => ultimaPruebaEscritura(handle.db),
+          pruebaSalidaVigente: () => ultimaPruebaSalida(handle.db),
           costeProveedorBase: loadRules().bundle.precios.coste_proveedor_base,
         },
         { log: (m, d) => log(m, d) },

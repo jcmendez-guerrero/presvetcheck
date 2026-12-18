@@ -59,11 +59,14 @@ export function Layout() {
       <div className="min-h-screen flex bg-fondo text-texto dark:bg-fondo dark:text-texto transition-colors duration-150 w-full max-w-full overflow-x-clip">
         {/* Columna principal de contenido con Topbar primero en el DOM */}
         <div className="flex flex-1 flex-col min-w-0 order-2 w-full max-w-full overflow-x-clip">
-          <Topbar alAbrirMenuMovil={() => setMenuMovilAbierto(true)} tema={tema} alCambiarTema={setTema} />
+          {/* Al imprimir (albarán de retirada, specs/018) solo sale el contenido de la página. */}
+          <div className="print:hidden">
+            <Topbar alAbrirMenuMovil={() => setMenuMovilAbierto(true)} tema={tema} alCambiarTema={setTema} />
+          </div>
 
           {/* Banner de modo demostración */}
           {config?.stock === 'demo' && (
-            <p className="bg-dorado/90 px-4 py-1 text-center text-xs font-bold text-texto shrink-0">
+            <p className="bg-dorado/90 px-4 py-1 text-center text-xs font-bold text-texto shrink-0 print:hidden">
               Modo demostración: stock sintético, sin conexión con Siweb360 ·{' '}
               {config.extractor === 'fake'
                 ? 'lectura de recetas SIMULADA (EXTRACTOR=fake)'
@@ -71,7 +74,9 @@ export function Layout() {
             </p>
           )}
 
-          <AvisosMovil />
+          <div className="print:hidden">
+            <AvisosMovil />
+          </div>
 
           <main
             className={`flex-1 px-4 py-6 ${anchoCompleto ? 'w-full max-w-none xl:px-6' : 'mx-auto w-full max-w-6xl'}`}
@@ -84,7 +89,9 @@ export function Layout() {
         </div>
 
         {/* Barra lateral por 4 secciones + drawer móvil (posicionada a la izquierda en pantalla con order-1) */}
-        <Sidebar abiertoMovil={menuMovilAbierto} alCerrarMovil={() => setMenuMovilAbierto(false)} />
+        <div className="contents print:hidden">
+          <Sidebar abiertoMovil={menuMovilAbierto} alCerrarMovil={() => setMenuMovilAbierto(false)} />
+        </div>
       </div>
     </ProveedorMovil>
   );

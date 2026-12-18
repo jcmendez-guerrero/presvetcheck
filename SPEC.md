@@ -596,7 +596,9 @@ Lectura en vivo al evaluar una línea (no se cachea stock más de 60 s). Si Siwe
     donde una persona lo vincula o lo justifica con un motivo. Las salidas justificadas van al registro de bajas.
   - Productos que no son medicamento (accesorios, alimentación) siguen entrando como hasta ahora en Siweb360, salvo que se registren en la app como `tipo = producto`.
 
-`SIWEB_STOCK_WRITE_MODE ∈ { off, entries_only }`: `off` en local y `dev`; `entries_only` en `prod` **solo tras pasar la prueba de escritura** de la sección 12.3, que la app exige: sin una superada en los últimos 30 días el outbox no envía nada. En producción, `entries_only` exige `ENTRY_CUTOVER_DATE`. El valor `entries_and_sales` se elimina.
+`SIWEB_STOCK_WRITE_MODE ∈ { off, entries_only, entries_and_withdrawals }`: `off` en local y `dev`; `entries_only` en `prod` **solo tras pasar la prueba de escritura** de la sección 12.3, que la app exige: sin una superada en los últimos 30 días el outbox no envía nada. En producción, `entries_only` exige `ENTRY_CUTOVER_DATE`. El valor `entries_and_sales` se elimina.
+
+`entries_and_withdrawals` (constitución 1.2.0, specs/018, ADR-19) añade la **única salida que escribe la app**: la de cada línea de retirada con «Actualizar stock en Siweb360» marcada (ajuste `delta` negativo con lote, caducidad, motivo de Siweb360 según el motivo de la retirada y `MMX-RET-{retirada}-L{línea}` en `notes`). Solo se envía con una prueba de escritura de los últimos 30 días que haya comprobado también la salida (`salidaOk`). Una dispensación nunca escribe stock. La conciliación nocturna vincula cada salida con su línea (`AUTO_RETIRADA`) por la clave o, si se hizo a mano, por código nacional, lote, unidades y fecha dentro de `WITHDRAWAL_LINK_WINDOW_DAYS` (7 días por defecto); pasado ese plazo sin vínculo, la línea sale en Pendientes y en el reporte semanal.
 
 #### 5.2.5 Outbox e idempotencia
 
@@ -689,6 +691,13 @@ Convenciones: `snake_case`, PK `uuid` (v7), `created_at/updated_at timestamptz`,
 - `recepcion` (id, distribuidor_id, albaran, fecha_compra, estado, empleado, finalizada_at, sync_estado)
 - `recepcion_linea` (id, recepcion_id, cn, nregistro, nombre_farmaco, principio_activo_txt, forma_txt, lote, caducidad, unidades, seriales text[], precio_neto_compra numeric null, iva_pct null, re_pct null, precio_coste numeric null, origen_datos cimavet|manual, siweb_variant_id null, estado) — **append-only tras finalizar**
 
+**Retiradas** (specs/018; solo inserción)
+
+- `retirada` (id, anio, secuencia, numero `RET-AAAA-NNNN` único, fecha, nota, importacion_id null, creada_por, confirmada_at)
+- `retirada_linea` (id, retirada_id, numero, cn, nregistro, nombre, lote, caducidad, unidades, motivo CADUCADO|ALERTA_SANITARIA|DEVOLUCION_PROVEEDOR|ROTURA|ROBO_PERDIDA|OTRO, referencia_alerta, nota, distribuidor_id null, proveedor_texto null, origen_datos entradas|manual, actualizar_stock, aviso_stock, stock_leido)
+- `retirada_anulacion` (id, retirada_id único, motivo, actor, at, importacion_id null)
+- `movimiento_justificacion.retirada_linea_id` (vínculo `AUTO_RETIRADA` con el movimiento de Siweb360)
+
 **Infraestructura**
 
 - `outbox` (ver 5.2.5)
@@ -719,6 +728,9 @@ Todas bajo `/api`, JSON, autenticación Entra, autorización por rol (sección 9
 | `GET /registros/salidas?desde=&hasta=&plantilla=A \| B \| C&formato=xlsx \| csv`                  | garante                       | Exportación                                              |
 | `GET /registros/entradas?...`                                                                     | garante                       | Exportación                                              |
 | `GET /reportes`, `POST /reportes/:tipo/generar`                                                   | garante                       | Reportes                                                 |
+| `GET /retiradas/lotes?cn=`, `POST /retiradas`, `POST /retiradas/:id/anular`                       | empleado                      | Retiradas con albarán (specs/018)                        |
+| `GET /retiradas?desde=&hasta=&motivo=&proveedor=&cn=&lote=`, `GET /retiradas/:id`                 | empleado / admin              | Consulta de retiradas y albarán                          |
+| `POST /importaciones/vista-previa`, `POST /importaciones` (`tipo` entradas \| salidas \| retiradas) | veterinaria responsable       | Importación de registros anteriores                      |
 | `GET/PUT /admin/mapeo-siweb`, `/admin/distribuidores`, `/admin/reglas`, `/admin/outbox`           | admin / garante               | Administración                                           |
 | `GET /health`, `GET /ready`                                                                       | público                       | Sondas                                                   |
 
@@ -736,6 +748,7 @@ Todas bajo `/api`, JSON, autenticación Entra, autorización por rol (sección 9
 8. **Recepción:** cabecera (distribuidor, albarán, fecha) + lista de líneas; buscador con autocompletado; escaneo; panel de datos faltantes; resumen y "Finalizar". Las recepciones se consultan en una tabla filtrable (nº de albarán o factura, proveedor, estado, fechas de recepción, compra y registro), ordenable y paginada (specs/014).
 9. **Bandeja del garante:** pendientes por tipo, con aprobación/rechazo y comentario; MFA obligatorio.
 10. **Registros y reportes:** filtros por fechas, plantilla, exportación.
+10a. **Retiradas** (specs/018): albarán de retirada con varias líneas (código nacional con escaneo, lote y caducidad propuestos del registro de entradas, unidades, motivo, proveedor y casilla «Actualizar stock en Siweb360»), listado filtrable y vista imprimible (original al confirmar, «COPIA» después; anulación con motivo). El registro de bajas añade las columnas CADUCIDAD y PROVEEDOR.
 10b. **Alta manual de receta** (solo veterinaria responsable, `specs/011`): motivo y dónde está el papel → revisión sin imagen con medicamento y especie de CIMAVet y «Fecha en que se entregó» → resultado (validez en esa fecha) → entrega retrospectiva con lote y caducidad, sin stock. En Registros, columna interna `ALTA MANUAL (S/N)` y filtro; hoja «8 Altas manuales» en el reporte semanal.
 11. **Administración:** mapeo CN↔Siweb360, distribuidores, reglas (solo lectura del YAML activo y su aprobación), exclusiones de sustitución, outbox y reconciliación, estado de sincronización CIMAVet y consumo mensual del asistente.
 12. **Asistente de consultas:** botón «Preguntar» y panel lateral en cualquier pantalla (y «Preguntar sobre esta línea» en Resultado y Dispensación, sin quitar el foco del campo de escaneo al cerrarse); respuestas con fuentes citadas y su versión, tarjetas «Simulación» y «Resultado de la aplicación»

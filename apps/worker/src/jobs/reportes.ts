@@ -26,6 +26,7 @@ export async function weeklyReports(ctx: Contexto, args: Record<string, string>)
       movimientosSinJustificar: ctx.config.ENTRY_CUTOVER_DATE
         ? () => movimientosSinJustificar(ctx.db, { corte: ctx.config.ENTRY_CUTOVER_DATE as string })
         : null,
+      ventanaRetiradaDias: ctx.config.WITHDRAWAL_LINK_WINDOW_DAYS,
     },
     periodo,
     hoyIso,

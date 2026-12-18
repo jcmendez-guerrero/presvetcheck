@@ -1,13 +1,18 @@
 import { and, desc, eq, gte, inArray, isNotNull, lt, sql } from 'drizzle-orm';
 import {
+  OPERACION_RETIRADA,
   appendAudit,
   cimavetPresentacion,
   conciliacion,
   dispensacion,
   dispensacionVigente,
   movimientoJustificacion,
+  outbox,
   recepcion,
   recepcionLinea,
+  retirada,
+  retiradaAnulacion,
+  retiradaLinea,
   siwebMovimiento,
   siwebVariantMap,
   type Db,
@@ -16,6 +21,7 @@ import {
 import { conciliarMovimientos, exigirMotivoCompatible, type MovimientoSiweb } from '@mmx/domain';
 import { DomainError, diaMadrid, horaMadridAUtc, type JustificarMovimientoBody } from '@mmx/shared';
 import type { SiwebClient } from './client';
+import { claveRetirada } from './outbox';
 
 /**
  * Conciliación de los movimientos de medicamentos de Siweb360 (specs/011, FR-009). Cada noche, tras la
@@ -38,7 +44,7 @@ export interface ResultadoConciliacionMovimientosDia {
 export async function conciliarMovimientosDia(
   db: Db,
   client: SiwebClient,
-  o: { corte: string | undefined; almacenId: number; ahora: Date },
+  o: { corte: string | undefined; almacenId: number; ahora: Date; ventanaDias?: number },
 ): Promise<ResultadoConciliacionMovimientosDia | { inactivo: string }> {
   if (!o.corte) return { inactivo: 'sin fecha de corte (ENTRY_CUTOVER_DATE)' };
   const corte = horaMadridAUtc(o.corte);
@@ -141,14 +147,18 @@ export async function conciliarMovimientosDia(
     reason: p.reason,
     referenceId: p.referenceId,
     notes: p.notes,
+    lote: p.batchNumber,
     fecha: p.createdAtSiweb,
   }));
+  const retiradas = await lineasRetiradaConciliables(db);
   const r = conciliarMovimientos(movs, {
     corte,
     almacenId: o.almacenId,
     lineasRecepcion,
     ventas,
     yaJustificados: new Set(),
+    ...retiradas,
+    ventanaDias: o.ventanaDias ?? 7,
   });
   if (r.vinculados.length)
     await db.insert(movimientoJustificacion).values(
@@ -157,6 +167,7 @@ export async function conciliarMovimientosDia(
         tipo: v.tipo,
         recepcionLineaId: v.tipo === 'AUTO_RECEPCION' ? v.recepcionLineaId : null,
         dispensacionId: v.tipo === 'AUTO_VENTA' ? v.dispensacionId : null,
+        retiradaLineaId: v.tipo === 'AUTO_RETIRADA' ? v.retiradaLineaId : null,
         actor: 'sales-reconciliation',
         at: o.ahora,
       })),
@@ -166,6 +177,51 @@ export async function conciliarMovimientosDia(
     nuevos,
     vinculados: r.vinculados.length,
     sinJustificar: r.sinJustificar.length,
+  };
+}
+
+/**
+ * Líneas de retirada que la conciliación puede vincular (specs/018): de retiradas vigentes y no importadas, sin
+ * vínculo AUTO_RETIRADA vigente. Las que la app envió se casan por su clave; el resto, por CN, lote y unidades.
+ */
+async function lineasRetiradaConciliables(db: Db) {
+  const filas = await db
+    .select({ l: retiradaLinea, confirmadaAt: retirada.confirmadaAt })
+    .from(retiradaLinea)
+    .innerJoin(retirada, eq(retirada.id, retiradaLinea.retiradaId))
+    .where(
+      and(
+        sql`${retirada.importacionId} is null`,
+        sql`not exists (select 1 from ${retiradaAnulacion} a where a.retirada_id = ${retirada.id})`,
+        sql`not exists (select 1 from ${movimientoJustificacion} j where j.retirada_linea_id = ${retiradaLinea.id}
+          and not exists (select 1 from ${movimientoJustificacion} s where s.sustituye_a = j.id))`,
+      ),
+    );
+  const enviadas = new Set(
+    filas.length
+      ? (
+          await db
+            .select({ id: outbox.entidadId })
+            .from(outbox)
+            .where(
+              and(
+                eq(outbox.operation, OPERACION_RETIRADA),
+                inArray(
+                  outbox.entidadId,
+                  filas.map((f) => f.l.id),
+                ),
+              ),
+            )
+        ).map((x) => x.id)
+      : [],
+  );
+  return {
+    lineasRetiradaClave: new Map(
+      filas.filter((f) => enviadas.has(f.l.id)).map((f) => [claveRetirada(f.l.retiradaId, f.l.numero), f.l.id]),
+    ),
+    lineasRetiradaLibres: filas
+      .filter((f) => !enviadas.has(f.l.id))
+      .map((f) => ({ id: f.l.id, cn: f.l.cn, lote: f.l.lote, unidades: f.l.unidades, confirmadaAt: f.confirmadaAt })),
   };
 }
 

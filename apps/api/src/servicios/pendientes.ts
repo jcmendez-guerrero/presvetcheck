@@ -1,5 +1,13 @@
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { appendAudit, discrepancia, outbox, pedidoPendiente, receta, sustitucion } from '@mmx/db';
+import {
+  appendAudit,
+  discrepancia,
+  lineasRetiradaPendientes,
+  outbox,
+  pedidoPendiente,
+  receta,
+  sustitucion,
+} from '@mmx/db';
 import { DomainError } from '@mmx/shared';
 import { ahoraDe, type AppDeps } from '../deps';
 import type { ContextoPeticion } from './recetas';
@@ -41,6 +49,10 @@ export class PendientesService {
         };
       }),
       discrepancias,
+      // Retiradas sin dar de baja en Siweb360 pasado el plazo de vinculación (specs/018).
+      retiradasSiweb: (
+        await lineasRetiradaPendientes(this.d.db, ahoraDe(this.d), this.d.config.WITHDRAWAL_LINK_WINDOW_DAYS)
+      ).map((l) => ({ ...l, confirmadaAt: l.confirmadaAt.toISOString() })),
     };
   }
 

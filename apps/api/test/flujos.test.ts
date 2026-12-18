@@ -6,8 +6,11 @@ import {
   auditEvent,
   discrepancia,
   dispensacion,
+  outbox,
   propietario,
   receta,
+  retirada,
+  retiradaLinea,
   verifyAuditChain,
 } from '@mmx/db';
 import { api, confirmar, crearReceta, entorno, multipart, recetaCorrecta, type Entorno } from './entorno';
@@ -1740,6 +1743,81 @@ describe('importación de entradas y salidas anteriores a la app', () => {
     expect(
       (await subir('/api/importaciones', { tipo: 'entradas' }, 'entradas-2025.csv', entradasCsv)).status,
     ).toBe(201);
+  });
+
+  const CAB_RET = 'FECHA;CÓDIGO NACIONAL;LOTE;CADUCIDAD;UNIDADES;MOTIVO;PROVEEDOR;REFERENCIA ALERTA;NOTA\r\n';
+
+  it('retiradas: vista previa sin guardar; CIMAVet, caducidad y proveedor del registro de entradas (specs/018)', async () => {
+    const csv =
+      CAB_RET +
+      // Lote OLD-1 importado arriba como entrada de «Distribuidor Antiguo» con caducidad 31/12/2026.
+      '05/03/2025;570016;OLD-1;;2;Devolución a proveedor;;;\r\n' +
+      '05/03/2025;999999;X;31/12/2026;1;Caducado;;;\r\n' +
+      '06/03/2025;570016;NUEVO;;1;Caducado;;;\r\n' +
+      '06/03/2025;570016;NUEVO;12/2027;1;DEVOLUCION_PROVEEDOR;;;\r\n';
+    const antes = (await E.h.db.select().from(retirada)).length;
+    const v = await subir('/api/importaciones/vista-previa', { tipo: 'retiradas' }, 'ret.csv', csv);
+    expect(v.status).toBe(200);
+    expect(v.json.validas).toBe(1);
+    expect(v.json.errores.map((e: { fila: number }) => e.fila)).toEqual([3, 4, 5]);
+    expect(v.json.errores[0].mensajes[0]).toMatch(/999999 no está en CIMAVet/);
+    expect(v.json.errores[1].mensajes[0]).toMatch(/Falta la caducidad/);
+    expect(v.json.errores[2].mensajes[0]).toMatch(/devolución a proveedor necesita el proveedor/);
+    expect(v.json.avisos).toEqual([
+      {
+        fila: 2,
+        mensajes: [
+          'Caducidad tomada del registro de entradas (2026-12-31)',
+          'Proveedor tomado del registro de entradas (Distribuidor Antiguo)',
+        ],
+      },
+    ]);
+    expect(v.json.muestra[0]).toMatchObject({ cn: '570016', lote: 'OLD-1', proveedor: 'Distribuidor Antiguo' });
+    expect((await E.h.db.select().from(retirada)).length).toBe(antes);
+    expect((await subir('/api/importaciones', { tipo: 'retiradas' }, 'ret.csv', csv)).status).toBe(400);
+  });
+
+  it('retiradas: 100 filas en menos de 1 minuto, numeradas por (fecha, proveedor), sin stock; anular la importación las anula', async () => {
+    const filas = Array.from({ length: 100 }, (_, i) =>
+      [
+        i < 50 ? '10/04/2025' : '11/04/2025',
+        '570016',
+        `IMP-${i}`,
+        '04/2027',
+        1,
+        i % 2 ? 'Caducado' : 'Rotura',
+        i % 2 ? 'Proveedor Uno' : 'Proveedor Dos',
+        '',
+        '',
+      ].join(';'),
+    );
+    const outboxAntes = (await E.h.db.select().from(outbox)).length;
+    const t0 = Date.now();
+    const r = await subir('/api/importaciones', { tipo: 'retiradas' }, 'ret-2025.csv', CAB_RET + filas.join('\r\n'));
+    expect(r.json).not.toHaveProperty('error');
+    expect(r.status).toBe(201);
+    expect(Date.now() - t0).toBeLessThan(60_000);
+    expect(r.json.filas).toBe(100);
+    const suyas = await E.h.db.select().from(retirada).where(eq(retirada.importacionId, r.json.id));
+    // 2 fechas × 2 proveedores.
+    expect(suyas.map((x) => x.numero).sort()).toEqual(['RET-2025-0001', 'RET-2025-0002', 'RET-2025-0003', 'RET-2025-0004']);
+    const lineas = await E.h.db.select().from(retiradaLinea);
+    const imp = lineas.filter((l) => suyas.some((s) => s.id === l.retiradaId));
+    expect(imp).toHaveLength(100);
+    expect(imp.every((l) => !l.actualizarStock && l.caducidad === '2027-04-30')).toBe(true);
+    expect((await E.h.db.select().from(outbox)).length).toBe(outboxAntes);
+    const lista = (await api(E.app, 'dev-empleado', 'GET', '/api/retiradas?desde=2025-01-01&hasta=2025-12-31')).json;
+    expect(lista.filter((x: { importada: boolean; pendienteSiweb: boolean }) => x.importada && !x.pendienteSiweb)).toHaveLength(4);
+
+    expect(
+      (
+        await api(E.app, 'dev-veterinaria', 'POST', `/api/importaciones/${r.json.id}/anular`, {
+          motivo: 'Retiradas de otra tienda',
+        })
+      ).status,
+    ).toBe(204);
+    const tras = (await api(E.app, 'dev-empleado', 'GET', '/api/retiradas?desde=2025-01-01&hasta=2025-12-31')).json;
+    expect(tras.map((x: { estado: string }) => x.estado)).toEqual(['anulada', 'anulada', 'anulada', 'anulada']);
   });
 });
 

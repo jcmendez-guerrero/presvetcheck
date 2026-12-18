@@ -41,6 +41,16 @@ interface Pendientes {
     alerta: boolean;
   }>;
   discrepancias: Array<{ id: string; tipo: string; fecha: string; datos: Record<string, unknown> }>;
+  retiradasSiweb: Array<{
+    lineaId: string;
+    retiradaId: string;
+    numero: string;
+    fecha: string;
+    cn: string;
+    nombre: string;
+    lote: string;
+    unidades: number;
+  }>;
 }
 
 const ESTADO: Record<string, string> = {
@@ -323,6 +333,23 @@ export function PaginaPendientes() {
             </Boton>
           </div>
         )}
+      </Tarjeta>
+      <Tarjeta
+        titulo={`Retiradas pendientes de dar de baja en Siweb360 (${p.retiradasSiweb.length})`}
+        subtitulo="Da de baja estas unidades en Siweb360: el vínculo se hace solo en la conciliación de la noche."
+      >
+        {p.retiradasSiweb.length === 0 && <p>No hay retiradas pendientes en Siweb360.</p>}
+        <ul className="divide-y">
+          {p.retiradasSiweb.map((r) => (
+            <li key={r.lineaId} className="py-2">
+              <Link to="/retiradas/$id" params={{ id: r.retiradaId }} search={{}} className="font-medium underline">
+                {r.numero}
+              </Link>{' '}
+              · {fecha(r.fecha)} · {r.nombre} · {CN} {r.cn} · lote {r.lote} · {r.unidades}{' '}
+              {r.unidades === 1 ? 'unidad' : 'unidades'}
+            </li>
+          ))}
+        </ul>
       </Tarjeta>
       <Tarjeta titulo={`Sustituciones en curso (${p.sustituciones.length})`}>
         {p.sustituciones.length === 0 && <p>No hay sustituciones pendientes.</p>}
