@@ -1064,8 +1064,10 @@ describe('revisión: datos de CIMAVet y validez en el formulario', () => {
     expect(r.json).toMatchObject({
       cn: '570016',
       nregistro: '1868 ESP',
-      presentacion:
-        'CLAVUBAY 400 mg / 100 mg COMPRIMIDOS SABOR PARA PERROS, Caja de cartón con 2 Blisters con 5 Comprimidos (10 comprimidos)',
+      // El nombre viene del Nomenclátor real (la CI lo descarga cada semana): AEMPS quitó «SABOR» en dic. 2026.
+      presentacion: expect.stringMatching(
+        /^CLAVUBAY 400 mg \/ 100 mg COMPRIMIDOS (SABOR )?PARA PERROS, Caja de cartón con 2 Blisters con 5 Comprimidos \(10 comprimidos\)$/,
+      ),
       forma: 'COMPRIMIDO',
       principiosActivos: 'amoxicilina trihidrato + clavulanato potasio',
       // La del nombre autorizado, no la de la sal de la composición (459 mg + 119 mg).
