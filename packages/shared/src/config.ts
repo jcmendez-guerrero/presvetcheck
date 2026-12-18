@@ -56,7 +56,12 @@ export const envSchema = z
 
     SIWEB_BASE_URL: z.string().url().default('https://app.siweb360.com/api/public/'),
     SIWEB_TOKEN: optStr,
-    SIWEB_STOCK_WRITE_MODE: z.enum(['off', 'entries_only']).default('off'),
+    // entries_and_withdrawals: entradas + salidas de retiradas con la casilla marcada (constitución 1.2.0, specs/018).
+    SIWEB_STOCK_WRITE_MODE: z.enum(['off', 'entries_only', 'entries_and_withdrawals']).default('off'),
+    // Días antes/después del movimiento en que una salida de Siweb360 se vincula a una línea de retirada (specs/018).
+    WITHDRAWAL_LINK_WINDOW_DAYS: num(7).pipe(
+      z.number().int().min(1, 'WITHDRAWAL_LINK_WINDOW_DAYS debe ser ≥ 1'),
+    ),
     SIWEB_SKU_CN_REGEX: z.string().default('CN(\\d{6,7})$'),
     // TODO(decision D-02b): confirmar con tickets reales que la línea conserva el nombre con el CN.
     SIWEB_SALES_SOURCE: z.enum(['off', 'tickets']).default('tickets'),
@@ -193,8 +198,11 @@ export const envSchema = z
       });
     }
     // Sin fecha de corte, el personal seguiría dando entradas a mano y el stock se duplicaría (specs/011).
-    if (env.SIWEB_STOCK_WRITE_MODE === 'entries_only' && env.NODE_ENV === 'production') {
-      req('ENTRY_CUTOVER_DATE', 'para escribir stock en Siweb360 (SIWEB_STOCK_WRITE_MODE=entries_only)');
+    if (env.SIWEB_STOCK_WRITE_MODE !== 'off' && env.NODE_ENV === 'production') {
+      req(
+        'ENTRY_CUTOVER_DATE',
+        `para escribir stock en Siweb360 (SIWEB_STOCK_WRITE_MODE=${env.SIWEB_STOCK_WRITE_MODE})`,
+      );
     }
     if (env.MAILER === 'acs') {
       req('ACS_ENDPOINT', 'con MAILER=acs');

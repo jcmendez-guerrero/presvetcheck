@@ -26,3 +26,4 @@ export * from './recepcion';
 export * from './puertos';
 export * from './fraccion';
 export * from './simulacion';
+export * from './retirada';

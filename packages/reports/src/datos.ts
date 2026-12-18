@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, gte, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, lt, lte, or, sql } from 'drizzle-orm';
 import {
   cimavetMedicamento,
   entradaImportada,
@@ -17,12 +17,21 @@ import {
   receta,
   recepcion,
   recepcionLinea,
+  retirada,
+  retiradaAnulacion,
+  retiradaLinea,
   sustitucion,
   veterinario,
 } from '@mmx/db';
 import type { ColumnCipher, Db } from '@mmx/db';
 import { fechaEntrada, type Baja, type Entrada, type MovimientoPsicotropo } from './entradas';
-import { TEXTO_MOTIVO, rangoMadrid, type MotivoJustificacion } from '@mmx/shared';
+import {
+  TEXTO_MOTIVO,
+  TEXTO_MOTIVO_RETIRADA,
+  rangoMadrid,
+  type MotivoJustificacion,
+  type MotivoRetirada,
+} from '@mmx/shared';
 
 /**
  * Fecha con la que cuenta una entrada en los registros: la de recepción (cuando llega el producto), no la de
@@ -325,7 +334,54 @@ export class RegistrosService {
    * movimiento. Una justificación sustituida aparece como baja y como anulación; la vigente, como baja.
    */
   async bajas(desde: string, hasta: string): Promise<Baja[]> {
-    return (await this.justificadosConMotivo(desde, hasta, 'salida')) as Baja[];
+    return [
+      ...((await this.justificadosConMotivo(desde, hasta, 'salida')) as Baja[]),
+      ...(await this.retiradasComoBajas(desde, hasta)),
+    ];
+  }
+
+  /**
+   * Retiradas con albarán (specs/018): cada línea es una BAJA en la fecha de la retirada; si la retirada se anula,
+   * una ANULACIÓN BAJA en la fecha de la anulación. El movimiento de Siweb360 que la vincula (AUTO_RETIRADA) no
+   * añade otra baja: solo cuentan las justificaciones con MOTIVO.
+   */
+  private async retiradasComoBajas(desde: string, hasta: string): Promise<Baja[]> {
+    const [ini, fin] = rangoMadrid(desde, hasta);
+    const filas = await this.d.db
+      .select({ l: retiradaLinea, r: retirada, a: retiradaAnulacion, dist: distribuidor.nombre })
+      .from(retiradaLinea)
+      .innerJoin(retirada, eq(retirada.id, retiradaLinea.retiradaId))
+      .leftJoin(retiradaAnulacion, eq(retiradaAnulacion.retiradaId, retirada.id))
+      .leftJoin(distribuidor, eq(distribuidor.id, retiradaLinea.distribuidorId))
+      .where(
+        or(
+          and(gte(retirada.fecha, desde), lte(retirada.fecha, hasta)),
+          and(gte(retiradaAnulacion.at, ini), lt(retiradaAnulacion.at, fin)),
+        ),
+      );
+    return filas.flatMap(({ l, r, a, dist }) => {
+      const baja: Baja = {
+        fecha: r.fecha,
+        tipo: 'BAJA',
+        cn: l.cn,
+        nombre: l.nombre,
+        nregistro: l.nregistro,
+        lote: l.lote,
+        caducidad: l.caducidad,
+        unidades: l.unidades,
+        motivo: TEXTO_MOTIVO_RETIRADA[l.motivo as MotivoRetirada] ?? l.motivo,
+        proveedor: dist ?? l.proveedorTexto,
+        nota:
+          [l.referenciaAlerta && `Alerta ${l.referenciaAlerta}`, l.nota].filter(Boolean).join(' · ') || null,
+        referencia: r.numero,
+        orden: l.numero,
+        origen: r.importacionId ? 'importado' : 'app',
+      };
+      const enRango = r.fecha >= desde && r.fecha <= hasta;
+      const anulada =
+        a && a.at >= ini && a.at < fin ? [{ ...baja, tipo: 'ANULACIÓN BAJA' as const, fecha: a.at }] : [];
+      return [...(enRango ? [baja] : []), ...anulada];
+    });
   }
 
   /**
@@ -422,6 +478,7 @@ export class RegistrosService {
     const bajas = [
       ...(await this.justificadosConMotivo(desde, hasta, 'salida')),
       ...(await this.justificadosConMotivo(desde, hasta, 'entrada')),
+      ...(await this.retiradasComoBajas(desde, hasta)),
     ].filter((b) => b.nregistro && psico.includes(b.nregistro));
     return [
       ...bajas.map((b) => ({

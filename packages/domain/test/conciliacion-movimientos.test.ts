@@ -103,6 +103,59 @@ describe('conciliarMovimientos', () => {
   );
 });
 
+describe('conciliarMovimientos: retiradas (specs/018)', () => {
+  const RET = 'MMX-RET-00000000-0000-4000-8000-000000000009-L1';
+  const confirmada = horaMadridAUtc('2026-11-03T09:00:00');
+  const libre = (o: Partial<{ id: string; lote: string; unidades: number; confirmadaAt: Date }> = {}) => ({
+    id: 'ret-a',
+    cn: '570016',
+    lote: 'CLV-2611',
+    unidades: 2,
+    confirmadaAt: confirmada,
+    ...o,
+  });
+  const c = (libres = [libre()]): ContextoConciliacionMovimientos => ({
+    ...ctx,
+    lineasRetiradaClave: new Map([[RET, 'ret-clave']]),
+    lineasRetiradaLibres: libres,
+    ventanaDias: 7,
+  });
+  const salida = (o: Partial<MovimientoSiweb>) =>
+    mov({ quantity: -2, reason: 'expiry', lote: 'CLV-2611', ...o });
+  const tipo = (r: ReturnType<typeof conciliarMovimientos>) =>
+    r.vinculados[0]?.tipo === 'AUTO_RETIRADA' ? r.vinculados[0].retiradaLineaId : 'SIN';
+
+  it.each<[string, Partial<MovimientoSiweb>, string]>([
+    ['salida con la clave MMX-RET → la línea de la clave', { notes: RET, lote: null }, 'ret-clave'],
+    ['salida manual: mismo CN, lote y unidades → la línea libre', {}, 'ret-a'],
+    ['lote con espacios y en minúsculas → casa', { lote: ' clv-2611 ' }, 'ret-a'],
+    ['otras unidades → sin justificar', { quantity: -1 }, 'SIN'],
+    ['otro lote → sin justificar', { lote: 'OTRO' }, 'SIN'],
+    ['sin lote → sin justificar', { lote: null }, 'SIN'],
+    ['una venta del TPV nunca casa con una retirada', { reason: 'sale_shipment' }, 'SIN'],
+    ['una entrada nunca casa', { quantity: 2, reason: 'adjustment_positive' }, 'SIN'],
+    ['dentro del plazo (7 días después)', { fecha: horaMadridAUtc('2026-11-10T08:00:00') }, 'ret-a'],
+    ['fuera del plazo (8 días después)', { fecha: horaMadridAUtc('2026-11-11T10:00:00') }, 'SIN'],
+  ])('%s', (_, o, esperado) => {
+    expect(tipo(conciliarMovimientos([salida(o)], c()))).toBe(esperado);
+  });
+
+  it('dos líneas iguales: cada salida a una, la más antigua primero', () => {
+    const r = conciliarMovimientos(
+      [salida({ id: 1 }), salida({ id: 2 }), salida({ id: 3 })],
+      c([
+        libre({ id: 'nueva', confirmadaAt: horaMadridAUtc('2026-11-04T09:00:00') }),
+        libre({ id: 'vieja' }),
+      ]),
+    );
+    expect(r.vinculados.map((v) => v.tipo === 'AUTO_RETIRADA' && v.retiradaLineaId)).toEqual([
+      'vieja',
+      'nueva',
+    ]);
+    expect(r.sinJustificar).toEqual([3]);
+  });
+});
+
 describe('exigirMotivoCompatible', () => {
   it.each<[MotivoJustificacion, number, boolean]>([
     ['ROTURA', -1, true],

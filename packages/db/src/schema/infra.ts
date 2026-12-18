@@ -79,10 +79,12 @@ export const movimientoJustificacion = pgTable(
     movimientoId: bigint({ mode: 'number' })
       .notNull()
       .references(() => siwebMovimiento.id),
-    /** AUTO_RECEPCION | AUTO_VENTA | VINCULO_RECEPCION | VINCULO_DISPENSACION | MOTIVO */
+    /** AUTO_RECEPCION | AUTO_VENTA | AUTO_RETIRADA | VINCULO_RECEPCION | VINCULO_DISPENSACION | MOTIVO */
     tipo: text().notNull(),
     recepcionLineaId: uuid(),
     dispensacionId: uuid(),
+    /** Línea de retirada vinculada (AUTO_RETIRADA, specs/018). FK en la migración 0024. */
+    retiradaLineaId: uuid(),
     motivo: text(),
     nota: text(),
     sustituyeA: uuid(),

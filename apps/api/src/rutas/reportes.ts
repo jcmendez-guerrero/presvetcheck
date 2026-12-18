@@ -55,6 +55,7 @@ export async function rutasReportes(app: App, d: AppDeps) {
           lotesProximos: null,
           producto_no_valido: d.rules.bundle.recetaCampos.producto_no_valido,
           movimientosSinJustificar: corte ? () => movimientosSinJustificar(d.db, { corte }) : null,
+          ventanaRetiradaDias: d.config.WITHDRAWAL_LINK_WINDOW_DAYS,
         },
         p,
         hoyIso,

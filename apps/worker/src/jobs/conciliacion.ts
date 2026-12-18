@@ -29,6 +29,7 @@ export async function salesReconciliation(ctx: Contexto, args: Record<string, st
         corte: ctx.config.ENTRY_CUTOVER_DATE,
         almacenId: await ctx.siweb.almacenId(),
         ahora: new Date(ctx.clock.now().epochMilliseconds),
+        ventanaDias: ctx.config.WITHDRAWAL_LINK_WINDOW_DAYS,
       })
     : { inactivo: 'Siweb360 no configurado' };
   return { ...resto, ...(fraccionadasSinConciliar ? { fraccionadasSinConciliar } : {}), movimientos };

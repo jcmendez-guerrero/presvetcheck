@@ -251,16 +251,64 @@ describe('entradas y psicótropos', () => {
       },
     ]);
     expect(b.nombre).toBe('Bajas');
+    // Un movimiento justificado deja CADUCIDAD y PROVEEDOR vacíos.
     expect(b.filas[0]).toEqual([
       '02/10/2026',
       'BAJA',
       '570681',
       'DOLETHAL',
       'L1',
+      '',
       1,
       'Rotura',
+      '',
       'Caja rota',
       'J-1',
+    ]);
+  });
+
+  it('bajas de retiradas (specs/018): caducidad, proveedor, importadas marcadas y la baja antes de su anulación', () => {
+    const base = {
+      tipo: 'BAJA' as const,
+      cn: '570016',
+      nombre: 'CLAVUBAY',
+      nregistro: null,
+      lote: 'R1',
+      caducidad: '2026-11-30',
+      unidades: 2,
+      motivo: 'Caducado',
+      proveedor: 'Distribuidora Uno',
+      nota: null,
+      orden: 1,
+    };
+    const b = tablaBajas([
+      {
+        ...base,
+        tipo: 'ANULACIÓN BAJA',
+        fecha: '2026-10-05T09:00:00Z',
+        referencia: 'RET-2026-0001',
+        origen: 'app',
+      },
+      { ...base, fecha: '2026-10-03', referencia: 'RET-2026-0002', origen: 'importado' },
+      { ...base, fecha: '2026-10-02', referencia: 'RET-2026-0001', origen: 'app' },
+    ]);
+    expect(b.columnas).toEqual([
+      'FECHA',
+      'MOVIMIENTO',
+      'CÓDIGO NACIONAL',
+      'MEDICAMENTO',
+      'LOTE',
+      'CADUCIDAD',
+      'UNIDADES',
+      'MOTIVO',
+      'PROVEEDOR',
+      'NOTA',
+      'REFERENCIA',
+    ]);
+    expect(b.filas.map((f) => [f[0], f[1], f[5], f[8], f[10]])).toEqual([
+      ['02/10/2026', 'BAJA', '30/11/2026', 'Distribuidora Uno', 'RET-2026-0001'],
+      ['03/10/2026', 'BAJA', '30/11/2026', 'Distribuidora Uno', 'RET-2026-0002 (importado)'],
+      ['05/10/2026', 'ANULACIÓN BAJA', '30/11/2026', 'Distribuidora Uno', 'RET-2026-0001'],
     ]);
   });
   it('registro de psicótropos con saldo por medicamento y lote', () => {

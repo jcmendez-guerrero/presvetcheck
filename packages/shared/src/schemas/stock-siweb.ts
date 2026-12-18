@@ -27,6 +27,7 @@ export const MOTIVOS_JUSTIFICACION = [
   'DEVOLUCION_CLIENTE',
   'DEVOLUCION_PROVEEDOR',
   'ROBO_PERDIDA',
+  'ALERTA_SANITARIA',
   'OTRO',
 ] as const;
 export type MotivoJustificacion = (typeof MOTIVOS_JUSTIFICACION)[number];
@@ -40,6 +41,7 @@ export const TEXTO_MOTIVO: Record<MotivoJustificacion, string> = {
   DEVOLUCION_CLIENTE: 'Devolución de cliente',
   DEVOLUCION_PROVEEDOR: 'Devolución a proveedor',
   ROBO_PERDIDA: 'Robo o pérdida',
+  ALERTA_SANITARIA: 'Alerta sanitaria',
   OTRO: 'Otro',
 };
 
@@ -49,6 +51,7 @@ const SOLO_SALIDA: ReadonlySet<MotivoJustificacion> = new Set([
   'ROTURA',
   'ROBO_PERDIDA',
   'DEVOLUCION_PROVEEDOR',
+  'ALERTA_SANITARIA',
 ]);
 const SOLO_ENTRADA: ReadonlySet<MotivoJustificacion> = new Set(['DEVOLUCION_CLIENTE']);
 

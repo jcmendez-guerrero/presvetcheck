@@ -17,8 +17,19 @@ export interface MovimientoSiweb {
   reason: string;
   referenceId: string | null;
   notes: string | null;
+  /** Lote del movimiento (`batch_number`), si lo trae. */
+  lote?: string | null;
   /** Instante del movimiento (UTC). */
   fecha: Date;
+}
+
+/** Línea de retirada sin vínculo ni envío de la app, candidata a casar con una salida manual (specs/018). */
+export interface LineaRetiradaLibre {
+  id: string;
+  cn: string;
+  lote: string;
+  unidades: number;
+  confirmadaAt: Date;
 }
 
 /** Venta ya conciliada ticket ↔ dispensación (conciliación de la spec 003). */
@@ -37,11 +48,21 @@ export interface ContextoConciliacionMovimientos {
   ventas: readonly VentaConciliada[];
   /** Movimientos que ya tienen un vínculo o una justificación vigente. */
   yaJustificados: ReadonlySet<number>;
+  /** Clave `MMX-RET-{retirada}-L{n}` → id de la línea de retirada (salida enviada por la app). */
+  lineasRetiradaClave?: ReadonlyMap<string, string>;
+  /** Líneas de retirada vigentes, sin vínculo y sin envío de la app. */
+  lineasRetiradaLibres?: readonly LineaRetiradaLibre[];
+  /** WITHDRAWAL_LINK_WINDOW_DAYS: días a cada lado de la confirmación para casar una salida sin clave. */
+  ventanaDias?: number;
 }
 
 export type VinculoAutomatico =
   | { movimientoId: number; tipo: 'AUTO_RECEPCION'; recepcionLineaId: string }
-  | { movimientoId: number; tipo: 'AUTO_VENTA'; dispensacionId: string };
+  | { movimientoId: number; tipo: 'AUTO_VENTA'; dispensacionId: string }
+  | { movimientoId: number; tipo: 'AUTO_RETIRADA'; retiradaLineaId: string };
+
+const DIA_MS = 24 * 3_600_000;
+const claveLote = (l: string) => l.trim().toLowerCase();
 
 export type MotivoIgnorado = 'NO_MEDICAMENTO' | 'OTRO_ALMACEN' | 'ANTERIOR_AL_CORTE' | 'YA_JUSTIFICADO';
 
@@ -56,6 +77,12 @@ export function conciliarMovimientos(
   c: ContextoConciliacionMovimientos,
 ): ResultadoConciliacionMovimientos {
   const r: ResultadoConciliacionMovimientos = { vinculados: [], sinJustificar: [], ignorados: [] };
+  // Cada línea de retirada se vincula una sola vez; sin clave, gana la más antigua.
+  const usadas = new Set<string>();
+  const libres = [...(c.lineasRetiradaLibres ?? [])].sort(
+    (a, b) => a.confirmadaAt.getTime() - b.confirmadaAt.getTime(),
+  );
+  const ventana = (c.ventanaDias ?? 7) * DIA_MS;
   for (const m of movimientos) {
     const ignorar = (motivo: MotivoIgnorado) => r.ignorados.push({ movimientoId: m.id, motivo });
     if (m.cn === null) {
@@ -88,6 +115,30 @@ export function conciliarMovimientos(
         : undefined;
     if (venta !== undefined) {
       r.vinculados.push({ movimientoId: m.id, tipo: 'AUTO_VENTA', dispensacionId: venta.dispensacionId });
+      continue;
+    }
+    // Salida de una retirada enviada por la app: su nota es la clave de la línea.
+    const conClave = m.quantity < 0 && m.notes !== null ? c.lineasRetiradaClave?.get(m.notes) : undefined;
+    if (conClave !== undefined && !usadas.has(conClave)) {
+      usadas.add(conClave);
+      r.vinculados.push({ movimientoId: m.id, tipo: 'AUTO_RETIRADA', retiradaLineaId: conClave });
+      continue;
+    }
+    // Salida manual (nunca una venta del TPV): mismo CN, lote y unidades dentro del plazo.
+    const libre =
+      m.quantity < 0 && m.reason !== 'sale_shipment' && m.lote
+        ? libres.find(
+            (l) =>
+              !usadas.has(l.id) &&
+              l.cn === m.cn &&
+              claveLote(l.lote) === claveLote(m.lote!) &&
+              l.unidades === -m.quantity &&
+              Math.abs(m.fecha.getTime() - l.confirmadaAt.getTime()) <= ventana,
+          )
+        : undefined;
+    if (libre !== undefined) {
+      usadas.add(libre.id);
+      r.vinculados.push({ movimientoId: m.id, tipo: 'AUTO_RETIRADA', retiradaLineaId: libre.id });
       continue;
     }
     r.sinJustificar.push(m.id);

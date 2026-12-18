@@ -1,8 +1,10 @@
 import type { Contexto } from '../contexto';
 
 /**
- * Despacho del outbox (cada 5 min en horario comercial y tras finalizar una recepción). Solo entradas;
- * con SIWEB_STOCK_WRITE_MODE=off no envía nada, y sin prueba de escritura vigente tampoco. Antes de enviar,
+ * Despacho del outbox (cada 5 min en horario comercial y tras finalizar una recepción). Entradas y, solo con
+ * SIWEB_STOCK_WRITE_MODE=entries_and_withdrawals y una prueba con la salida comprobada, las salidas de retiradas
+ * (specs/018; la guarda está en OutboxService). Con SIWEB_STOCK_WRITE_MODE=off no envía nada, y sin prueba de
+ * escritura vigente tampoco. Antes de enviar,
  * comprueba los envíos dudosos contra el historial de movimientos de Siweb360.
  */
 export async function outboxDispatcher(ctx: Contexto) {

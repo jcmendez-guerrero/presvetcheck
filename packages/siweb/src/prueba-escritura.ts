@@ -34,6 +34,8 @@ export type ResultadoSpike =
       movimientos: unknown[];
       coherente: boolean;
       historialOk: boolean;
+      /** La salida (−1) se aplicó y aparece en el historial con su nota: habilita las retiradas (specs/018). */
+      salidaOk: boolean;
     };
 
 const yyyymmdd = (d: Date) => d.toISOString().slice(0, 10).replaceAll('-', '');
@@ -115,6 +117,7 @@ export async function ejecutarSpike(d: DepsSpike): Promise<ResultadoSpike> {
       : 'RESULTADO: revisar — no se ve el lote o la caducidad tras el ajuste.',
   );
   let historialOk = false;
+  let salidaOk = false;
   try {
     const movs = await d.client.movements({
       variant_id: variante.id,
@@ -122,6 +125,7 @@ export async function ejecutarSpike(d: DepsSpike): Promise<ResultadoSpike> {
     });
     const notasVistas = new Set(movs.map((m) => m.notes ?? ''));
     historialOk = notasVistas.has(`${notas}-ENTRADA`) && notasVistas.has(`${notas}-REVERSION`);
+    salidaOk = movs.some((m) => m.notes === `${notas}-REVERSION` && m.quantity < 0);
   } catch (e) {
     d.log('No se pudo leer el historial de movimientos', String(e));
   }
@@ -140,6 +144,7 @@ export async function ejecutarSpike(d: DepsSpike): Promise<ResultadoSpike> {
     movimientos: [mas.result.movement, menos.result.movement],
     coherente,
     historialOk,
+    salidaOk,
   };
 }
 
@@ -157,6 +162,26 @@ export async function ultimaPruebaEscritura(db: Db): Promise<Date | null> {
   const ok = filas.find((f) => {
     const r = f.despues as { ok?: boolean; coherente?: boolean; historialOk?: boolean } | null;
     return r?.ok === true && r.coherente === true && r.historialOk === true;
+  });
+  return ok?.at ?? null;
+}
+
+/** Fecha de la última prueba superada que además comprobó la salida (−1): exigida para enviar retiradas. */
+export async function ultimaPruebaSalida(db: Db): Promise<Date | null> {
+  const filas = await db
+    .select({ at: auditEvent.at, despues: auditEvent.despues })
+    .from(auditEvent)
+    .where(and(eq(auditEvent.accion, ACCION_PRUEBA_ESCRITURA), eq(auditEvent.entidad, 'siweb')))
+    .orderBy(desc(auditEvent.seq))
+    .limit(50);
+  const ok = filas.find((f) => {
+    const r = f.despues as {
+      ok?: boolean;
+      coherente?: boolean;
+      historialOk?: boolean;
+      salidaOk?: boolean;
+    } | null;
+    return r?.ok === true && r.coherente === true && r.historialOk === true && r.salidaOk === true;
   });
   return ok?.at ?? null;
 }

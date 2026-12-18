@@ -18,6 +18,7 @@ import {
   OPERACION_ACTUALIZAR_COSTE_PROVEEDOR,
   movimientosSinJustificar,
   ultimaPruebaEscritura,
+  ultimaPruebaSalida,
   vincularProveedorSiweb,
 } from '@mmx/siweb';
 import { ahoraDe, type AppDeps } from '../deps';
@@ -566,6 +567,7 @@ export async function rutasAdmin(app: App, d: AppDeps) {
     },
     async () => {
       const ultima = await ultimaPruebaEscritura(d.db);
+      const ultimaSalida = await ultimaPruebaSalida(d.db);
       const cuenta = await d.db
         .select({ status: outbox.status, n: sql<number>`count(*)::int` })
         .from(outbox)
@@ -578,6 +580,8 @@ export async function rutasAdmin(app: App, d: AppDeps) {
         almacenStock: d.config.SIWEB_WAREHOUSE_NAME,
         ultimaPruebaEscritura: ultima,
         pruebaEscrituraVigente: esPruebaVigente(ultima, ahoraDe(d)),
+        ultimaPruebaSalida: ultimaSalida,
+        pruebaSalidaVigente: esPruebaVigente(ultimaSalida, ahoraDe(d)),
         outbox: { pendientes: n('pending'), fallidos: n('failed'), enRevision: n('needs_reconciliation') },
         movimientosSinJustificar: d.config.ENTRY_CUTOVER_DATE
           ? (await movimientosSinJustificar(d.db, { corte: d.config.ENTRY_CUTOVER_DATE })).length
@@ -630,6 +634,7 @@ export async function rutasAdmin(app: App, d: AppDeps) {
             ok: true,
             coherente: r.coherente,
             historialOk: r.historialOk,
+            salidaOk: r.salidaOk,
             sku,
             variantId: r.variantId,
             lote: r.lote,

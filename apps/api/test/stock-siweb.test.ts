@@ -293,7 +293,7 @@ describe('movimientos de Siweb360 sin justificar (US3)', () => {
     );
     expect(reg.status).toBe(200);
     const filas = (reg.json as { tablas: Array<{ filas: unknown[][] }> }).tablas[0]!.filas;
-    expect(filas.map((f) => [f[1], f[2], f[4], f[5], f[6]])).toEqual([
+    expect(filas.map((f) => [f[1], f[2], f[4], f[6], f[7]])).toEqual([
       ['BAJA', '570016', 'A2026', 1, 'Rotura'],
       ['ANULACIÓN BAJA', '570016', 'A2026', 1, 'Rotura'],
       ['BAJA', '570016', 'A2026', 1, 'Caducado'],
