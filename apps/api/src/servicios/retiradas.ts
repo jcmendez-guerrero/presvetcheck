@@ -143,7 +143,8 @@ export class RetiradasService {
       if (!lote?.trim() || !caducidad) return;
       const k = claveLote(lote);
       const e = r.get(k) ?? { lote: lote.trim(), caducidad, proveedores: [] };
-      if (!e.proveedores.some((p) => (p.id ?? p.nombre) === (prov.id ?? prov.nombre))) e.proveedores.push(prov);
+      if (!e.proveedores.some((p) => (p.id ?? p.nombre) === (prov.id ?? prov.nombre)))
+        e.proveedores.push(prov);
       r.set(k, e);
     };
     for (const p of propias) anadir(p.lote, p.caducidad, { id: p.distribuidorId, nombre: p.nombre });
@@ -196,7 +197,9 @@ export class RetiradasService {
     const pres = new Map<string, Presentacion>();
     const conocidos = new Map<string, Map<string, LoteConocido>>();
     const stock = new Map<string, Map<string, number> | null>();
-    const todos = await this.d.db.select({ id: distribuidor.id, nombre: distribuidor.nombre }).from(distribuidor);
+    const todos = await this.d.db
+      .select({ id: distribuidor.id, nombre: distribuidor.nombre })
+      .from(distribuidor);
     const dists = new Set(todos.map((x) => x.id));
     // Un nombre escrito a mano que ya es un proveedor de la app se guarda como ese proveedor (FR-005).
     const porNombre = new Map(todos.map((x) => [normalizeText(x.nombre), x.id]));
@@ -212,7 +215,8 @@ export class RetiradasService {
       const p = pres.get(cn)!;
       const caducidad = normalizarCaducidad(l.caducidad);
       if (!caducidad) throw new DomainError('VALIDACION', 'Caducidad no válida');
-      const escrito = l.proveedor && 'texto' in l.proveedor ? porNombre.get(normalizeText(l.proveedor.texto)) : undefined;
+      const escrito =
+        l.proveedor && 'texto' in l.proveedor ? porNombre.get(normalizeText(l.proveedor.texto)) : undefined;
       const prov: LineaRetiradaBody['proveedor'] = escrito ? { distribuidorId: escrito } : l.proveedor;
       if (prov && 'distribuidorId' in prov && !dists.has(prov.distribuidorId))
         throw new DomainError('VALIDACION', 'Proveedor desconocido');
@@ -456,10 +460,7 @@ export class RetiradasService {
   async detalle(id: string): Promise<RetiradaResponse> {
     const [r] = await this.d.db.select().from(retirada).where(eq(retirada.id, id));
     if (!r) throw new DomainError('NO_ENCONTRADO', 'Retirada no encontrada');
-    const [an] = await this.d.db
-      .select()
-      .from(retiradaAnulacion)
-      .where(eq(retiradaAnulacion.retiradaId, id));
+    const [an] = await this.d.db.select().from(retiradaAnulacion).where(eq(retiradaAnulacion.retiradaId, id));
     const lineas = await this.d.db
       .select({ l: retiradaLinea, dist: distribuidor.nombre })
       .from(retiradaLinea)
@@ -468,7 +469,11 @@ export class RetiradasService {
       .orderBy(asc(retiradaLinea.numero));
     const estados = await estadosLineasRetirada(
       this.d.db,
-      lineas.map(({ l }) => ({ id: l.id, confirmadaAt: r.confirmadaAt, importada: r.importacionId !== null })),
+      lineas.map(({ l }) => ({
+        id: l.id,
+        confirmadaAt: r.confirmadaAt,
+        importada: r.importacionId !== null,
+      })),
       ahoraDe(this.d),
       this.d.config.WITHDRAWAL_LINK_WINDOW_DAYS,
     );

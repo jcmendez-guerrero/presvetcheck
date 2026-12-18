@@ -35,7 +35,13 @@ const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
-const client = new SiwebClient({ baseUrl: BASE, token: 't', rps: 1000, sleep: async () => {}, maxRetries: 0 });
+const client = new SiwebClient({
+  baseUrl: BASE,
+  token: 't',
+  rps: 1000,
+  sleep: async () => {},
+  maxRetries: 0,
+});
 
 /** Entorno con outbox de Siweb360 (sin enviar nada: sin prueba de escritura vigente no se despacha). */
 async function conSiweb(modo: 'entries_only' | 'entries_and_withdrawals'): Promise<Entorno> {
@@ -156,7 +162,11 @@ describe('retiradas: confirmar', () => {
     });
     expect(r.status).toBe(201);
     const d = await api(app, 'dev-admin', 'GET', `/api/retiradas/${r.json.id}`);
-    expect(d.json.lineas[0]).toMatchObject({ caducidad: '2027-02-28', proveedor: dist!.nombre, origenDatos: 'manual' });
+    expect(d.json.lineas[0]).toMatchObject({
+      caducidad: '2027-02-28',
+      proveedor: dist!.nombre,
+      origenDatos: 'manual',
+    });
     const l = await api(app, 'dev-empleado', 'GET', '/api/retiradas?lote=zz-unico');
     expect(l.json.map((x: { id: string }) => x.id)).toEqual([r.json.id]);
   });
@@ -173,7 +183,9 @@ describe('retiradas: listado y filtros (US3)', () => {
     ['lote', () => 'lote=fil-a', ['A']],
   ])('%s', async (_n, filtro, esperadas) => {
     const { app } = await entorno();
-    const a = await api(app, 'dev-empleado', 'POST', '/api/retiradas', { lineas: [linea({ lote: 'FIL-A' })] });
+    const a = await api(app, 'dev-empleado', 'POST', '/api/retiradas', {
+      lineas: [linea({ lote: 'FIL-A' })],
+    });
     const b = await api(app, 'dev-empleado', 'POST', '/api/retiradas', {
       lineas: [
         linea({
@@ -188,14 +200,25 @@ describe('retiradas: listado y filtros (US3)', () => {
     const ids = { [a.json.id]: 'A', [b.json.id]: 'B' } as Record<string, 'A' | 'B'>;
     const l = await api(app, 'dev-admin', 'GET', `/api/retiradas?${filtro(fecha)}`);
     expect(l.status).toBe(200);
-    expect(l.json.map((x: { id: string }) => ids[x.id]).filter(Boolean).sort()).toEqual(esperadas);
+    expect(
+      l.json
+        .map((x: { id: string }) => ids[x.id])
+        .filter(Boolean)
+        .sort(),
+    ).toEqual(esperadas);
   });
 
   it('estado, pendienteSiweb e importada derivados', async () => {
     const { app, deps } = await entorno();
-    const a = await api(app, 'dev-empleado', 'POST', '/api/retiradas', { lineas: [linea({ lote: 'EST-A' })] });
-    await api(app, 'dev-empleado', 'POST', `/api/retiradas/${a.json.id}/anular`, { motivo: 'Lote equivocado' });
-    const b = await api(app, 'dev-empleado', 'POST', '/api/retiradas', { lineas: [linea({ lote: 'EST-B' })] });
+    const a = await api(app, 'dev-empleado', 'POST', '/api/retiradas', {
+      lineas: [linea({ lote: 'EST-A' })],
+    });
+    await api(app, 'dev-empleado', 'POST', `/api/retiradas/${a.json.id}/anular`, {
+      motivo: 'Lote equivocado',
+    });
+    const b = await api(app, 'dev-empleado', 'POST', '/api/retiradas', {
+      lineas: [linea({ lote: 'EST-B' })],
+    });
     const ver = async () =>
       Object.fromEntries(
         (await api(app, 'dev-admin', 'GET', '/api/retiradas')).json
@@ -208,7 +231,9 @@ describe('retiradas: listado y filtros (US3)', () => {
     expect(await ver()).toEqual({ A: ['anulada', false, false], B: ['vigente', false, false] });
     // Pasado el plazo sin vínculo, la vigente queda pendiente en Siweb360; la anulada nunca.
     const reloj = deps.clock;
-    deps.clock = { now: () => ({ epochMilliseconds: reloj.now().epochMilliseconds + 30 * 86_400_000 }) } as never;
+    deps.clock = {
+      now: () => ({ epochMilliseconds: reloj.now().epochMilliseconds + 30 * 86_400_000 }),
+    } as never;
     expect(await ver()).toEqual({ A: ['anulada', false, false], B: ['vigente', true, false] });
   });
 });
@@ -217,7 +242,9 @@ describe('retiradas: numeración en paralelo', () => {
   it('10 confirmaciones a la vez: números consecutivos, sin duplicados ni huecos', async () => {
     const { app } = await entorno();
     const rs = await Promise.all(
-      Array.from({ length: 10 }, () => api(app, 'dev-empleado', 'POST', '/api/retiradas', { lineas: [linea()] })),
+      Array.from({ length: 10 }, () =>
+        api(app, 'dev-empleado', 'POST', '/api/retiradas', { lineas: [linea()] }),
+      ),
     );
     expect(rs.every((r) => r.status === 201)).toBe(true);
     const nums = rs.map((r) => Number(r.json.numero.slice(-4))).sort((a, b) => a - b);
@@ -228,9 +255,15 @@ describe('retiradas: numeración en paralelo', () => {
 describe('retiradas: pendientes en Siweb360', () => {
   it('pasado el plazo sale la vigente; nunca una anulada ni una importada', async () => {
     const { app, deps, h } = await entorno();
-    const vigente = await api(app, 'dev-empleado', 'POST', '/api/retiradas', { lineas: [linea({ lote: 'PEND-1' })] });
-    const anulada = await api(app, 'dev-empleado', 'POST', '/api/retiradas', { lineas: [linea({ lote: 'PEND-2' })] });
-    await api(app, 'dev-empleado', 'POST', `/api/retiradas/${anulada.json.id}/anular`, { motivo: 'Error de lote' });
+    const vigente = await api(app, 'dev-empleado', 'POST', '/api/retiradas', {
+      lineas: [linea({ lote: 'PEND-1' })],
+    });
+    const anulada = await api(app, 'dev-empleado', 'POST', '/api/retiradas', {
+      lineas: [linea({ lote: 'PEND-2' })],
+    });
+    await api(app, 'dev-empleado', 'POST', `/api/retiradas/${anulada.json.id}/anular`, {
+      motivo: 'Error de lote',
+    });
     const svc = new RetiradasService(deps);
     const lineas = await svc.prepararLineas([linea({ lote: 'PEND-3' }) as never], { conStock: false });
     const [imp] = await h.db
@@ -238,10 +271,23 @@ describe('retiradas: pendientes en Siweb360', () => {
       .values({ tipo: 'retiradas', fichero: 'x.xlsx', sha256: 'abc', filas: 1, creadaPor: 'dev-admin' })
       .returning();
     await h.db.transaction((tx) =>
-      svc.insertar(tx, { fecha: '2026-10-01', nota: null, importacionId: imp!.id, actor: 'dev-admin', ahora: new Date(), lineas }),
+      svc.insertar(tx, {
+        fecha: '2026-10-01',
+        nota: null,
+        importacionId: imp!.id,
+        actor: 'dev-admin',
+        ahora: new Date(),
+        lineas,
+      }),
     );
     const lotes = async (dias: number) =>
-      (await lineasRetiradaPendientes(h.db, new Date(Date.parse('2026-10-14T10:00:00Z') + dias * 86_400_000), 7))
+      (
+        await lineasRetiradaPendientes(
+          h.db,
+          new Date(Date.parse('2026-10-14T10:00:00Z') + dias * 86_400_000),
+          7,
+        )
+      )
         .map((l) => l.lote)
         .filter((l) => l.startsWith('PEND-'));
     expect(await lotes(3)).toEqual([]);
@@ -266,7 +312,9 @@ describe('retiradas en los registros (bajas y psicótropos)', () => {
       lineas: [linea({ cn: '570681', lote: 'PSI-1', unidades: 2, motivo: 'ROTURA' })],
     });
     expect(r.status).toBe(201);
-    await api(app, 'dev-empleado', 'POST', `/api/retiradas/${r.json.id}/anular`, { motivo: 'Me equivoqué de lote' });
+    await api(app, 'dev-empleado', 'POST', `/api/retiradas/${r.json.id}/anular`, {
+      motivo: 'Me equivoqué de lote',
+    });
     const reg = new RegistrosService(deps);
     const bajas = (await reg.bajas('2026-10-01', '2026-10-31')).filter((b) => b.referencia === r.json.numero);
     expect(bajas.map((b) => [b.tipo, b.lote, b.unidades, b.motivo, b.origen])).toEqual([
@@ -304,19 +352,30 @@ describe('retiradas: escritura en Siweb360 (constitución 1.2.0)', () => {
     expect(r.json.escrituraStock).toBe('desactivada');
     expect(r.json.recordatorios).toHaveLength(1);
     const [cab] = await h.db.select().from(retirada).where(eq(retirada.id, r.json.id));
-    expect(await h.db.select().from(outbox).where(eq(outbox.idempotencyKey, `MMX-RET-${cab!.id}-L1`))).toEqual([]);
+    expect(
+      await h.db
+        .select()
+        .from(outbox)
+        .where(eq(outbox.idempotencyKey, `MMX-RET-${cab!.id}-L1`)),
+    ).toEqual([]);
   });
 
   it('con entries_and_withdrawals encola −unidades con la clave MMX-RET; anular descarta la cola o recuerda lo enviado', async () => {
     const { app, h } = await conSiweb('entries_and_withdrawals');
-    await h.db.insert(siwebVariantMap).values({ cn: CN, variantId: 4242, metodo: 'manual' }).onConflictDoNothing();
+    await h.db
+      .insert(siwebVariantMap)
+      .values({ cn: CN, variantId: 4242, metodo: 'manual' })
+      .onConflictDoNothing();
     server.use(http.all(`${BASE}*`, () => HttpResponse.json({}, { status: 500 })));
     const r = await api(app, 'dev-empleado', 'POST', '/api/retiradas', {
       lineas: [linea({ actualizarStock: true, unidades: 2, motivo: 'ROTURA' }), linea({ lote: 'CLV-2705' })],
     });
     expect(r.json.escrituraStock).toBe('encolada');
     expect(r.json.recordatorios).toEqual([{ cn: CN, lote: 'CLV-2705', unidades: 1 }]);
-    const [o] = await h.db.select().from(outbox).where(eq(outbox.idempotencyKey, `MMX-RET-${r.json.id}-L1`));
+    const [o] = await h.db
+      .select()
+      .from(outbox)
+      .where(eq(outbox.idempotencyKey, `MMX-RET-${r.json.id}-L1`));
     expect(o).toMatchObject({ operation: 'stock_adjustment_withdrawal', status: 'pending' });
     expect(o!.payload).toMatchObject({
       variant_id: 4242,
@@ -328,7 +387,9 @@ describe('retiradas: escritura en Siweb360 (constitución 1.2.0)', () => {
       notes: `MMX-RET-${r.json.id}-L1`,
     });
     // Aún en cola: anular la descarta y no pide dar la entrada a mano.
-    const a = await api(app, 'dev-empleado', 'POST', `/api/retiradas/${r.json.id}/anular`, { motivo: 'Me equivoqué' });
+    const a = await api(app, 'dev-empleado', 'POST', `/api/retiradas/${r.json.id}/anular`, {
+      motivo: 'Me equivoqué',
+    });
     expect(a.json.recordatorios).toEqual([]);
     const [o2] = await h.db.select().from(outbox).where(eq(outbox.id, o!.id));
     expect(o2!.status).toBe('superseded');
@@ -338,7 +399,9 @@ describe('retiradas: escritura en Siweb360 (constitución 1.2.0)', () => {
     });
     const clave2 = `MMX-RET-${r2.json.id}-L1`;
     await h.db.update(outbox).set({ status: 'sent' }).where(eq(outbox.idempotencyKey, clave2));
-    const a2 = await api(app, 'dev-empleado', 'POST', `/api/retiradas/${r2.json.id}/anular`, { motivo: 'Me equivoqué' });
+    const a2 = await api(app, 'dev-empleado', 'POST', `/api/retiradas/${r2.json.id}/anular`, {
+      motivo: 'Me equivoqué',
+    });
     expect(a2.json.recordatorios).toEqual([{ cn: CN, lote: 'CLV-2611', unidades: 3 }]);
     const [o3] = await h.db.select().from(outbox).where(eq(outbox.idempotencyKey, clave2));
     expect(o3!.status).toBe('sent');

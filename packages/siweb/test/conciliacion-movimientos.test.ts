@@ -297,8 +297,16 @@ describe('conciliación de salidas con retiradas (specs/018)', () => {
         }),
       ),
     );
-    await conciliarMovimientosDia(h.db, client, { corte: CORTE, almacenId: 21, ahora: AHORA, ventanaDias: 7 });
-    const j = await h.db.select().from(movimientoJustificacion).where(eq(movimientoJustificacion.tipo, 'AUTO_RETIRADA'));
+    await conciliarMovimientosDia(h.db, client, {
+      corte: CORTE,
+      almacenId: 21,
+      ahora: AHORA,
+      ventanaDias: 7,
+    });
+    const j = await h.db
+      .select()
+      .from(movimientoJustificacion)
+      .where(eq(movimientoJustificacion.tipo, 'AUTO_RETIRADA'));
     expect(j.map((x) => [x.movimientoId, x.retiradaLineaId]).sort()).toEqual([
       [80020, enviada.l.id],
       [80021, manual.l.id],

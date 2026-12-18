@@ -51,7 +51,11 @@ export async function rutasRetiradas(app: App, d: AppDeps) {
     '/api/retiradas',
     {
       preHandler: lectura,
-      schema: { tags: ['retiradas'], summary: 'Lista de retiradas con filtros', querystring: ListaRetiradasQuery },
+      schema: {
+        tags: ['retiradas'],
+        summary: 'Lista de retiradas con filtros',
+        querystring: ListaRetiradasQuery,
+      },
     },
     async (req) => svc.listar(req.query),
   );

@@ -217,11 +217,19 @@ async function lineasRetiradaConciliables(db: Db) {
   );
   return {
     lineasRetiradaClave: new Map(
-      filas.filter((f) => enviadas.has(f.l.id)).map((f) => [claveRetirada(f.l.retiradaId, f.l.numero), f.l.id]),
+      filas
+        .filter((f) => enviadas.has(f.l.id))
+        .map((f) => [claveRetirada(f.l.retiradaId, f.l.numero), f.l.id]),
     ),
     lineasRetiradaLibres: filas
       .filter((f) => !enviadas.has(f.l.id))
-      .map((f) => ({ id: f.l.id, cn: f.l.cn, lote: f.l.lote, unidades: f.l.unidades, confirmadaAt: f.confirmadaAt })),
+      .map((f) => ({
+        id: f.l.id,
+        cn: f.l.cn,
+        lote: f.l.lote,
+        unidades: f.l.unidades,
+        confirmadaAt: f.confirmadaAt,
+      })),
   };
 }
 

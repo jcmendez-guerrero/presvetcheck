@@ -113,10 +113,9 @@ export class ImportacionesService {
   private async validarRetiradas(filas: RetiradaImportada[]) {
     const svc = new RetiradasService(this.d);
     const dists = new Map(
-      (await this.d.db.select({ id: distribuidor.id, nombre: distribuidor.nombre }).from(distribuidor)).map((x) => [
-        normalizeText(x.nombre),
-        x,
-      ]),
+      (await this.d.db.select({ id: distribuidor.id, nombre: distribuidor.nombre }).from(distribuidor)).map(
+        (x) => [normalizeText(x.nombre), x],
+      ),
     );
     const lotesPorCn = new Map<string, Awaited<ReturnType<RetiradasService['lotesConocidos']>> | null>();
     const out: FilaRetirada[] = [];
@@ -158,7 +157,9 @@ export class ImportacionesService {
       const m: string[] = [];
       if (!caducidad) m.push('Falta la caducidad y el lote no está en el registro de entradas');
       if (f.motivo === 'DEVOLUCION_PROVEEDOR' && !proveedor)
-        m.push('Una devolución a proveedor necesita el proveedor (no viene en el fichero ni en las entradas)');
+        m.push(
+          'Una devolución a proveedor necesita el proveedor (no viene en el fichero ni en las entradas)',
+        );
       const linea = LineaRetiradaBody.safeParse({
         cn: f.cn,
         lote: f.lote,
@@ -170,7 +171,8 @@ export class ImportacionesService {
         proveedor,
         actualizarStock: false,
       });
-      if (!m.length && !linea.success) m.push(...linea.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`));
+      if (!m.length && !linea.success)
+        m.push(...linea.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`));
       if (m.length || !linea.success) {
         errores.push({ fila: f.fila, mensajes: m });
         continue;

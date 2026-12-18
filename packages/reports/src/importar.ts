@@ -505,8 +505,16 @@ export function analizarRetiradas(
 ): AnalisisImportacion<RetiradaImportada> {
   const cab = cabecera.map((c) => n(c ?? ''));
   const { idx, reconocidas, ignoradas } = indice(cab, COL_RETIRADAS);
-  const obligatorias = { fecha: 'FECHA', cn: 'CÓDIGO NACIONAL', lote: 'LOTE', unidades: 'UNIDADES', motivo: 'MOTIVO' };
-  const faltan = (Object.keys(obligatorias) as (keyof typeof obligatorias)[]).filter((c) => idx[c] === undefined);
+  const obligatorias = {
+    fecha: 'FECHA',
+    cn: 'CÓDIGO NACIONAL',
+    lote: 'LOTE',
+    unidades: 'UNIDADES',
+    motivo: 'MOTIVO',
+  };
+  const faltan = (Object.keys(obligatorias) as (keyof typeof obligatorias)[]).filter(
+    (c) => idx[c] === undefined,
+  );
   if (faltan.length)
     return {
       tipo: 'retiradas',
@@ -514,7 +522,10 @@ export function analizarRetiradas(
       ignoradas,
       filas: [],
       errores: [
-        { fila: 1, mensajes: [`Faltan columnas obligatorias: ${faltan.map((c) => obligatorias[c]).join(', ')}`] },
+        {
+          fila: 1,
+          mensajes: [`Faltan columnas obligatorias: ${faltan.map((c) => obligatorias[c]).join(', ')}`],
+        },
       ],
     };
   const errores: AnalisisImportacion<RetiradaImportada>['errores'] = [];
@@ -539,7 +550,8 @@ export function analizarRetiradas(
     if (!motivo) m.push(motivoTxt ? `Motivo no reconocido: «${motivoTxt}»` : 'Falta el motivo');
     const referenciaAlerta = texto(v('referenciaAlerta'));
     const nota = texto(v('nota'));
-    if (motivo === 'ALERTA_SANITARIA' && !referenciaAlerta) m.push('Falta la referencia de la alerta sanitaria');
+    if (motivo === 'ALERTA_SANITARIA' && !referenciaAlerta)
+      m.push('Falta la referencia de la alerta sanitaria');
     if (motivo === 'OTRO' && !nota) m.push('Con el motivo «Otro» la nota es obligatoria');
     if (m.length) return errores.push({ fila, mensajes: m });
     out.push({

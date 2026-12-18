@@ -82,25 +82,31 @@ describe('PostgreSQL 16', () => {
   it('retiradas (specs/018): solo inserción y una sola anulación por retirada', async () => {
     const filas = (r: unknown) => r as Array<{ id: string }>;
     const ret = filas(
-      await h.db.execute(sql`insert into retirada (id, anio, secuencia, numero, fecha, creada_por, confirmada_at)
+      await h.db
+        .execute(sql`insert into retirada (id, anio, secuencia, numero, fecha, creada_por, confirmada_at)
         values (gen_random_uuid(), 2026, 9001, 'RET-2026-9001', '2026-12-17', 'u', now()) returning id`),
     )[0]!.id;
     const lin = filas(
-      await h.db.execute(sql`insert into retirada_linea (id, retirada_id, numero, cn, nombre, lote, caducidad, unidades,
+      await h.db
+        .execute(sql`insert into retirada_linea (id, retirada_id, numero, cn, nombre, lote, caducidad, unidades,
           motivo, origen_datos, actualizar_stock)
         values (gen_random_uuid(), ${ret}, 1, '570016', 'X', 'L1', '2026-11-30', 2, 'CADUCADO', 'manual', false)
         returning id`),
     )[0]!.id;
     await expect(h.db.execute(sql`update retirada set nota = 'x' where id = ${ret}`)).rejects.toThrow();
     await expect(h.db.execute(sql`delete from retirada where id = ${ret}`)).rejects.toThrow();
-    await expect(h.db.execute(sql`update retirada_linea set unidades = 3 where id = ${lin}`)).rejects.toThrow();
+    await expect(
+      h.db.execute(sql`update retirada_linea set unidades = 3 where id = ${lin}`),
+    ).rejects.toThrow();
     await expect(h.db.execute(sql`delete from retirada_linea where id = ${lin}`)).rejects.toThrow();
     const anular = () =>
       h.db.execute(sql`insert into retirada_anulacion (id, retirada_id, motivo, actor, at)
         values (gen_random_uuid(), ${ret}, 'Error de registro', 'u', now())`);
     await anular();
     await expect(anular()).rejects.toThrow();
-    await expect(h.db.execute(sql`delete from retirada_anulacion where retirada_id = ${ret}`)).rejects.toThrow();
+    await expect(
+      h.db.execute(sql`delete from retirada_anulacion where retirada_id = ${ret}`),
+    ).rejects.toThrow();
     // Mismo año y secuencia: rechazado.
     await expect(
       h.db.execute(sql`insert into retirada (id, anio, secuencia, numero, fecha, creada_por, confirmada_at)
@@ -108,24 +114,28 @@ describe('PostgreSQL 16', () => {
     ).rejects.toThrow();
     const priv = await h.db.execute(sql`
       select has_table_privilege('mmx_app', 'retirada_linea', 'UPDATE') as upd,
-             has_table_privilege('mmx_app', 'retirada_linea', 'INSERT') as ins`);
+      has_table_privilege('mmx_app', 'retirada_linea', 'INSERT') as ins`);
     expect((priv as unknown as Array<Record<string, boolean>>)[0]).toEqual({ upd: false, ins: true });
   });
 
   it('retiradas: consultas de pendientes con fechas como parámetro (postgres-js)', async () => {
     const filas = (r: unknown) => r as Array<{ id: string }>;
     const ret = filas(
-      await h.db.execute(sql`insert into retirada (id, anio, secuencia, numero, fecha, creada_por, confirmada_at)
+      await h.db
+        .execute(sql`insert into retirada (id, anio, secuencia, numero, fecha, creada_por, confirmada_at)
         values (gen_random_uuid(), 2026, 9100, 'RET-2026-9100', '2026-12-01', 'u', '2026-12-01T10:00:00Z') returning id`),
     )[0]!.id;
     const lin = filas(
-      await h.db.execute(sql`insert into retirada_linea (id, retirada_id, numero, cn, nombre, lote, caducidad, unidades,
+      await h.db
+        .execute(sql`insert into retirada_linea (id, retirada_id, numero, cn, nombre, lote, caducidad, unidades,
           motivo, origen_datos, actualizar_stock)
         values (gen_random_uuid(), ${ret}, 1, '570016', 'X', 'PG-1', '2026-11-30', 1, 'CADUCADO', 'manual', false)
         returning id`),
     )[0]!.id;
     const lotes = async (ahora: string) =>
-      (await lineasRetiradaPendientes(h.db, new Date(ahora), 7)).filter((l) => l.lineaId === lin).map((l) => l.lote);
+      (await lineasRetiradaPendientes(h.db, new Date(ahora), 7))
+        .filter((l) => l.lineaId === lin)
+        .map((l) => l.lote);
     expect(await lotes('2026-12-03T10:00:00Z')).toEqual([]);
     expect(await lotes('2026-12-17T10:00:00Z')).toEqual(['PG-1']);
     const est = await estadosLineasRetirada(
@@ -136,7 +146,8 @@ describe('PostgreSQL 16', () => {
     );
     expect(est.get(lin)).toBe('pendiente');
     // Una salida que sigue en cola pasado el plazo (p. ej. prueba de salida caducada) también es pendiente.
-    await h.db.execute(sql`insert into outbox (id, operation, payload, idempotency_key, entidad, entidad_id, status)
+    await h.db
+      .execute(sql`insert into outbox (id, operation, payload, idempotency_key, entidad, entidad_id, status)
       values (gen_random_uuid(), 'stock_adjustment_withdrawal', '{}'::jsonb, ${'MMX-RET-' + ret + '-L1'}, 'retirada_linea', ${lin}, 'pending')`);
     expect(await lotes('2026-12-17T10:00:00Z')).toEqual(['PG-1']);
     await h.db.execute(sql`update outbox set status = 'sent' where entidad_id = ${lin}`);

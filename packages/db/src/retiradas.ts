@@ -1,12 +1,6 @@
 import { and, asc, eq, inArray, isNull, lt, notExists, sql } from 'drizzle-orm';
 import type { DbOrTx } from './client';
-import {
-  movimientoJustificacion,
-  outbox,
-  retirada,
-  retiradaAnulacion,
-  retiradaLinea,
-} from './schema';
+import { movimientoJustificacion, outbox, retirada, retiradaAnulacion, retiradaLinea } from './schema';
 
 /**
  * Estado de las líneas de retirada frente a Siweb360 (specs/018). Lo comparten la API (detalle y lista), la bandeja
@@ -101,7 +95,10 @@ export async function lineasRetiradaPendientes(
         isNull(retirada.importacionId),
         lt(retirada.confirmadaAt, limite),
         notExists(
-          db.select({ x: sql`1` }).from(retiradaAnulacion).where(eq(retiradaAnulacion.retiradaId, retirada.id)),
+          db
+            .select({ x: sql`1` })
+            .from(retiradaAnulacion)
+            .where(eq(retiradaAnulacion.retiradaId, retirada.id)),
         ),
         notExists(
           db

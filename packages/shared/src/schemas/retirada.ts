@@ -113,13 +113,7 @@ export type AnularRetiradaResponse = z.infer<typeof AnularRetiradaResponse>;
  * Estado de una línea: vinculada a un movimiento de Siweb360, enviada por la app, pendiente de dar de baja en
  * Siweb360, todavía dentro del plazo de vinculación, o importada (ni vínculo ni pendiente).
  */
-export const ESTADOS_LINEA_RETIRADA = [
-  'vinculada',
-  'enviada',
-  'pendiente',
-  'en_plazo',
-  'importada',
-] as const;
+export const ESTADOS_LINEA_RETIRADA = ['vinculada', 'enviada', 'pendiente', 'en_plazo', 'importada'] as const;
 export type EstadoLineaRetirada = (typeof ESTADOS_LINEA_RETIRADA)[number];
 
 export const RetiradaResponse = z.object({

@@ -1041,7 +1041,11 @@ describe('outbox de retiradas (constitución 1.2.0, specs/018)', () => {
       { log: () => {}, ...(o.now ? { now: o.now } : {}) },
     );
   const filasDe = (id: string) =>
-    h.db.select().from(outbox).where(like(outbox.idempotencyKey, `MMX-RET-${id}-%`)).orderBy(outbox.idempotencyKey);
+    h.db
+      .select()
+      .from(outbox)
+      .where(like(outbox.idempotencyKey, `MMX-RET-${id}-%`))
+      .orderBy(outbox.idempotencyKey);
   const encolar = (modo: Modo, id: string) => h.db.transaction((tx) => svc(modo).encolarRetirada(tx, id));
 
   it('entries_only (y off) nunca encola salidas', async () => {
@@ -1120,7 +1124,9 @@ describe('outbox de retiradas (constitución 1.2.0, specs/018)', () => {
 
   it('un envío dudoso se verifica en el historial con el motivo de la retirada', async () => {
     const t0 = new Date();
-    server.use(http.post(`${BASE}inventory/stock/adjustments`, () => new HttpResponse(null, { status: 502 })));
+    server.use(
+      http.post(`${BASE}inventory/stock/adjustments`, () => new HttpResponse(null, { status: 502 })),
+    );
     const id = await nuevaRetirada();
     await encolar('entries_and_withdrawals', id);
     await svc('entries_and_withdrawals', { now: () => t0 }).despachar();
@@ -1145,26 +1151,48 @@ describe('outbox de retiradas (constitución 1.2.0, specs/018)', () => {
   it.each<[string, Parameters<typeof exigirOperacion>]>([
     [
       'una dispensación (venta) nunca',
-      [OPERACION_RETIRADA, { variant_id: 1, warehouse_id: 1, quantity: -1, reason: 'sale_shipment', notes: 'MMX-RET-x-L1' }, 'entries_and_withdrawals'],
+      [
+        OPERACION_RETIRADA,
+        { variant_id: 1, warehouse_id: 1, quantity: -1, reason: 'sale_shipment', notes: 'MMX-RET-x-L1' },
+        'entries_and_withdrawals',
+      ],
     ],
     [
       'una retirada con entries_only',
-      [OPERACION_RETIRADA, { variant_id: 1, warehouse_id: 1, quantity: -1, reason: 'expiry', notes: 'MMX-RET-x-L1' }, 'entries_only'],
+      [
+        OPERACION_RETIRADA,
+        { variant_id: 1, warehouse_id: 1, quantity: -1, reason: 'expiry', notes: 'MMX-RET-x-L1' },
+        'entries_only',
+      ],
     ],
     [
       'una retirada sin la clave MMX-RET',
-      [OPERACION_RETIRADA, { variant_id: 1, warehouse_id: 1, quantity: -1, reason: 'expiry', notes: 'otra' }, 'entries_and_withdrawals'],
+      [
+        OPERACION_RETIRADA,
+        { variant_id: 1, warehouse_id: 1, quantity: -1, reason: 'expiry', notes: 'otra' },
+        'entries_and_withdrawals',
+      ],
     ],
     [
       'una retirada positiva',
-      [OPERACION_RETIRADA, { variant_id: 1, warehouse_id: 1, quantity: 1, reason: 'expiry', notes: 'MMX-RET-x-L1' }, 'entries_and_withdrawals'],
+      [
+        OPERACION_RETIRADA,
+        { variant_id: 1, warehouse_id: 1, quantity: 1, reason: 'expiry', notes: 'MMX-RET-x-L1' },
+        'entries_and_withdrawals',
+      ],
     ],
     [
       'otra operación con delta negativo',
-      ['stock_adjustment_sale', { variant_id: 1, warehouse_id: 1, quantity: -1, reason: 'expiry', notes: 'MMX-RET-x-L1' }, 'entries_and_withdrawals'],
+      [
+        'stock_adjustment_sale',
+        { variant_id: 1, warehouse_id: 1, quantity: -1, reason: 'expiry', notes: 'MMX-RET-x-L1' },
+        'entries_and_withdrawals',
+      ],
     ],
   ])('la guarda rechaza %s', (_, args) => {
-    expect(() => exigirOperacion(...args)).toThrow(expect.objectContaining({ code: 'SIWEB_SALIDAS_PROHIBIDAS' }));
+    expect(() => exigirOperacion(...args)).toThrow(
+      expect.objectContaining({ code: 'SIWEB_SALIDAS_PROHIBIDAS' }),
+    );
   });
 });
 

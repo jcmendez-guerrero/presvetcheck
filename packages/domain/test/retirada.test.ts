@@ -33,10 +33,18 @@ describe('validarRetirada (specs/018)', () => {
       [{ ...base, motivo: 'ALERTA_SANITARIA', referenciaAlerta: '   ' }],
       'RETIRADA_REFERENCIA_ALERTA',
     ],
-    ['alerta con referencia', [{ ...base, motivo: 'ALERTA_SANITARIA', referenciaAlerta: 'AEMPS 12/2026' }], null],
+    [
+      'alerta con referencia',
+      [{ ...base, motivo: 'ALERTA_SANITARIA', referenciaAlerta: 'AEMPS 12/2026' }],
+      null,
+    ],
     ['otro sin nota', [{ ...base, motivo: 'OTRO' }], 'RETIRADA_NOTA_OBLIGATORIA'],
     ['otro con nota', [{ ...base, motivo: 'OTRO', nota: 'Envase abierto' }], null],
-    ['devolución sin proveedor', [{ ...base, motivo: 'DEVOLUCION_PROVEEDOR' }], 'RETIRADA_PROVEEDOR_OBLIGATORIO'],
+    [
+      'devolución sin proveedor',
+      [{ ...base, motivo: 'DEVOLUCION_PROVEEDOR' }],
+      'RETIRADA_PROVEEDOR_OBLIGATORIO',
+    ],
     [
       'devolución con proveedor',
       [{ ...base, motivo: 'DEVOLUCION_PROVEEDOR', proveedor: { distribuidorId: 'a' } }],

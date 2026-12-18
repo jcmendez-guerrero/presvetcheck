@@ -282,7 +282,13 @@ describe('entradas y psicótropos', () => {
       orden: 1,
     };
     const b = tablaBajas([
-      { ...base, tipo: 'ANULACIÓN BAJA', fecha: '2026-10-05T09:00:00Z', referencia: 'RET-2026-0001', origen: 'app' },
+      {
+        ...base,
+        tipo: 'ANULACIÓN BAJA',
+        fecha: '2026-10-05T09:00:00Z',
+        referencia: 'RET-2026-0001',
+        origen: 'app',
+      },
       { ...base, fecha: '2026-10-03', referencia: 'RET-2026-0002', origen: 'importado' },
       { ...base, fecha: '2026-10-02', referencia: 'RET-2026-0001', origen: 'app' },
     ]);

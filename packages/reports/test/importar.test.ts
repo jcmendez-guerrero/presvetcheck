@@ -199,7 +199,9 @@ describe('importar registros anteriores: lo que exporta la app se puede volver a
 
 describe('importar retiradas anteriores (specs/018)', () => {
   const cab = [...COLUMNAS_RETIRADAS];
-  const fila = (o: Partial<Record<(typeof COLUMNAS_RETIRADAS)[number], string | number | Date | null>> = {}) =>
+  const fila = (
+    o: Partial<Record<(typeof COLUMNAS_RETIRADAS)[number], string | number | Date | null>> = {},
+  ) =>
     cab.map(
       (c) =>
         ({

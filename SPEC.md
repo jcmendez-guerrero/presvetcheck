@@ -598,7 +598,13 @@ Lectura en vivo al evaluar una línea (no se cachea stock más de 60 s). Si Siwe
 
 `SIWEB_STOCK_WRITE_MODE ∈ { off, entries_only, entries_and_withdrawals }`: `off` en local y `dev`; `entries_only` en `prod` **solo tras pasar la prueba de escritura** de la sección 12.3, que la app exige: sin una superada en los últimos 30 días el outbox no envía nada. En producción, `entries_only` exige `ENTRY_CUTOVER_DATE`. El valor `entries_and_sales` se elimina.
 
-`entries_and_withdrawals` (constitución 1.2.0, specs/018, ADR-19) añade la **única salida que escribe la app**: la de cada línea de retirada con «Actualizar stock en Siweb360» marcada (ajuste `delta` negativo con lote, caducidad, motivo de Siweb360 según el motivo de la retirada y `MMX-RET-{retirada}-L{línea}` en `notes`). Solo se envía con una prueba de escritura de los últimos 30 días que haya comprobado también la salida (`salidaOk`). Una dispensación nunca escribe stock. La conciliación nocturna vincula cada salida con su línea (`AUTO_RETIRADA`) por la clave o, si se hizo a mano, por código nacional, lote, unidades y fecha dentro de `WITHDRAWAL_LINK_WINDOW_DAYS` (7 días por defecto); pasado ese plazo sin vínculo, la línea sale en Pendientes y en el reporte semanal.
+`entries_and_withdrawals` (constitución 1.2.0, specs/018, ADR-19) añade la **única salida que escribe la app**: la de
+cada línea de retirada con «Actualizar stock en Siweb360» marcada (ajuste `delta` negativo con lote, caducidad, motivo
+de Siweb360 según el motivo de la retirada y `MMX-RET-{retirada}-L{línea}` en `notes`). Solo se envía con una prueba
+de escritura de los últimos 30 días que haya comprobado también la salida (`salidaOk`). Una dispensación nunca escribe
+stock. La conciliación nocturna vincula cada salida con su línea (`AUTO_RETIRADA`) por la clave o, si se hizo a mano,
+por código nacional, lote, unidades y fecha dentro de `WITHDRAWAL_LINK_WINDOW_DAYS` (7 días por defecto); pasado ese
+plazo sin vínculo, la línea sale en Pendientes y en el reporte semanal.
 
 #### 5.2.5 Outbox e idempotencia
 
@@ -710,29 +716,29 @@ Convenciones: `snake_case`, PK `uuid` (v7), `created_at/updated_at timestamptz`,
 
 Todas bajo `/api`, JSON, autenticación Entra, autorización por rol (sección 9.1).
 
-| Método y ruta                                                                                     | Rol mínimo                    | Descripción                                              |
-| ------------------------------------------------------------------------------------------------- | ----------------------------- | -------------------------------------------------------- |
-| `POST /recetas` (multipart)                                                                       | empleado                      | Crea receta y sube imágenes; lanza extracción            |
-| `GET /recetas/:id`                                                                                | empleado                      | Receta, extracción, confirmación, evaluación             |
-| `PUT /recetas/:id/confirmacion`                                                                   | empleado                      | Guarda los campos confirmados por la persona             |
-| `POST /recetas/:id/evaluar`                                                                       | empleado                      | Ejecuta reglas + resolución + stock → decisión por línea |
-| `GET /medicamentos/buscar?q=&especie=&forma=`                                                     | empleado                      | Candidatos desde la caché                                |
-| `GET /medicamentos/:nregistro`                                                                    | empleado                      | Detalle (con verificación en vivo opcional)              |
-| `GET /medicamentos/:nregistro/equivalentes?especie=&indicacion=`                                  | empleado                      | Equivalentes con estado de equivalencia y stock          |
-| `GET /stock/:cn/fefo?unidades=&duracionDias=`                                                     | empleado                      | Propuesta de lote(s)                                     |
-| `POST /scan/parse`                                                                                | empleado                      | Parsea un código GS1 → GTIN, CN, lote, caducidad, serie  |
-| `POST /dispensaciones`                                                                            | empleado                      | Confirma una dispensación (con o sin receta)             |
-| `POST /dispensaciones/:id/anular`                                                                 | garante                       | Anulación con motivo (crea contramovimiento)             |
-| `POST /sustituciones/:id/{consentimiento,aviso-veterinario,autorizar,rechazar,anotacion,validar}` | empleado / garante según paso | Transiciones de estado                                   |
-| `POST /recepciones`, `POST /recepciones/:id/lineas`, `POST /recepciones/:id/finalizar`            | empleado                      | Entradas                                                 |
-| `GET /registros/salidas?desde=&hasta=&plantilla=A \| B \| C&formato=xlsx \| csv`                  | garante                       | Exportación                                              |
-| `GET /registros/entradas?...`                                                                     | garante                       | Exportación                                              |
-| `GET /reportes`, `POST /reportes/:tipo/generar`                                                   | garante                       | Reportes                                                 |
-| `GET /retiradas/lotes?cn=`, `POST /retiradas`, `POST /retiradas/:id/anular`                       | empleado                      | Retiradas con albarán (specs/018)                        |
-| `GET /retiradas?desde=&hasta=&motivo=&proveedor=&cn=&lote=`, `GET /retiradas/:id`                 | empleado / admin              | Consulta de retiradas y albarán                          |
+| Método y ruta                                                                                       | Rol mínimo                    | Descripción                                              |
+| --------------------------------------------------------------------------------------------------- | ----------------------------- | -------------------------------------------------------- |
+| `POST /recetas` (multipart)                                                                         | empleado                      | Crea receta y sube imágenes; lanza extracción            |
+| `GET /recetas/:id`                                                                                  | empleado                      | Receta, extracción, confirmación, evaluación             |
+| `PUT /recetas/:id/confirmacion`                                                                     | empleado                      | Guarda los campos confirmados por la persona             |
+| `POST /recetas/:id/evaluar`                                                                         | empleado                      | Ejecuta reglas + resolución + stock → decisión por línea |
+| `GET /medicamentos/buscar?q=&especie=&forma=`                                                       | empleado                      | Candidatos desde la caché                                |
+| `GET /medicamentos/:nregistro`                                                                      | empleado                      | Detalle (con verificación en vivo opcional)              |
+| `GET /medicamentos/:nregistro/equivalentes?especie=&indicacion=`                                    | empleado                      | Equivalentes con estado de equivalencia y stock          |
+| `GET /stock/:cn/fefo?unidades=&duracionDias=`                                                       | empleado                      | Propuesta de lote(s)                                     |
+| `POST /scan/parse`                                                                                  | empleado                      | Parsea un código GS1 → GTIN, CN, lote, caducidad, serie  |
+| `POST /dispensaciones`                                                                              | empleado                      | Confirma una dispensación (con o sin receta)             |
+| `POST /dispensaciones/:id/anular`                                                                   | garante                       | Anulación con motivo (crea contramovimiento)             |
+| `POST /sustituciones/:id/{consentimiento,aviso-veterinario,autorizar,rechazar,anotacion,validar}`   | empleado / garante según paso | Transiciones de estado                                   |
+| `POST /recepciones`, `POST /recepciones/:id/lineas`, `POST /recepciones/:id/finalizar`              | empleado                      | Entradas                                                 |
+| `GET /registros/salidas?desde=&hasta=&plantilla=A \| B \| C&formato=xlsx \| csv`                    | garante                       | Exportación                                              |
+| `GET /registros/entradas?...`                                                                       | garante                       | Exportación                                              |
+| `GET /reportes`, `POST /reportes/:tipo/generar`                                                     | garante                       | Reportes                                                 |
+| `GET /retiradas/lotes?cn=`, `POST /retiradas`, `POST /retiradas/:id/anular`                         | empleado                      | Retiradas con albarán (specs/018)                        |
+| `GET /retiradas?desde=&hasta=&motivo=&proveedor=&cn=&lote=`, `GET /retiradas/:id`                   | empleado / admin              | Consulta de retiradas y albarán                          |
 | `POST /importaciones/vista-previa`, `POST /importaciones` (`tipo` entradas \| salidas \| retiradas) | veterinaria responsable       | Importación de registros anteriores                      |
-| `GET/PUT /admin/mapeo-siweb`, `/admin/distribuidores`, `/admin/reglas`, `/admin/outbox`           | admin / garante               | Administración                                           |
-| `GET /health`, `GET /ready`                                                                       | público                       | Sondas                                                   |
+| `GET/PUT /admin/mapeo-siweb`, `/admin/distribuidores`, `/admin/reglas`, `/admin/outbox`             | admin / garante               | Administración                                           |
+| `GET /health`, `GET /ready`                                                                         | público                       | Sondas                                                   |
 
 ---
 

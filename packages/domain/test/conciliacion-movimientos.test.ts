@@ -120,7 +120,8 @@ describe('conciliarMovimientos: retiradas (specs/018)', () => {
     lineasRetiradaLibres: libres,
     ventanaDias: 7,
   });
-  const salida = (o: Partial<MovimientoSiweb>) => mov({ quantity: -2, reason: 'expiry', lote: 'CLV-2611', ...o });
+  const salida = (o: Partial<MovimientoSiweb>) =>
+    mov({ quantity: -2, reason: 'expiry', lote: 'CLV-2611', ...o });
   const tipo = (r: ReturnType<typeof conciliarMovimientos>) =>
     r.vinculados[0]?.tipo === 'AUTO_RETIRADA' ? r.vinculados[0].retiradaLineaId : 'SIN';
 
@@ -147,7 +148,10 @@ describe('conciliarMovimientos: retiradas (specs/018)', () => {
         libre({ id: 'vieja' }),
       ]),
     );
-    expect(r.vinculados.map((v) => v.tipo === 'AUTO_RETIRADA' && v.retiradaLineaId)).toEqual(['vieja', 'nueva']);
+    expect(r.vinculados.map((v) => v.tipo === 'AUTO_RETIRADA' && v.retiradaLineaId)).toEqual([
+      'vieja',
+      'nueva',
+    ]);
     expect(r.sinJustificar).toEqual([3]);
   });
 });

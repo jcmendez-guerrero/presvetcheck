@@ -371,13 +371,15 @@ export class RegistrosService {
         unidades: l.unidades,
         motivo: TEXTO_MOTIVO_RETIRADA[l.motivo as MotivoRetirada] ?? l.motivo,
         proveedor: dist ?? l.proveedorTexto,
-        nota: [l.referenciaAlerta && `Alerta ${l.referenciaAlerta}`, l.nota].filter(Boolean).join(' · ') || null,
+        nota:
+          [l.referenciaAlerta && `Alerta ${l.referenciaAlerta}`, l.nota].filter(Boolean).join(' · ') || null,
         referencia: r.numero,
         orden: l.numero,
         origen: r.importacionId ? 'importado' : 'app',
       };
       const enRango = r.fecha >= desde && r.fecha <= hasta;
-      const anulada = a && a.at >= ini && a.at < fin ? [{ ...baja, tipo: 'ANULACIÓN BAJA' as const, fecha: a.at }] : [];
+      const anulada =
+        a && a.at >= ini && a.at < fin ? [{ ...baja, tipo: 'ANULACIÓN BAJA' as const, fecha: a.at }] : [];
       return [...(enRango ? [baja] : []), ...anulada];
     });
   }

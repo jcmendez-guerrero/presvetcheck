@@ -1772,7 +1772,11 @@ describe('importación de entradas y salidas anteriores a la app', () => {
         ],
       },
     ]);
-    expect(v.json.muestra[0]).toMatchObject({ cn: '570016', lote: 'OLD-1', proveedor: 'Distribuidor Antiguo' });
+    expect(v.json.muestra[0]).toMatchObject({
+      cn: '570016',
+      lote: 'OLD-1',
+      proveedor: 'Distribuidor Antiguo',
+    });
     expect((await E.h.db.select().from(retirada)).length).toBe(antes);
     expect((await subir('/api/importaciones', { tipo: 'retiradas' }, 'ret.csv', csv)).status).toBe(400);
   });
@@ -1793,21 +1797,35 @@ describe('importación de entradas y salidas anteriores a la app', () => {
     );
     const outboxAntes = (await E.h.db.select().from(outbox)).length;
     const t0 = Date.now();
-    const r = await subir('/api/importaciones', { tipo: 'retiradas' }, 'ret-2025.csv', CAB_RET + filas.join('\r\n'));
+    const r = await subir(
+      '/api/importaciones',
+      { tipo: 'retiradas' },
+      'ret-2025.csv',
+      CAB_RET + filas.join('\r\n'),
+    );
     expect(r.json).not.toHaveProperty('error');
     expect(r.status).toBe(201);
     expect(Date.now() - t0).toBeLessThan(60_000);
     expect(r.json.filas).toBe(100);
     const suyas = await E.h.db.select().from(retirada).where(eq(retirada.importacionId, r.json.id));
     // 2 fechas × 2 proveedores.
-    expect(suyas.map((x) => x.numero).sort()).toEqual(['RET-2025-0001', 'RET-2025-0002', 'RET-2025-0003', 'RET-2025-0004']);
+    expect(suyas.map((x) => x.numero).sort()).toEqual([
+      'RET-2025-0001',
+      'RET-2025-0002',
+      'RET-2025-0003',
+      'RET-2025-0004',
+    ]);
     const lineas = await E.h.db.select().from(retiradaLinea);
     const imp = lineas.filter((l) => suyas.some((s) => s.id === l.retiradaId));
     expect(imp).toHaveLength(100);
     expect(imp.every((l) => !l.actualizarStock && l.caducidad === '2027-04-30')).toBe(true);
     expect((await E.h.db.select().from(outbox)).length).toBe(outboxAntes);
-    const lista = (await api(E.app, 'dev-empleado', 'GET', '/api/retiradas?desde=2025-01-01&hasta=2025-12-31')).json;
-    expect(lista.filter((x: { importada: boolean; pendienteSiweb: boolean }) => x.importada && !x.pendienteSiweb)).toHaveLength(4);
+    const lista = (
+      await api(E.app, 'dev-empleado', 'GET', '/api/retiradas?desde=2025-01-01&hasta=2025-12-31')
+    ).json;
+    expect(
+      lista.filter((x: { importada: boolean; pendienteSiweb: boolean }) => x.importada && !x.pendienteSiweb),
+    ).toHaveLength(4);
 
     expect(
       (
@@ -1816,8 +1834,14 @@ describe('importación de entradas y salidas anteriores a la app', () => {
         })
       ).status,
     ).toBe(204);
-    const tras = (await api(E.app, 'dev-empleado', 'GET', '/api/retiradas?desde=2025-01-01&hasta=2025-12-31')).json;
-    expect(tras.map((x: { estado: string }) => x.estado)).toEqual(['anulada', 'anulada', 'anulada', 'anulada']);
+    const tras = (await api(E.app, 'dev-empleado', 'GET', '/api/retiradas?desde=2025-01-01&hasta=2025-12-31'))
+      .json;
+    expect(tras.map((x: { estado: string }) => x.estado)).toEqual([
+      'anulada',
+      'anulada',
+      'anulada',
+      'anulada',
+    ]);
   });
 });
 
