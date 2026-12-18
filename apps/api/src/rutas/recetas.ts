@@ -195,7 +195,15 @@ export async function rutasRecetas(app: App, d: AppDeps) {
       const forzados = Object.fromEntries(
         Object.entries(req.body?.forzados ?? {}).map(([k, v]) => [Number(k), v]),
       );
-      return svc.evaluar(req.params.id, ctx(req), forzados, true, req.body?.fechaReferencia ?? null);
+      return svc.evaluar(
+        req.params.id,
+        ctx(req),
+        forzados,
+        // Vista previa del modo formación: no se guarda (no es la evaluación real de la receta).
+        !req.body?.retrospectivo,
+        req.body?.fechaReferencia ?? null,
+        req.body?.retrospectivo,
+      );
     },
   );
 

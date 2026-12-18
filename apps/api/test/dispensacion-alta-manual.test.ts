@@ -127,6 +127,19 @@ describe('Dispensación de una receta de alta manual en su fecha original', () =
     expect(d!.modo).toBe('retrospectivo');
   });
 
+  it('una sustitución que no es de esta línea se rechaza en lugar de ignorarse (specs/017)', async () => {
+    const { app, id } = await recetaManualConfirmada('M-SUST-AJENA');
+    const r = await api(app, 'dev-veterinaria', 'POST', '/api/dispensaciones', {
+      ...entrega(id, '2026-10-04'),
+      sustitucionId: '00000000-0000-4000-8000-000000000000',
+    });
+    expect(r.json.error.code).toBe('NO_ENCONTRADO');
+    expect((await api(app, 'dev-veterinaria', 'GET', `/api/recetas/${id}`)).json.estado).not.toMatch(
+      /^DISPENSADA/,
+    );
+    await app.close();
+  });
+
   it('un empleado no puede registrar la entrega de una receta de alta manual', async () => {
     const { app, id } = await recetaManualConfirmada('RM-EMPL');
     const r = await api(app, 'dev-empleado', 'POST', '/api/dispensaciones', entrega(id, '2026-10-03'));

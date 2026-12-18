@@ -1067,7 +1067,7 @@ describe('revisión: datos de CIMAVet y validez en el formulario', () => {
     expect(r.json).toMatchObject({
       cn: '570016',
       nregistro: '1868 ESP',
-      // El nombre cambia con el Nomenclátor de cada semana (CI lo descarga): con y sin «SABOR».
+      // El nombre viene del Nomenclátor real (la CI lo descarga cada semana): AEMPS quitó «SABOR» en dic. 2026.
       presentacion: expect.stringMatching(
         /^CLAVUBAY 400 mg \/ 100 mg COMPRIMIDOS (SABOR )?PARA PERROS, Caja de cartón con 2 Blisters con 5 Comprimidos \(10 comprimidos\)$/,
       ),

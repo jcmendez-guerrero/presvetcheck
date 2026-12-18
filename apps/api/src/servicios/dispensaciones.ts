@@ -50,7 +50,7 @@ import {
   type ConsultaStockRetrospectivoBody,
 } from '@mmx/shared';
 import { ahoraDe, hoyDe, politica, type AppDeps } from '../deps';
-import { RecetasService, exigirAltaManual, type ContextoPeticion } from './recetas';
+import { RecetasService, exigirAltaManual, fechaOriginalValida, type ContextoPeticion } from './recetas';
 import { estadoSustitucion } from './sustituciones';
 
 export interface EnvaseDispensado {
@@ -252,8 +252,7 @@ export class DispensacionesService {
     // Solo "comprobado" pasa por la comprobación estricta de CIMAVet; evaluar no la sustituye (el estado sí cambia).
     if ((rec.confirmacion as { comprobadoConOriginal?: boolean } | null)?.comprobadoConOriginal !== true)
       throw new DomainError('VALIDACION', 'Confirma los datos de la receta antes de registrar la entrega');
-    const f = s.fechaOriginal ?? null;
-    if (!f || f > hoyDe(this.d) || (rec.fechaEmision !== null && f < rec.fechaEmision))
+    if (!fechaOriginalValida(s.fechaOriginal ?? null, rec.fechaEmision, hoyDe(this.d)))
       throw new DomainError('FECHA_ORIGINAL_INVALIDA');
     s.modo = 'retrospectivo';
     return true;
@@ -262,7 +261,11 @@ export class DispensacionesService {
   async dispensarConReceta(s: SolicitudConReceta, c: ContextoPeticion) {
     if (!s.envases.length) throw new DomainError('VALIDACION', 'Indica al menos un envase');
     const manual = await this.prepararManual(s, c);
-    const fechaRef = manual ? (s.fechaOriginal ?? null) : null;
+    // Entrega pasada (specs/017): alta manual o modo formación. Sin stock de hoy ni lote recomendado.
+    const pasada =
+      manual || (s.modo === 'retrospectivo' && this.d.config.RETROSPECTIVE_DISPENSATION_MODE === 'enabled');
+    // Validez de la receta, caducidad del envase y primera dispensación en la fecha de la entrega (specs/017).
+    const fechaRef = pasada ? (s.fechaOriginal ?? null) : null;
     if (s.modo === 'retrospectivo' && !manual) {
       if (this.d.config.RETROSPECTIVE_DISPENSATION_MODE !== 'enabled') {
         throw new DomainError('MODO_RETROSPECTIVO_DESHABILITADO');
@@ -271,8 +274,9 @@ export class DispensacionesService {
         throw new DomainError('VALIDACION', 'Indica la fecha original en modo retrospectivo');
       }
     }
+    const modoFormacion = s.modo === 'retrospectivo';
     // 1. Evaluación sin forzado para conocer los defectos de la línea; con forzado si procede.
-    const ev0 = await this.recetas.evaluar(s.recetaId, c, {}, false, fechaRef);
+    const ev0 = await this.recetas.evaluar(s.recetaId, c, {}, false, fechaRef, modoFormacion);
     const l0 = ev0.lineas.find((x) => x.orden === s.lineaOrden);
     if (!l0) throw new DomainError('NO_ENCONTRADO', 'Línea de receta no encontrada');
     // Pedir forzar con un bloqueo duro presente se rechaza explícitamente (nunca se fuerza un BLOQUEANTE_DURO).
@@ -292,6 +296,7 @@ export class DispensacionesService {
             },
             false,
             fechaRef,
+            modoFormacion,
           )
         : ev0;
     const linea = ev.lineas.find((x) => x.orden === s.lineaOrden)!;
@@ -320,11 +325,14 @@ export class DispensacionesService {
     let cambioConcentracion = false;
     let nota: string | null = null;
     const envasesPrescritos = lineaDb.cantidadEnvases ?? 1;
-    if (r.decision === 'DISPENSAR') {
+    // Entrega pasada: el stock de hoy no cuenta y la línea sale en DISPENSAR; si se entregó un sustituto ya
+    // aprobado, se registra la sustitución (specs/017).
+    const sustitucionPasada = pasada && !!s.sustitucionId;
+    if (r.decision === 'DISPENSAR' && !sustitucionPasada) {
       cnPermitido = r.evidencias.cn as string;
       max = envasesPrescritos;
       loteRecomendado = r.evidencias.lotes?.recomendado?.lote ?? null;
-    } else if (r.decision === 'DISPENSAR_CON_AVISO') {
+    } else if (r.decision === 'DISPENSAR_CON_AVISO' && !sustitucionPasada) {
       const alt = r.evidencias.alternativaFormato!;
       if (!s.confirmaCambioFormato)
         throw new DomainError('VALIDACION', 'Confirma el cambio de formato con el cliente', {
@@ -362,14 +370,17 @@ export class DispensacionesService {
       if (!puedeDispensarSustitucion(st)) throw new DomainError('SUSTITUCION_REQUISITOS');
       cnPermitido = sust.cnPropuesto;
       max = (sust.equivalencia as { envases?: number }).envases ?? envasesPrescritos;
-      const st2 = await this.d.stock.lotes(cnPermitido, null);
-      loteRecomendado =
-        proponerLotes({
-          lotes: st2.lotes,
-          unidades: 1,
-          hoy: hoyDe(this.d),
-          duracionDias: lineaDb.duracionDias,
-        }).recomendado?.lote ?? null;
+      // Entrega pasada: sin lote recomendado (no se consulta el almacén de hoy).
+      if (!pasada) {
+        const st2 = await this.d.stock.lotes(cnPermitido, null);
+        loteRecomendado =
+          proponerLotes({
+            lotes: st2.lotes,
+            unidades: 1,
+            hoy: hoyDe(this.d),
+            duracionDias: lineaDb.duracionDias,
+          }).recomendado?.lote ?? null;
+      }
       nota = (sust.equivalencia as { nota?: string | null }).nota ?? null;
     }
     if (s.cn !== cnPermitido) {
@@ -416,11 +427,13 @@ export class DispensacionesService {
       throw new DomainError('DNI_RETIRA_OBLIGATORIO', 'Psicótropo: falta el DNI/NIE válido de quien retira');
 
     // 3. Escaneo y forzado combinado (receta + envase).
+    // Entrega pasada (alta manual o modo formación): el lote es el que se entregó; no hay lote recomendado que
+    // seguir ni motivo que pedir, y en el registro quedan vacíos.
+    if (pasada) loteRecomendado = null;
     const escaneoVivo = await this.validarEnvases({
       cn: cnPermitido,
       envases: s.envases,
-      // Alta manual: el lote es el que se entregó; no hay lote recomendado que seguir.
-      loteRecomendado: manual ? null : loteRecomendado,
+      loteRecomendado,
       motivo: s.motivoLoteDistinto,
       yaDispensadas: ya,
       max,
@@ -719,6 +732,9 @@ export class DispensacionesService {
       if (!s.fechaOriginal) {
         throw new DomainError('VALIDACION', 'Indica la fecha original en modo retrospectivo');
       }
+      // Sin receta no hay emisión: solo que no sea posterior a hoy (specs/017, FR-012).
+      if (!fechaOriginalValida(s.fechaOriginal, null, hoyDe(this.d)))
+        throw new DomainError('FECHA_ORIGINAL_INVALIDA');
     }
     if (!s.envases.length) throw new DomainError('VALIDACION', 'Indica al menos un envase');
     const pres = await this.recetas.med.presentacion(s.cn);
@@ -732,9 +748,11 @@ export class DispensacionesService {
         codigos: duros,
       });
     validarPropietario(s.canal, s.propietario);
-    const stock = await this.d.stock.lotes(s.cn, med);
+    // Modo formación (specs/017): la venta ya ocurrió; no se consulta el almacén de hoy ni hay lote recomendado.
+    const formacion = s.modo === 'retrospectivo';
+    const stock = formacion ? null : await this.d.stock.lotes(s.cn, med);
     const recomendado =
-      stock.estado === 'OK'
+      stock?.estado === 'OK'
         ? (proponerLotes({ lotes: stock.lotes, unidades: 1, hoy: hoyDe(this.d), duracionDias: null })
             .recomendado?.lote ?? null)
         : null;
@@ -757,6 +775,8 @@ export class DispensacionesService {
       yaDispensadas: 0,
       max: total,
       psicotropo: med.psicotropo,
+      // Caducidad del envase en la fecha de la venta (modo formación).
+      ...(formacion && s.fechaOriginal ? { hoy: s.fechaOriginal } : {}),
     });
     const retro = await this.retrospectivoDe(s, s.cn, escaneo);
     const forzados = this.comprobarBloqueos(productoIncs, escaneo, s.forzado);
