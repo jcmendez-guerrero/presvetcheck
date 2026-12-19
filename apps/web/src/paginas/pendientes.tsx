@@ -41,6 +41,18 @@ interface Pendientes {
     alerta: boolean;
   }>;
   discrepancias: Array<{ id: string; tipo: string; fecha: string; datos: Record<string, unknown> }>;
+  retiradasSiweb: Array<{
+    envioEnCola: string | null;
+    cerradaAMano: boolean;
+    lineaId: string;
+    retiradaId: string;
+    numero: string;
+    fecha: string;
+    cn: string;
+    nombre: string;
+    lote: string;
+    unidades: number;
+  }>;
 }
 
 const ESTADO: Record<string, string> = {
@@ -324,6 +336,35 @@ export function PaginaPendientes() {
           </div>
         )}
       </Tarjeta>
+      <Tarjeta
+        titulo={`Retiradas pendientes de dar de baja en Siweb360 (${p.retiradasSiweb.length})`}
+        subtitulo="Da de baja estas unidades en Siweb360, salvo las que están en cola: el vínculo se hace solo en la conciliación de la noche."
+      >
+        {p.retiradasSiweb.length === 0 && <p>No hay retiradas pendientes en Siweb360.</p>}
+        <ul className="divide-y">
+          {p.retiradasSiweb.map((r) => (
+            <li key={r.lineaId} className="py-2">
+              <Link
+                to="/retiradas/$id"
+                params={{ id: r.retiradaId }}
+                search={{}}
+                className="font-medium underline"
+              >
+                {r.numero}
+              </Link>{' '}
+              · {fecha(r.fecha)} · {r.nombre} · {CN} {r.cn} · lote {r.lote} · {r.unidades}{' '}
+              {r.unidades === 1 ? 'unidad' : 'unidades'}
+              {r.envioEnCola && <SalidaEnCola id={r.envioEnCola} />}
+              {r.cerradaAMano && (
+                <p className="text-sm font-bold">
+                  Alguien la cerró como dada de baja a mano y todavía no consta. Compruébalo en Siweb360 antes
+                  de darla de baja otra vez.
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      </Tarjeta>
       <Tarjeta titulo={`Sustituciones en curso (${p.sustituciones.length})`}>
         {p.sustituciones.length === 0 && <p>No hay sustituciones pendientes.</p>}
         <ul className="divide-y">
@@ -385,8 +426,47 @@ export function PaginaPendientes() {
   );
 }
 
+/** Salida de una retirada que espera en la cola: se saca de ella para darla de baja a mano (specs/018). */
+function SalidaEnCola({ id }: { id: string }) {
+  const qc = useQueryClient();
+  const [nota, setNota] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const cerrar = async () => {
+    setError(null);
+    try {
+      await post(`/api/outbox/${id}/cerrar`, { accion: 'resuelto_a_mano', nota });
+      await qc.invalidateQueries({ queryKey: ['pendientes'] });
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'No se ha podido guardar');
+    }
+  };
+  return (
+    <div className="grid gap-2">
+      <p className="text-sm font-bold">
+        En cola: la app la enviará cuando pueda escribir salidas en Siweb360 (Administración). Si la vas a dar
+        de baja a mano, sácala antes de la cola o saldrá dos veces.
+      </p>
+      <Campo
+        etiqueta="Por qué la das de baja a mano"
+        value={nota}
+        onChange={(ev) => setNota(ev.target.value)}
+      />
+      <div>
+        <Boton variante="secundario" disabled={nota.trim().length < 5} onClick={() => void cerrar()}>
+          Sacar de la cola: la doy de baja a mano
+        </Boton>
+      </div>
+      {error && <Mensaje tipo="error">{error}</Mensaje>}
+    </div>
+  );
+}
+
 interface EnvioEnRevision {
   id: string;
+  /** Salida de una retirada (specs/018); si no, entrada de una recepción. */
+  esRetirada: boolean;
+  /** La retirada se anuló: no hay que dar la baja a mano, solo comprobar si la app llegó a darla. */
+  anulada: boolean;
   estado: string;
   evidencia: string | null;
   proximaComprobacion: string | null;
@@ -404,7 +484,7 @@ function textoEvidencia(e: string | null): string {
   return e;
 }
 
-/** Entradas de stock que no se sabe si llegaron a Siweb360 (specs/011, US2). Cualquier usuario las cierra. */
+/** Entradas y salidas de retiradas que no se sabe si llegaron a Siweb360, o fallidas (specs/011, US2; specs/018). Cualquier usuario las cierra. */
 function EnviosSiwebEnRevision() {
   const qc = useQueryClient();
   const q = useQuery({
@@ -427,13 +507,14 @@ function EnviosSiwebEnRevision() {
   return (
     <Tarjeta titulo={`Envíos a Siweb360 en revisión (${envios.length})`}>
       <p className="text-sm text-texto-muted">
-        No sabemos si estas entradas de stock llegaron a Siweb360. Mira el producto en Siweb360 y elige qué ha
-        pasado. Nunca se reenvían solas.
+        No sabemos si estos cambios de stock llegaron a Siweb360, o Siweb360 los rechazó. Mira el producto en
+        Siweb360 y elige qué ha pasado. Nunca se reenvían solos.
       </p>
       <ul className="divide-y">
         {envios.map((e) => (
           <li key={e.id} className="grid gap-2 py-3">
             <span>
+              {e.esRetirada ? `Salida por retirada${e.anulada ? ' anulada' : ''}: ` : 'Entrada: '}
               <strong>{e.nombre ?? 'Producto'}</strong>
               {e.cn && ` · ${CN} ${e.cn}`}
               {e.lote && ` · lote ${e.lote}`}
@@ -462,13 +543,17 @@ function EnviosSiwebEnRevision() {
               >
                 Revisado: el stock está bien en Siweb360
               </Boton>
-              <Boton
-                variante="secundario"
-                disabled={(notas[e.id] ?? '').trim().length < 5}
-                onClick={() => void cerrar(e.id, 'resuelto_a_mano')}
-              >
-                Lo he dado de alta a mano en Siweb360
-              </Boton>
+              {!e.anulada && (
+                <Boton
+                  variante="secundario"
+                  disabled={(notas[e.id] ?? '').trim().length < 5}
+                  onClick={() => void cerrar(e.id, 'resuelto_a_mano')}
+                >
+                  {e.esRetirada
+                    ? 'Lo he dado de baja a mano en Siweb360'
+                    : 'Lo he dado de alta a mano en Siweb360'}
+                </Boton>
+              )}
             </div>
           </li>
         ))}
@@ -501,7 +586,7 @@ function MovimientosSinJustificar() {
     queryFn: () => get<{ corte: string | null; movimientos: MovimientoSiweb[] }>('/api/movimientos-siweb'),
   });
   const [motivos, setMotivos] = useState<Record<number, MotivoJustificacion | 'VINCULO' | ''>>({});
-  const [vinculos, setVinculos] = useState<Record<number, CandidatoVinculo | undefined>>({});
+  const [vinculos, setVinculos] = useState<Record<number, CandidatoVinculo[]>>({});
   const [notas, setNotas] = useState<Record<number, string>>({});
   const [error, setError] = useState<string | null>(null);
   if (!q.data?.corte) return null;
@@ -510,16 +595,20 @@ function MovimientosSinJustificar() {
     setError(null);
     try {
       const nota = notas[m.id] ?? '';
-      const v = vinculos[m.id];
+      const elegidos = vinculos[m.id] ?? [];
+      const v = elegidos[0];
       await post(
         `/api/movimientos-siweb/${m.id}/justificar`,
         motivos[m.id] !== 'VINCULO'
           ? { tipo: 'MOTIVO', motivo: motivos[m.id], nota }
           : v?.tipo === 'VINCULO_RECEPCION'
             ? { tipo: v.tipo, recepcionLineaId: v.id, nota }
-            : { tipo: 'VINCULO_DISPENSACION', dispensacionId: v?.id, nota },
+            : v?.tipo === 'VINCULO_RETIRADA'
+              ? { tipo: v.tipo, retiradaLineaIds: elegidos.map((x) => x.id), nota }
+              : { tipo: 'VINCULO_DISPENSACION', dispensacionId: v?.id, nota },
       );
       await qc.invalidateQueries({ queryKey: ['movimientos-siweb'] });
+      await qc.invalidateQueries({ queryKey: ['pendientes'] });
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'No se ha podido guardar');
     }
@@ -561,8 +650,8 @@ function MovimientosSinJustificar() {
                 <option value="">Elige un motivo</option>
                 <option value="VINCULO">
                   {m.unidades > 0
-                    ? 'Vincular a una recepción del mismo día'
-                    : 'Vincular a una venta del mismo día'}
+                    ? 'Vincular a una recepción del mismo día o a una retirada anulada'
+                    : 'Vincular a una venta del mismo día o a una retirada'}
                 </option>
                 {opciones.map((x) => (
                   <option key={x} value={x}>
@@ -573,7 +662,8 @@ function MovimientosSinJustificar() {
               {motivos[m.id] === 'VINCULO' && (
                 <Candidatos
                   movimientoId={m.id}
-                  elegido={vinculos[m.id]?.id}
+                  unidades={Math.abs(m.unidades)}
+                  elegidos={vinculos[m.id] ?? []}
                   onElegir={(c) => setVinculos({ ...vinculos, [m.id]: c })}
                 />
               )}
@@ -586,7 +676,7 @@ function MovimientosSinJustificar() {
                 variante="texto"
                 disabled={
                   !motivos[m.id] ||
-                  (motivos[m.id] === 'VINCULO' && !vinculos[m.id]) ||
+                  (motivos[m.id] === 'VINCULO' && !vinculos[m.id]?.length) ||
                   (notas[m.id] ?? '').trim().length < 5
                 }
                 onClick={() => void justificar(m)}
@@ -603,7 +693,7 @@ function MovimientosSinJustificar() {
 }
 
 interface CandidatoVinculo {
-  tipo: 'VINCULO_RECEPCION' | 'VINCULO_DISPENSACION';
+  tipo: 'VINCULO_RECEPCION' | 'VINCULO_DISPENSACION' | 'VINCULO_RETIRADA';
   id: string;
   fecha: string;
   nombre: string;
@@ -611,15 +701,17 @@ interface CandidatoVinculo {
   unidades: number;
 }
 
-/** Recepciones o ventas del mismo código nacional y día que el movimiento (specs/011, T052). */
+/** Recepciones o ventas del mismo código nacional y día, y retiradas con unidades pendientes, que pueden ser varias (specs/011, T052; specs/018). */
 function Candidatos({
   movimientoId,
-  elegido,
+  unidades,
+  elegidos,
   onElegir,
 }: {
   movimientoId: number;
-  elegido: string | undefined;
-  onElegir: (c: CandidatoVinculo | undefined) => void;
+  unidades: number;
+  elegidos: CandidatoVinculo[];
+  onElegir: (c: CandidatoVinculo[]) => void;
 }) {
   const q = useQuery({
     queryKey: ['movimientos-siweb', movimientoId, 'candidatos'],
@@ -629,26 +721,56 @@ function Candidatos({
   if (q.isLoading) return <Cargando />;
   const candidatos = q.data?.candidatos ?? [];
   if (!candidatos.length)
-    return <p className="text-sm">No hay nada del mismo medicamento ese día. Elige un motivo.</p>;
+    return <p className="text-sm">No hay nada del mismo medicamento que vincular. Elige un motivo.</p>;
+  const retiradas = candidatos.filter((c) => c.tipo === 'VINCULO_RETIRADA');
+  const otros = candidatos.filter((c) => c.tipo !== 'VINCULO_RETIRADA');
+  const marcadas = elegidos.filter((c) => c.tipo === 'VINCULO_RETIRADA');
   const id = `candidato-mov-${movimientoId}`;
+  const texto = (c: CandidatoVinculo) =>
+    `${fecha(c.fecha)} · ${c.nombre} · ${c.unidades} ud.${c.lote ? ` · lote ${c.lote}` : ''}`;
   return (
     <>
-      <label htmlFor={id} className="text-sm font-medium">
-        {candidatos[0]?.tipo === 'VINCULO_RECEPCION' ? 'Recepción' : 'Venta'}
-      </label>
-      <select
-        id={id}
-        className="rounded border px-2 py-1"
-        value={elegido ?? ''}
-        onChange={(ev) => onElegir(candidatos.find((c) => c.id === ev.target.value))}
-      >
-        <option value="">Elige una</option>
-        {candidatos.map((c) => (
-          <option key={c.id} value={c.id}>
-            {fecha(c.fecha)} · {c.nombre} · {c.unidades} ud.{c.lote ? ` · lote ${c.lote}` : ''}
-          </option>
-        ))}
-      </select>
+      {otros.length > 0 && (
+        <>
+          <label htmlFor={id} className="text-sm font-medium">
+            {otros[0]?.tipo === 'VINCULO_RECEPCION' ? 'Recepción' : 'Venta'}
+          </label>
+          <select
+            id={id}
+            className="rounded border px-2 py-1"
+            value={marcadas.length ? '' : (elegidos[0]?.id ?? '')}
+            onChange={(ev) => onElegir(otros.filter((c) => c.id === ev.target.value))}
+          >
+            <option value="">Elige una</option>
+            {otros.map((c) => (
+              <option key={c.id} value={c.id}>
+                {texto(c)}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
+      {retiradas.length > 0 && (
+        <fieldset className="grid gap-1">
+          <legend className="text-sm font-medium">Retiradas con unidades pendientes</legend>
+          <p className="text-sm text-texto-muted">
+            Marca una. Si el movimiento de {unidades} ud. es de varias retiradas, márcalas todas: tienen que
+            sumar {unidades}.
+          </p>
+          {retiradas.map((c) => (
+            <label key={c.id} className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={marcadas.some((x) => x.id === c.id)}
+                onChange={(ev) =>
+                  onElegir(ev.target.checked ? [...marcadas, c] : marcadas.filter((x) => x.id !== c.id))
+                }
+              />
+              {texto(c)}
+            </label>
+          ))}
+        </fieldset>
+      )}
     </>
   );
 }

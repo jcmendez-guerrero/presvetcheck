@@ -370,11 +370,13 @@ function Siweb() {
 }
 
 interface EstadoStockDto {
-  escrituraStock: 'off' | 'entries_only';
+  escrituraStock: 'off' | 'entries_only' | 'entries_and_withdrawals';
   fechaCorte: string | null;
   almacenStock: string;
   ultimaPruebaEscritura: string | null;
   pruebaEscrituraVigente: boolean;
+  ultimaPruebaSalida: string | null;
+  pruebaSalidaVigente: boolean;
   outbox: { pendientes: number; fallidos: number; enRevision: number };
   movimientosSinJustificar: number;
 }
@@ -392,6 +394,7 @@ function StockSiweb() {
     ok: boolean;
     coherente?: boolean;
     historialOk?: boolean;
+    salidaOk?: boolean;
   } | null>(null);
   const { run, aviso } = useAccion();
   if (q.error) return <Mensaje tipo="info">{(q.error as Error).message}</Mensaje>;
@@ -404,14 +407,22 @@ function StockSiweb() {
           <dl className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2">
             <dt className="font-medium">Escritura de entradas</dt>
             <dd>
-              {e.escrituraStock === 'entries_only'
+              {e.escrituraStock !== 'off'
                 ? `Activa desde el ${fecha(e.fechaCorte)}`
                 : 'Apagada: las entradas se dan de alta a mano en Siweb360'}
+            </dd>
+            <dt className="font-medium">Salidas de retiradas</dt>
+            <dd>
+              {e.escrituraStock === 'entries_and_withdrawals'
+                ? 'Activa: las retiradas con «Actualizar stock en Siweb360» marcada dan su salida'
+                : 'Apagada: las retiradas se dan de baja a mano en Siweb360'}
             </dd>
             <dt className="font-medium">Almacén</dt>
             <dd>{e.almacenStock}</dd>
             <dt className="font-medium">Última prueba de escritura superada</dt>
             <dd>{e.ultimaPruebaEscritura ? fecha(e.ultimaPruebaEscritura) : 'Ninguna'}</dd>
+            <dt className="font-medium">Última prueba con salida comprobada</dt>
+            <dd>{e.ultimaPruebaSalida ? fecha(e.ultimaPruebaSalida) : 'Ninguna'}</dd>
             <dt className="font-medium">Envíos pendientes / fallidos / en revisión</dt>
             <dd>
               {e.outbox.pendientes} / {e.outbox.fallidos} / {e.outbox.enRevision}
@@ -420,7 +431,13 @@ function StockSiweb() {
             <dd>{e.fechaCorte ? e.movimientosSinJustificar : 'Sin fecha de corte'}</dd>
           </dl>
         )}
-        {e && e.escrituraStock === 'entries_only' && !e.pruebaEscrituraVigente && (
+        {e && e.escrituraStock === 'entries_and_withdrawals' && !e.pruebaSalidaVigente && (
+          <Mensaje tipo="aviso">
+            Falta una prueba de escritura con la salida comprobada (o tiene más de 30 días). Hasta hacerla no
+            se envía ninguna retirada a Siweb360.
+          </Mensaje>
+        )}
+        {e && e.escrituraStock !== 'off' && !e.pruebaEscrituraVigente && (
           <Mensaje tipo="aviso">
             Falta la prueba de escritura (o tiene más de 30 días). Hasta hacerla no se envía stock a Siweb360.
           </Mensaje>
@@ -462,7 +479,9 @@ function StockSiweb() {
         {resultado && (
           <Mensaje tipo={superada ? 'ok' : 'error'}>
             {superada
-              ? 'Prueba superada: se puede enviar stock a Siweb360 durante 30 días.'
+              ? resultado.salidaOk
+                ? 'Prueba superada, con la salida comprobada: se pueden enviar entradas y retiradas a Siweb360 durante 30 días.'
+                : 'Prueba superada: se pueden enviar entradas a Siweb360 durante 30 días. La salida no se ha podido comprobar, así que las retiradas no se envían.'
               : !resultado.ok
                 ? 'La prueba no se ha hecho. Revisa que el producto exista, que su SKU sea exacto y que no tenga stock ilimitado.'
                 : !resultado.historialOk
@@ -483,7 +502,7 @@ const TEXTO_ENVIO: Record<string, string> = {
   needs_reconciliation: 'En revisión: no se sabe si llegó',
   needs_supplier: 'Falta vincular el proveedor en Siweb360',
   resolved_manually: 'Resuelto a mano en Siweb360',
-  superseded: 'No enviado: ya hay un coste más reciente',
+  superseded: 'No enviado: ya no hace falta',
 };
 
 /** Por qué no se pudo identificar al proveedor de Siweb360 (specs/016); el código viaja en `lastError`. */

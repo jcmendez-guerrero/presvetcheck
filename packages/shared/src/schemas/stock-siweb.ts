@@ -27,6 +27,7 @@ export const MOTIVOS_JUSTIFICACION = [
   'DEVOLUCION_CLIENTE',
   'DEVOLUCION_PROVEEDOR',
   'ROBO_PERDIDA',
+  'ALERTA_SANITARIA',
   'OTRO',
 ] as const;
 export type MotivoJustificacion = (typeof MOTIVOS_JUSTIFICACION)[number];
@@ -40,6 +41,7 @@ export const TEXTO_MOTIVO: Record<MotivoJustificacion, string> = {
   DEVOLUCION_CLIENTE: 'Devolución de cliente',
   DEVOLUCION_PROVEEDOR: 'Devolución a proveedor',
   ROBO_PERDIDA: 'Robo o pérdida',
+  ALERTA_SANITARIA: 'Alerta sanitaria',
   OTRO: 'Otro',
 };
 
@@ -49,6 +51,7 @@ const SOLO_SALIDA: ReadonlySet<MotivoJustificacion> = new Set([
   'ROTURA',
   'ROBO_PERDIDA',
   'DEVOLUCION_PROVEEDOR',
+  'ALERTA_SANITARIA',
 ]);
 const SOLO_ENTRADA: ReadonlySet<MotivoJustificacion> = new Set(['DEVOLUCION_CLIENTE']);
 
@@ -60,6 +63,16 @@ export function motivoEncaja(motivo: MotivoJustificacion, unidades: number): boo
 export const JustificarMovimientoBody = z.discriminatedUnion('tipo', [
   z.object({ tipo: z.literal('VINCULO_RECEPCION'), recepcionLineaId: z.string().uuid(), nota }),
   z.object({ tipo: z.literal('VINCULO_DISPENSACION'), dispensacionId: z.string().uuid(), nota }),
+  // Una o varias líneas de retirada. Se guarda como AUTO_RETIRADA, con la persona como autora (specs/018).
+  z.object({
+    tipo: z.literal('VINCULO_RETIRADA'),
+    retiradaLineaIds: z
+      .array(z.string().uuid())
+      .min(1)
+      .max(50)
+      .refine((ids) => new Set(ids).size === ids.length, 'Hay una línea repetida'),
+    nota,
+  }),
   z.object({ tipo: z.literal('MOTIVO'), motivo: z.enum(MOTIVOS_JUSTIFICACION), nota }),
 ]);
 export type JustificarMovimientoBody = z.infer<typeof JustificarMovimientoBody>;

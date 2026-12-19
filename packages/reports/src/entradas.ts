@@ -94,6 +94,8 @@ export interface MovimientoPsicotropo {
   /** Texto de unidades dispensadas (fracciones: "10 comprimidos (fracción de caja 20 comprimidos)"). */
   unidadesTexto?: string | null;
   referencia: string;
+  /** Retirada importada de registros anteriores. */
+  origen?: 'app' | 'importado' | undefined;
 }
 
 export function tablaPsicotropos(movs: MovimientoPsicotropo[]): Tabla {
@@ -130,7 +132,7 @@ export function tablaPsicotropos(movs: MovimientoPsicotropo[]): Tabla {
         resta ? '' : m.unidades,
         resta ? (m.unidades === 0 && m.unidadesTexto ? m.unidadesTexto : m.unidades) : '',
         saldo.get(k) as number,
-        m.referencia,
+        m.origen === 'importado' ? `${m.referencia} (importado)` : m.referencia,
       ];
     }),
   };
@@ -152,10 +154,15 @@ export interface Baja {
   unidades: number;
   motivo: string;
   nota: string | null;
-  /** Identificador de la justificación. */
+  /** Identificador de la justificación, o número del albarán de retirada (specs/018). */
   referencia: string;
   /** Posición de la justificación en su cadena de sustituciones (0 = la primera). */
   orden: number;
+  /** Caducidad y proveedor: solo las retiradas los traen (vacíos en movimientos justificados). */
+  caducidad?: string | null;
+  proveedor?: string | null;
+  /** Retirada importada de registros anteriores. */
+  origen?: 'app' | 'importado';
 }
 
 export function tablaBajas(bajas: Baja[]): Tabla {
@@ -171,8 +178,10 @@ export function tablaBajas(bajas: Baja[]): Tabla {
       'CÓDIGO NACIONAL',
       'MEDICAMENTO',
       'LOTE',
+      'CADUCIDAD',
       'UNIDADES',
       'MOTIVO',
+      'PROVEEDOR',
       'NOTA',
       'REFERENCIA',
     ],
@@ -182,10 +191,12 @@ export function tablaBajas(bajas: Baja[]): Tabla {
       b.cn,
       b.nombre,
       b.lote,
+      b.caducidad ? fechaEs(b.caducidad) : '',
       b.unidades,
       b.motivo,
+      b.proveedor ?? '',
       b.nota ?? '',
-      b.referencia,
+      b.origen === 'importado' ? `${b.referencia} (importado)` : b.referencia,
     ]),
   };
 }
