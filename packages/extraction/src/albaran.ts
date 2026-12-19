@@ -64,7 +64,7 @@ export function importeDeTexto(s: string | null | undefined): string | null {
 
 /** "21%" / "21,00 %" → "21". */
 export function porcentajeDeTexto(s: string | null | undefined): string | null {
-  const n = /^\s*(\d{1,2}(?:[.,]\d{1,2})?)\s*%?\s*$/.exec(s ?? '')?.[1];
+  const n = /^(\d{1,2}(?:[.,]\d{1,2})?)\s*%?$/.exec((s ?? '').trim())?.[1];
   return n ? new Decimal(n.replace(',', '.')).toString() : null;
 }
 

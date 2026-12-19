@@ -109,7 +109,9 @@ describe('«Otros productos» en Siweb360 (specs/019)', () => {
     datos['productos-sin-sku'] = [
       { id: 'l', nombre: 'Collar', unidades: 2, recepcionId: 'r', albaran: 'A-1', fechaCompra: '2026-10-14' },
     ];
-    const texto = renderToString(<Siweb />).replace(/<[^>]+>/g, '');
+    const texto = renderToString(<Siweb />)
+      .split(/<[^>]+>/)
+      .join('');
     expect(texto).toContain('Añadir código de barras 8412345678905 a P1');
     expect(texto).toContain('Cambiar el IVA de P2 a 21 % (ahora tiene 10 %)');
     expect(texto).toContain('Collar · 2 uds. · Recepción A-1');
