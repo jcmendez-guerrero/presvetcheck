@@ -37,11 +37,11 @@ TPV ya lo descuenta. Una retirada, en cambio, no tiene ticket. Si la app no da l
 - **Vínculo con el historial.** La conciliación nocturna vincula cada salida de Siweb360 con su línea
   (`AUTO_RETIRADA`): por su clave o, si se hizo a mano, por código nacional, lote y unidades, si es posterior
   a la retirada o como mucho `WITHDRAWAL_LINK_WINDOW_DAYS` días anterior (7 por defecto). Una línea sin vínculo pasado ese plazo aparece en Pendientes y en el
-  informe semanal. Si la salida no casa sola (en varias veces o sin lote), una persona la vincula desde «Movimientos sin
+  informe semanal. Si la salida no casa sola (en varias veces, para varias líneas o sin lote), una persona la vincula desde «Movimientos sin
   justificar»; la línea sigue pendiente hasta que sus salidas suman todas sus unidades.
 - **Anular no devuelve stock solo.** Anular una retirada añade una anulación (no se borra nada) y recuerda las líneas
   que pudieron salir en Siweb360 (por la app o a mano), para comprobarlo y dar la entrada a mano. La conciliación vincula esa entrada a la línea
-  anulada (mismo código nacional, lote y unidades), para que no se sume otra vez en el registro de psicótropos.
+  anulada (mismo código nacional, lote y unidades), para que no se sume otra vez en el registro de psicótropos. Si vuelve en partes o sin lote, se vincula a mano.
 
 ## Consecuencias
 

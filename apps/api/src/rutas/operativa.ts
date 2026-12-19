@@ -4,6 +4,7 @@ import {
   OPERACION_RETIRADA,
   appendAudit,
   enviosPorRevisar,
+  unidadesVinculadas,
   outbox,
   pedidoPendiente,
   recepcionLinea,
@@ -431,6 +432,10 @@ export async function rutasOperativa(app: App, d: AppDeps) {
           ),
         )
         .orderBy(asc(outbox.createdAt));
+      const vinculadas = await unidadesVinculadas(
+        d.db,
+        filas.flatMap((f) => f.ret?.id ?? []),
+      );
       return Promise.all(
         filas.map(async ({ o, l, ret, anulada }) => ({
           id: o.id,
@@ -444,7 +449,8 @@ export async function rutasOperativa(app: App, d: AppDeps) {
           cn: l?.cn ?? ret?.cn ?? null,
           nombre: l?.nombreFarmaco ?? ret?.nombre ?? null,
           lote: l?.lote ?? ret?.lote ?? null,
-          unidades: l?.unidades ?? ret?.unidades ?? null,
+          // De una retirada, solo las que aún no constan en Siweb360: las demás no hay que darlas otra vez.
+          unidades: l?.unidades ?? (ret && (vinculadas.get(ret.id)?.faltan ?? ret.unidades)),
           stockActual:
             d.siweb && o.status === 'needs_reconciliation'
               ? await d.siweb.stockActual((o.payload as { variant_id: number }).variant_id).catch(() => null)
@@ -499,7 +505,7 @@ export async function rutasOperativa(app: App, d: AppDeps) {
       schema: {
         tags: ['recepciones'],
         summary:
-          'Recepciones o dispensaciones del mismo código nacional y día, o retiradas sin dar de baja, a las que vincular un movimiento',
+          'Recepciones o dispensaciones del mismo código nacional y día, o retiradas con unidades pendientes, a las que vincular un movimiento',
         params: z.object({ id: z.coerce.number().int().positive() }),
       },
     },

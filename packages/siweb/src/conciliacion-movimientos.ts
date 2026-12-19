@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm';
 import {
   OPERACION_RETIRADA,
   appendAudit,
@@ -6,7 +6,6 @@ import {
   conciliacion,
   dispensacion,
   dispensacionVigente,
-  lineasVinculadas,
   movimientoJustificacion,
   outbox,
   recepcion,
@@ -20,7 +19,12 @@ import {
   type Db,
   type DbOrTx,
 } from '@mmx/db';
-import { conciliarMovimientos, exigirMotivoCompatible, type MovimientoSiweb } from '@mmx/domain';
+import {
+  ENTRADAS_AJENAS,
+  conciliarMovimientos,
+  exigirMotivoCompatible,
+  type MovimientoSiweb,
+} from '@mmx/domain';
 import { DomainError, diaMadrid, horaMadridAUtc, type JustificarMovimientoBody } from '@mmx/shared';
 import type { SiwebClient } from './client';
 import { claveRetirada } from './outbox';
@@ -202,7 +206,8 @@ async function lineasRetiradaConciliables(db: Db) {
   const ids = todas.map((f) => f.l.id);
   const salidas = await unidadesVinculadas(db, ids, 'salida');
   const conSalida = new Set(ids.filter((id) => salidas.get(id)?.faltan === 0));
-  const conEntrada = await lineasVinculadas(db, ids, 'entrada');
+  // Con una vuelta parcial ya vinculada, el resto también se vincula a mano.
+  const conEntrada = await unidadesVinculadas(db, ids, 'entrada');
   const filas = todas.filter((f) => !conSalida.has(f.l.id));
   const envios = new Map(
     filas.length
@@ -256,7 +261,10 @@ export async function justificacionesVigentes(db: Db, ids: number[]): Promise<Ma
 
 function vigentesDe(todas: Justificacion[]): Map<number, Justificacion> {
   const sustituidas = new Set(todas.map((j) => j.sustituyeA).filter(Boolean));
-  return new Map(todas.filter((j) => !sustituidas.has(j.id)).map((j) => [j.movimientoId, j]));
+  // De un grupo (un movimiento que cubre varias retiradas) cuenta su fila principal.
+  return new Map(
+    todas.filter((j) => !j.principalId && !sustituidas.has(j.id)).map((j) => [j.movimientoId, j]),
+  );
 }
 
 /** Fila de la bandeja de movimientos, con la justificación vigente si la hay. */
@@ -341,24 +349,17 @@ export async function justificarMovimiento(
       .for('update');
     if (!m) throw new DomainError('NO_ENCONTRADO', 'Movimiento de Siweb360 no encontrado');
     if (body.tipo === 'MOTIVO') exigirMotivoCompatible(body.motivo, m.quantity);
-    if (body.tipo !== 'MOTIVO') {
-      // Solo se vincula a algo de lo que se ofrece (FR-009b; retiradas, specs/018).
-      const id =
-        body.tipo === 'VINCULO_RECEPCION'
-          ? body.recepcionLineaId
-          : body.tipo === 'VINCULO_DISPENSACION'
-            ? body.dispensacionId
-            : body.retiradaLineaId;
-      // Dos movimientos a la vez sobre la misma línea: el segundo espera y ve las unidades que quedan.
-      if (body.tipo === 'VINCULO_RETIRADA')
-        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${id}, 0))`);
+    let reparto: { id: string; unidades: number }[] = [];
+    if (body.tipo === 'VINCULO_RETIRADA') {
+      reparto = await repartoRetiradas(tx, m, body.retiradaLineaIds);
+    } else if (body.tipo !== 'MOTIVO') {
+      // FR-009b: solo se vincula a un registro del mismo código nacional, día y sentido (lo mismo que se ofrece).
+      const id = body.tipo === 'VINCULO_RECEPCION' ? body.recepcionLineaId : body.dispensacionId;
       const candidatos = await candidatosVinculo(tx, movimientoId);
       if (!candidatos.some((c) => c.tipo === body.tipo && c.id === id)) {
         throw new DomainError(
           'CONFLICTO',
-          body.tipo === 'VINCULO_RETIRADA'
-            ? 'Solo se puede vincular a una retirada vigente del mismo medicamento a la que le falten esas unidades por dar de baja'
-            : 'Solo se puede vincular a una recepción o venta del mismo medicamento y del mismo día',
+          'Solo se puede vincular a una recepción o venta del mismo medicamento y del mismo día',
         );
       }
     }
@@ -374,7 +375,8 @@ export async function justificarMovimiento(
         tipo: body.tipo === 'VINCULO_RETIRADA' ? 'AUTO_RETIRADA' : body.tipo,
         recepcionLineaId: body.tipo === 'VINCULO_RECEPCION' ? body.recepcionLineaId : null,
         dispensacionId: body.tipo === 'VINCULO_DISPENSACION' ? body.dispensacionId : null,
-        retiradaLineaId: body.tipo === 'VINCULO_RETIRADA' ? body.retiradaLineaId : null,
+        retiradaLineaId: reparto[0]?.id ?? null,
+        retiradaUnidades: reparto[0]?.unidades ?? null,
         motivo: body.tipo === 'MOTIVO' ? body.motivo : null,
         nota: body.nota,
         sustituyeA: vigente?.id ?? null,
@@ -383,16 +385,68 @@ export async function justificarMovimiento(
       })
       .returning();
     if (!nueva) throw new Error('No se pudo guardar la justificación');
+    if (reparto.length > 1)
+      await tx.insert(movimientoJustificacion).values(
+        reparto.slice(1).map((x) => ({
+          movimientoId,
+          tipo: 'AUTO_RETIRADA',
+          retiradaLineaId: x.id,
+          retiradaUnidades: x.unidades,
+          principalId: nueva.id,
+          nota: body.nota,
+          actor,
+          at: ahora,
+        })),
+      );
     await appendAudit(tx, {
       actor,
       accion: 'movimiento_justificar',
       entidad: 'siweb_movimiento',
       entidadId: String(movimientoId),
       antes: vigente ? { justificacionId: vigente.id, tipo: vigente.tipo, motivo: vigente.motivo } : null,
-      despues: { justificacionId: nueva.id, tipo: nueva.tipo, motivo: nueva.motivo, nota: nueva.nota },
+      despues: {
+        justificacionId: nueva.id,
+        tipo: nueva.tipo,
+        motivo: nueva.motivo,
+        nota: nueva.nota,
+        ...(reparto.length ? { retiradas: reparto } : {}),
+      },
     });
     return nueva;
   });
+}
+
+/**
+ * Reparte las unidades de un movimiento entre las líneas de retirada elegidas: una sola línea admite una parte de lo
+ * que le falta; varias tienen que sumar justo el movimiento.
+ */
+async function repartoRetiradas(
+  tx: DbOrTx,
+  m: typeof siwebMovimiento.$inferSelect,
+  ids: string[],
+): Promise<{ id: string; unidades: number }[]> {
+  // Dos movimientos a la vez sobre una misma línea: el segundo espera y ve lo que queda. En orden, sin interbloqueos.
+  for (const id of [...ids].sort())
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${id}, 0))`);
+  const ofrecidas = new Map(
+    (await candidatosVinculo(tx, m.id))
+      .filter((c) => c.tipo === 'VINCULO_RETIRADA')
+      .map((c) => [c.id, c.unidades]),
+  );
+  const unidades = Math.abs(m.quantity);
+  const lineas = ids.map((id) => ({ id, unidades: ofrecidas.get(id) ?? 0 }));
+  if (lineas.some((l) => l.unidades === 0))
+    throw new DomainError(
+      'CONFLICTO',
+      'Solo se puede vincular a retiradas del mismo medicamento con unidades pendientes',
+    );
+  if (lineas.length === 1 && lineas[0]!.unidades >= unidades) return [{ id: lineas[0]!.id, unidades }];
+  if (lineas.reduce((s, l) => s + l.unidades, 0) !== unidades)
+    throw new DomainError(
+      'CONFLICTO',
+      'Las unidades de las retiradas elegidas no coinciden con las del movimiento',
+    );
+  return lineas;
 }
 
 /** Registro de la app al que se puede vincular a mano un movimiento (T052). Sin datos personales. */
@@ -408,8 +462,9 @@ export interface CandidatoVinculo {
 
 /**
  * Candidatas para vincular a mano un movimiento (specs/011, FR-009b): mismo código nacional y mismo día (Madrid)
- * que el movimiento. Entradas → líneas de recepciones finalizadas; salidas → dispensaciones vigentes y, de cualquier
- * día, líneas de retirada a las que les falten al menos esas unidades (specs/018).
+ * que el movimiento. Entradas → líneas de recepciones finalizadas; salidas → dispensaciones vigentes. De cualquier
+ * día (specs/018): salidas → líneas de retirada con unidades por dar de baja; entradas → líneas de retiradas anuladas
+ * antes, con unidades que salieron y no han vuelto.
  */
 export async function candidatosVinculo(db: DbOrTx, movimientoId: number): Promise<CandidatoVinculo[]> {
   const [m] = await db.select().from(siwebMovimiento).where(eq(siwebMovimiento.id, movimientoId));
@@ -429,14 +484,17 @@ export async function candidatosVinculo(db: DbOrTx, movimientoId: number): Promi
         ),
       )
       .orderBy(recepcionLinea.numero);
-    return filas.map(({ l, r }) => ({
-      tipo: 'VINCULO_RECEPCION',
-      id: l.id,
-      fecha: r.fechaRecepcion ?? r.fechaCompra,
-      nombre: l.nombreFarmaco,
-      lote: l.lote,
-      unidades: l.unidades,
-    }));
+    return [
+      ...filas.map(({ l, r }) => ({
+        tipo: 'VINCULO_RECEPCION' as const,
+        id: l.id,
+        fecha: r.fechaRecepcion ?? r.fechaCompra,
+        nombre: l.nombreFarmaco,
+        lote: l.lote,
+        unidades: l.unidades,
+      })),
+      ...(ENTRADAS_AJENAS.has(m.reason) ? [] : await retiradasConUnidades(db, m.cn, m.createdAtSiweb)),
+    ];
   }
   const siguiente = new Date(Date.parse(`${dia}T00:00:00Z`) + DIA_MS).toISOString().slice(0, 10);
   const filas = await db
@@ -461,27 +519,43 @@ export async function candidatosVinculo(db: DbOrTx, movimientoId: number): Promi
       unidades: x.unidades,
     })),
     // Una venta del TPV nunca es la salida de una retirada.
-    ...(m.reason === 'sale_shipment' ? [] : await retiradasConUnidades(db, m.cn, -m.quantity)),
+    ...(m.reason === 'sale_shipment' ? [] : await retiradasConUnidades(db, m.cn, null)),
   ];
 }
 
-/** Líneas de retirada vigentes cuya salida no dio la app y a las que les faltan al menos `unidades` por vincular. */
-async function retiradasConUnidades(db: DbOrTx, cn: string, unidades: number): Promise<CandidatoVinculo[]> {
+/**
+ * Líneas de retirada con unidades por vincular. Para una salida (`entrada` null): las vigentes cuya salida no dio la
+ * app. Para una entrada de ese instante: las anuladas antes, por las unidades que salieron y aún no han vuelto.
+ */
+async function retiradasConUnidades(
+  db: DbOrTx,
+  cn: string,
+  entrada: Date | null,
+): Promise<CandidatoVinculo[]> {
   const filas = await db
     .select({ l: retiradaLinea, r: retirada, envio: outbox.status })
     .from(retiradaLinea)
     .innerJoin(retirada, eq(retirada.id, retiradaLinea.retiradaId))
     .leftJoin(retiradaAnulacion, eq(retiradaAnulacion.retiradaId, retirada.id))
     .leftJoin(outbox, and(eq(outbox.operation, OPERACION_RETIRADA), eq(outbox.entidadId, retiradaLinea.id)))
-    .where(and(eq(retiradaLinea.cn, cn), isNull(retirada.importacionId), isNull(retiradaAnulacion.id)))
+    .where(
+      and(
+        eq(retiradaLinea.cn, cn),
+        isNull(retirada.importacionId),
+        entrada ? lte(retiradaAnulacion.at, entrada) : isNull(retiradaAnulacion.id),
+      ),
+    )
     .orderBy(retirada.confirmadaAt, retiradaLinea.numero);
-  const vinculadas = await unidadesVinculadas(
-    db,
-    filas.map((f) => f.l.id),
-  );
+  const ids = filas.map((f) => f.l.id);
+  const salidas = await unidadesVinculadas(db, ids);
+  const entradas = entrada ? await unidadesVinculadas(db, ids, 'entrada') : null;
   return filas.flatMap(({ l, r, envio }) => {
-    const faltan = vinculadas.get(l.id)?.faltan ?? l.unidades;
-    return salidaSinApp(envio) && faltan >= unidades
+    const faltan = entradas
+      ? (salidas.get(l.id)?.vinculadas ?? 0) - (entradas.get(l.id)?.vinculadas ?? 0)
+      : salidaSinApp(envio)
+        ? (salidas.get(l.id)?.faltan ?? l.unidades)
+        : 0;
+    return faltan > 0
       ? [
           {
             tipo: 'VINCULO_RETIRADA' as const,

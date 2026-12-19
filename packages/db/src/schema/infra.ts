@@ -85,6 +85,10 @@ export const movimientoJustificacion = pgTable(
     dispensacionId: uuid(),
     /** Línea de retirada vinculada (AUTO_RETIRADA, specs/018). FK en la migración 0024. */
     retiradaLineaId: uuid(),
+    /** Unidades del movimiento que corresponden a esa línea; null = todas. */
+    retiradaUnidades: integer(),
+    /** Un movimiento que cubre varias líneas de retirada: fila principal del grupo; sustituirla sustituye a todas. */
+    principalId: uuid(),
     motivo: text(),
     nota: text(),
     sustituyeA: uuid(),

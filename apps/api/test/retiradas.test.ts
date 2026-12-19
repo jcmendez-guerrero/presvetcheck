@@ -11,6 +11,7 @@ import {
   movimientoJustificacion,
   outbox,
   retirada,
+  retiradaAnulacion,
   retiradaLinea,
   siwebMovimiento,
   siwebVariantMap,
@@ -704,7 +705,7 @@ describe('retiradas: salida dada a mano que no casa sola (specs/018, Phase 14)',
     const vincular = (id: number) =>
       api(app, 'dev-empleado', 'POST', `/api/movimientos-siweb/${id}/justificar`, {
         tipo: 'VINCULO_RETIRADA',
-        retiradaLineaId: l,
+        retiradaLineaIds: [l],
         nota: 'Dada de baja en dos veces',
       });
     const ofrecida = async (id: number) =>
@@ -723,7 +724,7 @@ describe('retiradas: salida dada a mano que no casa sola (specs/018, Phase 14)',
     expect((await vincular(92001)).status).toBe(200);
     // Queda 1 por dar de baja: se recuerda solo esa y no admite otra salida de 2.
     expect(await pendientes()).toEqual([1]);
-    expect(await ofrecida(92003)).toBeUndefined();
+    expect(await ofrecida(92003)).toBe(1);
     expect((await vincular(92003)).status).toBe(409);
     // Una salida que casaría con el total no se vincula sola a una línea ya empezada.
     await mov(92005, -3, 'expiry', 'DOS-UNO');
@@ -764,6 +765,152 @@ describe('retiradas: salida dada a mano que no casa sola (specs/018, Phase 14)',
         .json.recordatorios;
     expect(await anular(r.id)).toEqual([{ cn: CN, lote: 'DOS-UNO', unidades: 3 }]);
     expect(await anular((await crear('2026-10-02')).id)).toEqual([]);
+  });
+});
+
+describe('retiradas: un movimiento para varias líneas y vuelta al stock en partes (specs/018, Phase 15)', () => {
+  const PSI = '570681';
+  async function preparar() {
+    const e = await entorno({ config: { ENTRY_CUTOVER_DATE: '2026-10-01' } });
+    const svc = new RetiradasService(e.deps);
+    const crear = async (lineas: Record<string, unknown>[]) => {
+      const preparadas = await svc.prepararLineas(lineas.map((x) => linea(x)) as never);
+      return e.h.db.transaction((tx) =>
+        svc.insertar(tx, {
+          fecha: '2026-10-02',
+          nota: null,
+          importacionId: null,
+          actor: 'dev-empleado',
+          ahora: new Date('2026-10-02T10:00:00Z'),
+          lineas: preparadas,
+        }),
+      );
+    };
+    const mov = (id: number, cn: string, quantity: number, reason: string, at: string) =>
+      e.h.db.insert(siwebMovimiento).values({
+        id,
+        variantId: 4242,
+        cn,
+        warehouseId: 21,
+        quantity,
+        reason,
+        createdAtSiweb: new Date(at),
+        leidoAt: new Date(at),
+      });
+    const justificar = async (id: number, body: Record<string, unknown>) =>
+      (
+        await api(e.app, 'dev-empleado', 'POST', `/api/movimientos-siweb/${id}/justificar`, {
+          nota: 'Comprobado en Siweb360',
+          ...body,
+        })
+      ).status;
+    const vincular = (id: number, ids: string[]) =>
+      justificar(id, { tipo: 'VINCULO_RETIRADA', retiradaLineaIds: ids });
+    const pendientes = async (ids: string[]) =>
+      (await lineasRetiradaPendientes(e.h.db, new Date('2026-10-20T10:00:00Z'), 7))
+        .filter((x) => ids.includes(x.lineaId))
+        .map((x) => x.unidades);
+    return { ...e, crear, mov, justificar, vincular, pendientes };
+  }
+
+  it('una salida de 5 cubre líneas de 3 y 2 sin otra BAJA; sustituirla las deja pendientes a las dos', async () => {
+    const { deps, crear, mov, justificar, vincular, pendientes } = await preparar();
+    const { lineaIds: ids } = await crear([
+      { lote: 'VAR-3', unidades: 3 },
+      { lote: 'VAR-2', unidades: 2 },
+    ]);
+    await mov(93001, CN, -5, 'expiry', '2026-10-03T10:00:00Z');
+    expect(await vincular(93001, [ids[0]!])).toBe(409); // 3 ≠ 5
+    expect(await vincular(93001, [ids[0]!, ids[0]!])).toBe(400);
+    expect(await vincular(93001, ids)).toBe(200);
+    expect(await pendientes(ids)).toEqual([]);
+    const bajas = async () =>
+      (await new RegistrosService(deps).bajas('2026-10-01', '2026-10-31'))
+        .filter((b) => b.lote.startsWith('VAR-') || b.lote === '')
+        .map((b) => [b.tipo, b.unidades]);
+    expect(await bajas()).toEqual([
+      ['BAJA', 3],
+      ['BAJA', 2],
+    ]);
+    // Corregir la justificación suelta las dos líneas, no solo la primera; volver a vincular las cierra otra vez.
+    expect(await justificar(93001, { tipo: 'MOTIVO', motivo: 'ROTURA' })).toBe(200);
+    expect(await pendientes(ids)).toEqual([3, 2]);
+    expect(await vincular(93001, ids)).toBe(200);
+    expect(await pendientes(ids)).toEqual([]);
+    expect((await bajas()).sort()).toEqual([
+      ['ANULACIÓN BAJA', 5],
+      ['BAJA', 2],
+      ['BAJA', 3],
+      ['BAJA', 5],
+    ]);
+  });
+
+  it('anulada y devuelta al stock como 2 + 1: se vincula a mano y el saldo del psicótropo no cambia', async () => {
+    const { app, deps, h, crear, mov, vincular } = await preparar();
+    const r = await crear([{ cn: PSI, lote: 'PSI-VUELTA', unidades: 3, motivo: 'ROTURA' }]);
+    const ids = r.lineaIds;
+    await mov(93010, PSI, -3, 'damage', '2026-10-03T10:00:00Z');
+    expect(await vincular(93010, ids)).toBe(200);
+    await h.db.insert(retiradaAnulacion).values({
+      retiradaId: r.id,
+      motivo: 'Error de lote',
+      actor: 'dev-empleado',
+      at: new Date('2026-10-04T10:00:00Z'),
+    });
+    await mov(93011, PSI, 2, 'adjustment_positive', '2026-10-05T10:00:00Z');
+    await mov(93012, PSI, 1, 'adjustment_positive', '2026-10-05T11:00:00Z');
+    await mov(93013, PSI, 2, 'adjustment_positive', '2026-10-05T12:00:00Z');
+    await mov(93014, PSI, 1, 'purchase_receipt', '2026-10-05T12:00:00Z');
+    await mov(93015, PSI, 1, 'adjustment_positive', '2026-10-03T12:00:00Z');
+    const ofrecidas = async (id: number) =>
+      (
+        (await api(app, 'dev-empleado', 'GET', `/api/movimientos-siweb/${id}/candidatos`)).json
+          .candidatos as { id: string; unidades: number }[]
+      )
+        .filter((c) => c.id === ids[0])
+        .map((c) => c.unidades);
+    expect(await ofrecidas(93011)).toEqual([3]);
+    expect(await ofrecidas(93014)).toEqual([]); // una compra
+    expect(await ofrecidas(93015)).toEqual([]); // anterior a la anulación
+    expect(await vincular(93011, ids)).toBe(200);
+    expect(await ofrecidas(93012)).toEqual([1]);
+    expect(await vincular(93013, ids)).toBe(409); // quedan menos unidades
+    expect(await vincular(93012, ids)).toBe(200);
+    expect(await ofrecidas(93013)).toEqual([]);
+    const psico = (await new RegistrosService(deps).psicotropos('2026-10-01', '2026-10-31')).filter(
+      (m) => m.cn === PSI && (m.lote === 'PSI-VUELTA' || m.lote === ''),
+    );
+    expect(psico.map((m) => [m.tipo, m.unidades])).toEqual([
+      ['BAJA', 3],
+      ['ANULACIÓN BAJA', 3],
+    ]);
+  });
+
+  it('la bandeja de envíos muestra solo las unidades que faltan por dar de baja', async () => {
+    const { app, h, crear, mov, vincular } = await preparar();
+    const r = await crear([{ lote: 'PARCIAL', unidades: 3, actualizarStock: true }]);
+    const [o] = await h.db
+      .insert(outbox)
+      .values({
+        operation: 'stock_adjustment_withdrawal',
+        payload: {},
+        idempotencyKey: `MMX-RET-${r.id}-L1`,
+        entidad: 'retirada_linea',
+        entidadId: r.lineaIds[0]!,
+        status: 'failed',
+      })
+      .returning();
+    const unidades = async () =>
+      (
+        (await api(app, 'dev-empleado', 'GET', '/api/outbox/revision')).json as {
+          id: string;
+          unidades: number;
+        }[]
+      ).find((f) => f.id === o!.id)?.unidades;
+    expect(await unidades()).toBe(3);
+    await mov(93020, CN, -2, 'expiry', '2026-10-03T10:00:00Z');
+    expect(await vincular(93020, r.lineaIds)).toBe(200);
+    expect(await unidades()).toBe(1);
   });
 });
 

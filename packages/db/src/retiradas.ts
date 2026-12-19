@@ -32,12 +32,13 @@ export async function unidadesVinculadas(
   sentido: 'salida' | 'entrada' = 'salida',
 ): Promise<Map<string, { vinculadas: number; faltan: number }>> {
   if (!ids.length) return new Map();
-  const sust = sql`select 1 from movimiento_justificacion s where s.sustituye_a = ${movimientoJustificacion.id}`;
+  const sust = sql`select 1 from movimiento_justificacion s
+    where s.sustituye_a = coalesce(${movimientoJustificacion.principalId}, ${movimientoJustificacion.id})`;
   const filas = await db
     .select({
       id: retiradaLinea.id,
       unidades: retiradaLinea.unidades,
-      vinculadas: sql<number>`sum(abs(${siwebMovimiento.quantity}))::int`,
+      vinculadas: sql<number>`sum(coalesce(${movimientoJustificacion.retiradaUnidades}, abs(${siwebMovimiento.quantity})))::int`,
     })
     .from(movimientoJustificacion)
     .innerJoin(retiradaLinea, eq(retiradaLinea.id, movimientoJustificacion.retiradaLineaId))
@@ -56,13 +57,9 @@ export async function unidadesVinculadas(
   );
 }
 
-/** Líneas con todas sus unidades vinculadas. */
-export async function lineasVinculadas(
-  db: DbOrTx,
-  ids: string[],
-  sentido: 'salida' | 'entrada' = 'salida',
-): Promise<Set<string>> {
-  const u = await unidadesVinculadas(db, ids, sentido);
+/** Líneas con todas sus unidades vinculadas a salidas. */
+export async function lineasVinculadas(db: DbOrTx, ids: string[]): Promise<Set<string>> {
+  const u = await unidadesVinculadas(db, ids);
   return new Set([...u].filter(([, x]) => x.faltan === 0).map(([id]) => id));
 }
 

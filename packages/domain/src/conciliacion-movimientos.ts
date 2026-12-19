@@ -77,7 +77,7 @@ export type VinculoAutomatico =
 const DIA_MS = 24 * 3_600_000;
 const claveLote = (l: string) => l.trim().toLowerCase();
 /** Entradas que nunca son la vuelta al stock de una retirada anulada. */
-const ENTRADAS_AJENAS: ReadonlySet<string> = new Set(['purchase_receipt', 'return_customer']);
+export const ENTRADAS_AJENAS: ReadonlySet<string> = new Set(['purchase_receipt', 'return_customer']);
 
 export type MotivoIgnorado = 'NO_MEDICAMENTO' | 'OTRO_ALMACEN' | 'ANTERIOR_AL_CORTE' | 'YA_JUSTIFICADO';
 

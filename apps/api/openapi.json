@@ -4006,7 +4006,7 @@
     },
     "/api/movimientos-siweb/{id}/candidatos": {
       "get": {
-        "summary": "Recepciones o dispensaciones del mismo código nacional y día, o retiradas sin dar de baja, a las que vincular un movimiento",
+        "summary": "Recepciones o dispensaciones del mismo código nacional y día, o retiradas con unidades pendientes, a las que vincular un movimiento",
         "tags": [
           "recepciones"
         ],
@@ -4101,10 +4101,15 @@
                           "VINCULO_RETIRADA"
                         ]
                       },
-                      "retiradaLineaId": {
-                        "type": "string",
-                        "format": "uuid",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      "retiradaLineaIds": {
+                        "minItems": 1,
+                        "maxItems": 50,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        }
                       },
                       "nota": {
                         "type": "string",
@@ -4113,7 +4118,7 @@
                     },
                     "required": [
                       "tipo",
-                      "retiradaLineaId",
+                      "retiradaLineaIds",
                       "nota"
                     ]
                   },

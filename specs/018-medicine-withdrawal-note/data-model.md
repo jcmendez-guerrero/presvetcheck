@@ -72,7 +72,9 @@ Estado de línea derivado:
 
 ## Cambios en tablas existentes
 
-- `movimiento_justificacion`: columna `retirada_linea_id uuid null → retirada_linea`; tipo nuevo `AUTO_RETIRADA`.
+- `movimiento_justificacion`: columna `retirada_linea_id uuid null → retirada_linea`; tipo nuevo `AUTO_RETIRADA`. Migración 0025:
+  `retirada_unidades` (unidades del movimiento que son de esa línea) y `principal_id` (un movimiento que cubre varias
+  líneas: las demás filas apuntan a la principal, y sustituir esa las sustituye a todas).
 - `importacion.tipo`: admite `retiradas`.
 - `outbox`: operación nueva `stock_adjustment_withdrawal`, clave `MMX-RET-{retiradaId}-L{n}`; payload
   `{ variant_id, quantity (<0), mode: 'delta', reason, batch_number, expiry_date, notes }`.

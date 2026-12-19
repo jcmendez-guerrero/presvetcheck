@@ -63,8 +63,16 @@ export function motivoEncaja(motivo: MotivoJustificacion, unidades: number): boo
 export const JustificarMovimientoBody = z.discriminatedUnion('tipo', [
   z.object({ tipo: z.literal('VINCULO_RECEPCION'), recepcionLineaId: z.string().uuid(), nota }),
   z.object({ tipo: z.literal('VINCULO_DISPENSACION'), dispensacionId: z.string().uuid(), nota }),
-  // Se guarda como AUTO_RETIRADA, con la persona como autora (specs/018).
-  z.object({ tipo: z.literal('VINCULO_RETIRADA'), retiradaLineaId: z.string().uuid(), nota }),
+  // Una o varias líneas de retirada. Se guarda como AUTO_RETIRADA, con la persona como autora (specs/018).
+  z.object({
+    tipo: z.literal('VINCULO_RETIRADA'),
+    retiradaLineaIds: z
+      .array(z.string().uuid())
+      .min(1)
+      .max(50)
+      .refine((ids) => new Set(ids).size === ids.length, 'Hay una línea repetida'),
+    nota,
+  }),
   z.object({ tipo: z.literal('MOTIVO'), motivo: z.enum(MOTIVOS_JUSTIFICACION), nota }),
 ]);
 export type JustificarMovimientoBody = z.infer<typeof JustificarMovimientoBody>;

@@ -185,9 +185,9 @@ test('una salida en cola se puede sacar de ella para darla de baja a mano', asyn
   expect(cerrada).toEqual({ accion: 'resuelto_a_mano', nota: 'Escritura apagada' });
 });
 
-test('una salida de Siweb360 que no casó sola se vincula a su retirada', async ({ page }) => {
+test('una salida de Siweb360 se vincula a las dos retiradas que cubre', async ({ page }) => {
   let guardada: unknown = null;
-  const linea = '00000000-0000-4000-8000-000000000003';
+  const lineas = ['00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000004'];
   await page.route('**/api/movimientos-siweb', (r) =>
     r.fulfill({
       json: {
@@ -202,7 +202,7 @@ test('una salida de Siweb360 que no casó sola se vincula a su retirada', async 
                 nombre: 'CLAVUBAY',
                 lote: null,
                 caducidad: null,
-                unidades: -2,
+                unidades: -5,
                 motivoSiweb: 'expiry',
                 referencia: null,
               },
@@ -213,16 +213,14 @@ test('una salida de Siweb360 que no casó sola se vincula a su retirada', async 
   await page.route('**/api/movimientos-siweb/7/candidatos', (r) =>
     r.fulfill({
       json: {
-        candidatos: [
-          {
-            tipo: 'VINCULO_RETIRADA',
-            id: linea,
-            fecha: '2026-10-02',
-            nombre: 'RET-2026-0001 · CLAVUBAY',
-            lote: 'L-1',
-            unidades: 3,
-          },
-        ],
+        candidatos: lineas.map((id, i) => ({
+          tipo: 'VINCULO_RETIRADA',
+          id,
+          fecha: '2026-10-02',
+          nombre: `RET-2026-000${i + 1} · CLAVUBAY`,
+          lote: `L-${i + 1}`,
+          unidades: 3 - i,
+        })),
       },
     }),
   );
@@ -232,13 +230,14 @@ test('una salida de Siweb360 que no casó sola se vincula a su retirada', async 
   });
   await page.goto('/pendientes');
   await page.getByLabel('Motivo').selectOption('VINCULO');
-  await page.getByLabel('Venta o retirada').selectOption(linea);
-  await page.getByLabel('Nota').fill('Dada de baja en dos veces');
+  await page.getByLabel(/RET-2026-0001/).check();
+  await page.getByLabel(/RET-2026-0002/).check();
+  await page.getByLabel('Nota').fill('Dadas de baja juntas');
   await page.getByRole('button', { name: 'Guardar justificación' }).click();
   await expect(page.getByText('No hay movimientos por justificar.')).toBeVisible();
   expect(guardada).toEqual({
     tipo: 'VINCULO_RETIRADA',
-    retiradaLineaId: linea,
-    nota: 'Dada de baja en dos veces',
+    retiradaLineaIds: lineas,
+    nota: 'Dadas de baja juntas',
   });
 });

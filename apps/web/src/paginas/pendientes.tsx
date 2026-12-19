@@ -586,7 +586,7 @@ function MovimientosSinJustificar() {
     queryFn: () => get<{ corte: string | null; movimientos: MovimientoSiweb[] }>('/api/movimientos-siweb'),
   });
   const [motivos, setMotivos] = useState<Record<number, MotivoJustificacion | 'VINCULO' | ''>>({});
-  const [vinculos, setVinculos] = useState<Record<number, CandidatoVinculo | undefined>>({});
+  const [vinculos, setVinculos] = useState<Record<number, CandidatoVinculo[]>>({});
   const [notas, setNotas] = useState<Record<number, string>>({});
   const [error, setError] = useState<string | null>(null);
   if (!q.data?.corte) return null;
@@ -595,7 +595,8 @@ function MovimientosSinJustificar() {
     setError(null);
     try {
       const nota = notas[m.id] ?? '';
-      const v = vinculos[m.id];
+      const elegidos = vinculos[m.id] ?? [];
+      const v = elegidos[0];
       await post(
         `/api/movimientos-siweb/${m.id}/justificar`,
         motivos[m.id] !== 'VINCULO'
@@ -603,7 +604,7 @@ function MovimientosSinJustificar() {
           : v?.tipo === 'VINCULO_RECEPCION'
             ? { tipo: v.tipo, recepcionLineaId: v.id, nota }
             : v?.tipo === 'VINCULO_RETIRADA'
-              ? { tipo: v.tipo, retiradaLineaId: v.id, nota }
+              ? { tipo: v.tipo, retiradaLineaIds: elegidos.map((x) => x.id), nota }
               : { tipo: 'VINCULO_DISPENSACION', dispensacionId: v?.id, nota },
       );
       await qc.invalidateQueries({ queryKey: ['movimientos-siweb'] });
@@ -649,7 +650,7 @@ function MovimientosSinJustificar() {
                 <option value="">Elige un motivo</option>
                 <option value="VINCULO">
                   {m.unidades > 0
-                    ? 'Vincular a una recepción del mismo día'
+                    ? 'Vincular a una recepción del mismo día o a una retirada anulada'
                     : 'Vincular a una venta del mismo día o a una retirada'}
                 </option>
                 {opciones.map((x) => (
@@ -661,7 +662,8 @@ function MovimientosSinJustificar() {
               {motivos[m.id] === 'VINCULO' && (
                 <Candidatos
                   movimientoId={m.id}
-                  elegido={vinculos[m.id]?.id}
+                  unidades={Math.abs(m.unidades)}
+                  elegidos={vinculos[m.id] ?? []}
                   onElegir={(c) => setVinculos({ ...vinculos, [m.id]: c })}
                 />
               )}
@@ -674,7 +676,7 @@ function MovimientosSinJustificar() {
                 variante="texto"
                 disabled={
                   !motivos[m.id] ||
-                  (motivos[m.id] === 'VINCULO' && !vinculos[m.id]) ||
+                  (motivos[m.id] === 'VINCULO' && !vinculos[m.id]?.length) ||
                   (notas[m.id] ?? '').trim().length < 5
                 }
                 onClick={() => void justificar(m)}
@@ -699,15 +701,17 @@ interface CandidatoVinculo {
   unidades: number;
 }
 
-/** Recepciones o ventas del mismo código nacional y día, y retiradas sin dar de baja (specs/011, T052; specs/018). */
+/** Recepciones o ventas del mismo código nacional y día, y retiradas con unidades pendientes, que pueden ser varias (specs/011, T052; specs/018). */
 function Candidatos({
   movimientoId,
-  elegido,
+  unidades,
+  elegidos,
   onElegir,
 }: {
   movimientoId: number;
-  elegido: string | undefined;
-  onElegir: (c: CandidatoVinculo | undefined) => void;
+  unidades: number;
+  elegidos: CandidatoVinculo[];
+  onElegir: (c: CandidatoVinculo[]) => void;
 }) {
   const q = useQuery({
     queryKey: ['movimientos-siweb', movimientoId, 'candidatos'],
@@ -718,26 +722,55 @@ function Candidatos({
   const candidatos = q.data?.candidatos ?? [];
   if (!candidatos.length)
     return <p className="text-sm">No hay nada del mismo medicamento que vincular. Elige un motivo.</p>;
+  const retiradas = candidatos.filter((c) => c.tipo === 'VINCULO_RETIRADA');
+  const otros = candidatos.filter((c) => c.tipo !== 'VINCULO_RETIRADA');
+  const marcadas = elegidos.filter((c) => c.tipo === 'VINCULO_RETIRADA');
   const id = `candidato-mov-${movimientoId}`;
+  const texto = (c: CandidatoVinculo) =>
+    `${fecha(c.fecha)} · ${c.nombre} · ${c.unidades} ud.${c.lote ? ` · lote ${c.lote}` : ''}`;
   return (
     <>
-      <label htmlFor={id} className="text-sm font-medium">
-        {candidatos[0]?.tipo === 'VINCULO_RECEPCION' ? 'Recepción' : 'Venta o retirada'}
-      </label>
-      <select
-        id={id}
-        className="rounded border px-2 py-1"
-        value={elegido ?? ''}
-        onChange={(ev) => onElegir(candidatos.find((c) => c.id === ev.target.value))}
-      >
-        <option value="">Elige una</option>
-        {candidatos.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.tipo === 'VINCULO_RETIRADA' && 'Retirada '}
-            {fecha(c.fecha)} · {c.nombre} · {c.unidades} ud.{c.lote ? ` · lote ${c.lote}` : ''}
-          </option>
-        ))}
-      </select>
+      {otros.length > 0 && (
+        <>
+          <label htmlFor={id} className="text-sm font-medium">
+            {otros[0]?.tipo === 'VINCULO_RECEPCION' ? 'Recepción' : 'Venta'}
+          </label>
+          <select
+            id={id}
+            className="rounded border px-2 py-1"
+            value={marcadas.length ? '' : (elegidos[0]?.id ?? '')}
+            onChange={(ev) => onElegir(otros.filter((c) => c.id === ev.target.value))}
+          >
+            <option value="">Elige una</option>
+            {otros.map((c) => (
+              <option key={c.id} value={c.id}>
+                {texto(c)}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
+      {retiradas.length > 0 && (
+        <fieldset className="grid gap-1">
+          <legend className="text-sm font-medium">Retiradas con unidades pendientes</legend>
+          <p className="text-sm text-texto-muted">
+            Marca una. Si el movimiento de {unidades} ud. es de varias retiradas, márcalas todas: tienen que
+            sumar {unidades}.
+          </p>
+          {retiradas.map((c) => (
+            <label key={c.id} className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={marcadas.some((x) => x.id === c.id)}
+                onChange={(ev) =>
+                  onElegir(ev.target.checked ? [...marcadas, c] : marcadas.filter((x) => x.id !== c.id))
+                }
+              />
+              {texto(c)}
+            </label>
+          ))}
+        </fieldset>
+      )}
     </>
   );
 }
