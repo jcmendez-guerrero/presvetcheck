@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearch } from '@tanstack/react-router';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Printer, Trash2 } from 'lucide-react';
 import { textoDefecto, type CodigoIncidencia } from '@mmx/shared';
 import { ApiError, get, post } from '../lib/api';
@@ -184,15 +184,26 @@ export function Dispensacion() {
   // Forzado aceptado en Resultado (solo defectos de la receta) y forzado del envío (receta + escaneo).
   const [forzadoReceta] = useState<SolicitudForzado | null>(s.forzado ? leerForzado(id, orden) : null);
   const [forzado, setForzado] = useState<SolicitudForzado | null>(forzadoReceta);
+  const [modoRetrospectivo, setModoRetrospectivo] = useState(false);
+  const [fechaOriginal, setFechaOriginal] = useState('');
+  // Modo formación (specs/017): la línea se evalúa como entrega pasada en su fecha original, sin el stock de hoy.
+  const formacion = modoRetrospectivo && fechaOriginal ? fechaOriginal : null;
   const ev = useQuery({
-    queryKey: ['eval-disp', id, orden, !!forzadoReceta],
+    queryKey: ['eval-disp', id, orden, !!forzadoReceta, formacion],
     queryFn: () =>
-      post<Evaluacion>(
-        `/api/recetas/${id}/evaluar`,
-        forzadoReceta ? { forzados: { [orden]: forzadoReceta } } : {},
-      ),
+      post<Evaluacion>(`/api/recetas/${id}/evaluar`, {
+        ...(forzadoReceta ? { forzados: { [orden]: forzadoReceta } } : {}),
+        // El modo de esta pantalla manda sobre el de la confirmación (desmarcado = en vivo).
+        retrospectivo: !!formacion,
+        ...(formacion ? { fechaReferencia: formacion } : {}),
+      }),
+    placeholderData: keepPreviousData,
     refetchOnWindowFocus: false,
   });
+  // Si se rechaza la fecha original, se sigue mostrando la última evaluación para poder corregirla.
+  const ultimaEv = useRef(ev.data);
+  if (ev.data) ultimaEv.current = ev.data;
+  const evDatos = ev.data ?? ultimaEv.current;
   const sust = useQuery({
     queryKey: ['sustitucion', s.sustitucion],
     queryFn: () =>
@@ -225,8 +236,6 @@ export function Dispensacion() {
   const [dejarPendientes, setDejarPendientes] = useState(false);
   const [contacto, setContacto] = useState('');
   const [modal, setModal] = useState<CodigoIncidencia[] | null>(null);
-  const [modoRetrospectivo, setModoRetrospectivo] = useState(false);
-  const [fechaOriginal, setFechaOriginal] = useState('');
 
   // Alta manual (specs/011): siempre una entrega pasada, con la fecha que se indicó en la revisión.
   const manual = receta.data?.origen === 'manual';
@@ -244,7 +253,7 @@ export function Dispensacion() {
   const [msg, setMsg] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
-  const l = ev.data?.lineas.find((x) => x.orden === orden);
+  const l = evDatos?.lineas.find((x) => x.orden === orden);
   const evd = l?.resultado.evidencias;
   const objetivo = useMemo(() => {
     if (!l || !evd) return null;
@@ -274,7 +283,12 @@ export function Dispensacion() {
 
   if (ev.isLoading) return <Cargando />;
   if (!l || !evd || !objetivo) return <Mensaje tipo="error">No se encuentra la línea</Mensaje>;
-  const loteDistinto = objetivo.lote !== null && envases.some((e) => e.lote && e.lote !== objetivo.lote);
+  // Entrega pasada (alta manual o modo formación): el lote es el que se entregó; no hay motivo que pedir.
+  const loteDistinto =
+    !manual &&
+    !modoRetrospectivo &&
+    objetivo.lote !== null &&
+    envases.some((e) => e.lote && e.lote !== objetivo.lote);
   const alt = l.resultado.decision === 'DISPENSAR_CON_AVISO' ? evd.alternativaFormato : undefined;
 
   const enviar = async (f: SolicitudForzado | null) => {
@@ -400,8 +414,8 @@ export function Dispensacion() {
           {l.lineaId && (
             <BotonPreguntarLinea recetaLineaId={l.lineaId} etiqueta={`el medicamento ${orden}`} />
           )}
-          {/* Alta manual: el lote es el que se entregó; no hay lote recomendado que seguir. */}
-          {!manual && (
+          {/* Entrega pasada (alta manual o modo formación): el lote es el que se entregó; no hay lote recomendado. */}
+          {!manual && !modoRetrospectivo && (
             <Tarjeta
               titulo="Lote recomendado FEFO (caduca antes)"
               destacada={!!objetivo.lote}
@@ -465,7 +479,11 @@ export function Dispensacion() {
             >
               Introducir los datos a mano
             </Boton>
-            <ListaEnvases envases={envases} setEnvases={setEnvases} recomendado={objetivo.lote} />
+            <ListaEnvases
+              envases={envases}
+              setEnvases={setEnvases}
+              recomendado={manual || modoRetrospectivo ? null : objetivo.lote}
+            />
             {loteDistinto && (
               <Campo
                 etiqueta="Motivo para no dispensar el lote recomendado (obligatorio)"
@@ -620,8 +638,8 @@ export function Dispensacion() {
                 <span>
                   Activar modo formación con transacciones del pasado
                   <span className="block text-xs text-slate-600">
-                    Valida contra los movimientos de stock históricos en lugar del stock actual de la
-                    farmacia.
+                    Registra el lote y la caducidad del envase que se entregó ese día. Se comprueba con los
+                    tickets del TPV de esa fecha, no con las existencias de hoy.
                   </span>
                 </span>
               </label>
@@ -633,6 +651,7 @@ export function Dispensacion() {
                   onChange={(e) => setFechaOriginal(e.target.value)}
                 />
               )}
+              {ev.error instanceof ApiError && <Mensaje tipo="error">{ev.error.message}</Mensaje>}
             </Tarjeta>
           )}
 
