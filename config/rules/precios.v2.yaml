@@ -5,9 +5,9 @@ iva_por_defecto_medicamento: 10
 # «Otro producto» sin IVA en el documento ni en Siweb360 (specs/019).
 iva_por_defecto_producto: 21
 recargo_equivalencia:
-  "10": 1.4
-  "21": 5.2
-  "4": 0.5
+  '10': 1.4
+  '21': 5.2
+  '4': 0.5
 decimales_almacen: 4
 decimales_pantalla: 2
 # Valor que se envía a Siweb360 como coste de compra del proveedor al recibir mercancía (specs/016):

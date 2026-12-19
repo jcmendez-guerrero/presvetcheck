@@ -1,7 +1,7 @@
 # Fixtures de Siweb360 (API pública)
 
 Fuente: `docs/ref/siweb360-openapi.json` (OpenAPI 3.0.3 "Siweb360 / Sygna Public API", generado de la
-documentación pública de https://app.siweb360.com/developers, octubre 2026). La especificación define los
+documentación pública de <https://app.siweb360.com/developers>, octubre 2026). La especificación define los
 **esquemas** pero no trae valores de ejemplo: estas fixtures siguen exactamente esos esquemas con valores
 de prueba.
 
