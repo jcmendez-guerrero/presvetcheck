@@ -37,6 +37,6 @@ pnpm lint && pnpm typecheck && pnpm test
 pnpm test:int       # migración 0024, numeración concurrente, trigger de solo inserción
 ```
 
-Las pruebas de dominio cubren el emparejamiento sin clave (lote con espacios y mayúsculas, ±7 días, dos líneas
+Las pruebas de dominio cubren el emparejamiento sin clave (lote con espacios y mayúsculas, más de 7 días antes o después, dos líneas
 iguales, una venta `sale_shipment` que no debe vincularse) y la guarda del outbox (una salida que no es retirada sigue
 dando `SIWEB_SALIDAS_PROHIBIDAS`).

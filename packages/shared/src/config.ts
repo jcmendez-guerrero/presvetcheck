@@ -58,7 +58,7 @@ export const envSchema = z
     SIWEB_TOKEN: optStr,
     // entries_and_withdrawals: entradas + salidas de retiradas con la casilla marcada (constitución 1.2.0, specs/018).
     SIWEB_STOCK_WRITE_MODE: z.enum(['off', 'entries_only', 'entries_and_withdrawals']).default('off'),
-    // Días antes/después del movimiento en que una salida de Siweb360 se vincula a una línea de retirada (specs/018).
+    // Días que una salida sin clave puede ser anterior a la retirada, y plazo tras el que esta sale en Pendientes (specs/018).
     WITHDRAWAL_LINK_WINDOW_DAYS: num(7).pipe(
       z.number().int().min(1, 'WITHDRAWAL_LINK_WINDOW_DAYS debe ser ≥ 1'),
     ),

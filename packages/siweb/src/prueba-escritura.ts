@@ -152,7 +152,10 @@ export const ACCION_PRUEBA_ESCRITURA = 'siweb_prueba_escritura';
 export const DIAS_VIGENCIA_PRUEBA = 30;
 
 /** Fecha de la última prueba de escritura superada (ok, coherente e historial con notas), o null. */
-export async function ultimaPruebaEscritura(db: Db): Promise<Date | null> {
+export async function ultimaPruebaEscritura(
+  db: Db,
+  o: { conSalida: boolean } = { conSalida: false },
+): Promise<Date | null> {
   const filas = await db
     .select({ at: auditEvent.at, despues: auditEvent.despues })
     .from(auditEvent)
@@ -160,28 +163,13 @@ export async function ultimaPruebaEscritura(db: Db): Promise<Date | null> {
     .orderBy(desc(auditEvent.seq))
     .limit(50);
   const ok = filas.find((f) => {
-    const r = f.despues as { ok?: boolean; coherente?: boolean; historialOk?: boolean } | null;
-    return r?.ok === true && r.coherente === true && r.historialOk === true;
-  });
-  return ok?.at ?? null;
-}
-
-/** Fecha de la última prueba superada que además comprobó la salida (−1): exigida para enviar retiradas. */
-export async function ultimaPruebaSalida(db: Db): Promise<Date | null> {
-  const filas = await db
-    .select({ at: auditEvent.at, despues: auditEvent.despues })
-    .from(auditEvent)
-    .where(and(eq(auditEvent.accion, ACCION_PRUEBA_ESCRITURA), eq(auditEvent.entidad, 'siweb')))
-    .orderBy(desc(auditEvent.seq))
-    .limit(50);
-  const ok = filas.find((f) => {
-    const r = f.despues as {
-      ok?: boolean;
-      coherente?: boolean;
-      historialOk?: boolean;
-      salidaOk?: boolean;
-    } | null;
-    return r?.ok === true && r.coherente === true && r.historialOk === true && r.salidaOk === true;
+    const r = f.despues as Record<string, unknown> | null;
+    return (
+      r?.ok === true &&
+      r.coherente === true &&
+      r.historialOk === true &&
+      (!o.conSalida || r.salidaOk === true)
+    );
   });
   return ok?.at ?? null;
 }

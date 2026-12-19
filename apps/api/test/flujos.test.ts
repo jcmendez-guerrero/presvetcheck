@@ -1811,12 +1811,11 @@ describe('importación de entradas y salidas anteriores a la app', () => {
     expect(r.json.filas).toBe(100);
     const suyas = await E.h.db.select().from(retirada).where(eq(retirada.importacionId, r.json.id));
     // 2 fechas × 2 proveedores.
-    expect(suyas.map((x) => x.numero).sort()).toEqual([
-      'RET-2025-0001',
-      'RET-2025-0002',
-      'RET-2025-0003',
-      'RET-2025-0004',
-    ]);
+    expect(suyas).toHaveLength(4);
+    // Se numeran con el año en que se importan; la fecha sigue siendo la de la retirada.
+    expect(suyas.every((x) => /^RET-2026-\d{4}$/.test(x.numero) && x.fecha.startsWith('2025-04'))).toBe(true);
+    const secs = suyas.map((x) => x.secuencia).sort((a, b) => a - b);
+    expect(secs).toEqual([0, 1, 2, 3].map((i) => secs[0]! + i));
     const lineas = await E.h.db.select().from(retiradaLinea);
     const imp = lineas.filter((l) => suyas.some((s) => s.id === l.retiradaId));
     expect(imp).toHaveLength(100);

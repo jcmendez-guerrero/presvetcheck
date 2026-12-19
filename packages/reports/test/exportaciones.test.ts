@@ -311,6 +311,14 @@ describe('entradas y psicótropos', () => {
       ['05/10/2026', 'ANULACIÓN BAJA', '30/11/2026', 'Distribuidora Uno', 'RET-2026-0001'],
     ]);
   });
+  it('registro de psicótropos: una retirada importada se marca', () => {
+    const baja = { tipo: 'BAJA', cn: '570681', nombre: 'DOLETHAL', lote: 'L1', unidades: 1 } as const;
+    const t = tablaPsicotropos([
+      { ...baja, fecha: '2026-10-01', referencia: 'RET-2026-0001', origen: 'importado' },
+      { ...baja, fecha: '2026-10-02', referencia: 'RET-2026-0002', origen: 'app' },
+    ]);
+    expect(t.filas.map((f) => f[8])).toEqual(['RET-2026-0001 (importado)', 'RET-2026-0002']);
+  });
   it('registro de psicótropos con saldo por medicamento y lote', () => {
     const t = tablaPsicotropos([
       {

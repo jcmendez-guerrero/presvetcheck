@@ -433,8 +433,8 @@ function StockSiweb() {
         )}
         {e && e.escrituraStock === 'entries_and_withdrawals' && !e.pruebaSalidaVigente && (
           <Mensaje tipo="aviso">
-            Falta una prueba de escritura con la salida comprobada (o tiene más de 30 días). Hasta hacerla no se
-            envía ninguna retirada a Siweb360.
+            Falta una prueba de escritura con la salida comprobada (o tiene más de 30 días). Hasta hacerla no
+            se envía ninguna retirada a Siweb360.
           </Mensaje>
         )}
         {e && e.escrituraStock !== 'off' && !e.pruebaEscrituraVigente && (
@@ -502,7 +502,7 @@ const TEXTO_ENVIO: Record<string, string> = {
   needs_reconciliation: 'En revisión: no se sabe si llegó',
   needs_supplier: 'Falta vincular el proveedor en Siweb360',
   resolved_manually: 'Resuelto a mano en Siweb360',
-  superseded: 'No enviado: ya hay un coste más reciente',
+  superseded: 'No enviado: ya no hace falta',
 };
 
 /** Por qué no se pudo identificar al proveedor de Siweb360 (specs/016); el código viaja en `lastError`. */

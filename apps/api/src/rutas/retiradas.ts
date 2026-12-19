@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AnularRetiradaBody, CrearRetiradaBody, ListaRetiradasQuery } from '@mmx/shared';
+import { AnularRetiradaBody, CnRetirada, CrearRetiradaBody, ListaRetiradasQuery } from '@mmx/shared';
 import type { AppDeps } from '../deps';
 import { ROLES, requiereRol } from '../plugins/auth';
 import { IdParam } from '../schemas';
@@ -19,7 +19,7 @@ export async function rutasRetiradas(app: App, d: AppDeps) {
       schema: {
         tags: ['retiradas'],
         summary: 'Nombre CIMAVet, lotes del registro de entradas y stock de Siweb360 de un código nacional',
-        querystring: z.object({ cn: z.string().regex(/^\d{6,7}$/) }),
+        querystring: z.object({ cn: CnRetirada }),
       },
     },
     async (req) => svc.lotes(req.query.cn),

@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { findUp, loadRules } from '@mmx/shared/node';
 import { createDb, runMigrations, type DbHandle } from '../src/client';
+import { movimientoJustificacion, siwebMovimiento } from '../src/schema';
 import { seed } from '../src/seed';
 import { estadosLineasRetirada, lineasRetiradaPendientes } from '../src/retiradas';
 
@@ -149,8 +150,47 @@ describe('PostgreSQL 16', () => {
     await h.db
       .execute(sql`insert into outbox (id, operation, payload, idempotency_key, entidad, entidad_id, status)
       values (gen_random_uuid(), 'stock_adjustment_withdrawal', '{}'::jsonb, ${'MMX-RET-' + ret + '-L1'}, 'retirada_linea', ${lin}, 'pending')`);
-    expect(await lotes('2026-12-17T10:00:00Z')).toEqual(['PG-1']);
+    const enCola = (await lineasRetiradaPendientes(h.db, new Date('2026-12-17T10:00:00Z'), 7)).filter(
+      (l) => l.lineaId === lin,
+    );
+    expect(enCola.map((l) => [l.lote, l.envioEnCola])).toEqual([['PG-1', expect.any(String)]]);
     await h.db.execute(sql`update outbox set status = 'sent' where entidad_id = ${lin}`);
     expect(await lotes('2026-12-17T10:00:00Z')).toEqual([]);
+    // Cerrada a mano: se sigue recordando hasta que su salida conste en Siweb360.
+    await h.db.execute(sql`update outbox set status = 'resolved_manually' where entidad_id = ${lin}`);
+    const estado = async (ahora: string) =>
+      (
+        await estadosLineasRetirada(
+          h.db,
+          [{ id: lin, confirmadaAt: new Date('2026-12-01T10:00:00Z'), importada: false }],
+          new Date(ahora),
+          7,
+        )
+      ).get(lin);
+    const [cerrada] = (await lineasRetiradaPendientes(h.db, new Date('2026-12-17T10:00:00Z'), 7)).filter(
+      (l) => l.lineaId === lin,
+    );
+    expect(cerrada).toMatchObject({ envioEnCola: null, cerradaAMano: true });
+    expect(await estado('2026-12-03T10:00:00Z')).toBe('en_plazo');
+    expect(await estado('2026-12-17T10:00:00Z')).toBe('pendiente');
+    await h.db.insert(siwebMovimiento).values({
+      id: 95001,
+      variantId: 1,
+      cn: '570016',
+      warehouseId: 21,
+      quantity: -1,
+      reason: 'expiry',
+      createdAtSiweb: new Date('2026-12-16T10:00:00Z'),
+      leidoAt: new Date('2026-12-16T20:00:00Z'),
+    });
+    await h.db.insert(movimientoJustificacion).values({
+      movimientoId: 95001,
+      tipo: 'AUTO_RETIRADA',
+      retiradaLineaId: lin,
+      actor: 'sales-reconciliation',
+      at: new Date('2026-12-16T20:00:00Z'),
+    });
+    expect(await lotes('2026-12-17T10:00:00Z')).toEqual([]);
+    expect(await estado('2026-12-17T10:00:00Z')).toBe('vinculada');
   });
 });

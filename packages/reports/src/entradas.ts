@@ -94,6 +94,8 @@ export interface MovimientoPsicotropo {
   /** Texto de unidades dispensadas (fracciones: "10 comprimidos (fracción de caja 20 comprimidos)"). */
   unidadesTexto?: string | null;
   referencia: string;
+  /** Retirada importada de registros anteriores. */
+  origen?: 'app' | 'importado' | undefined;
 }
 
 export function tablaPsicotropos(movs: MovimientoPsicotropo[]): Tabla {
@@ -130,7 +132,7 @@ export function tablaPsicotropos(movs: MovimientoPsicotropo[]): Tabla {
         resta ? '' : m.unidades,
         resta ? (m.unidades === 0 && m.unidadesTexto ? m.unidadesTexto : m.unidades) : '',
         saldo.get(k) as number,
-        m.referencia,
+        m.origen === 'importado' ? `${m.referencia} (importado)` : m.referencia,
       ];
     }),
   };

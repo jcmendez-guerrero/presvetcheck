@@ -35,11 +35,13 @@ TPV ya lo descuenta. Una retirada, en cambio, no tiene ticket. Si la app no da l
   sola. Un 409 (stock ilimitado) la deja en `failed`. La verificación de envíos dudosos busca la clave en el
   historial con el motivo de la retirada.
 - **Vínculo con el historial.** La conciliación nocturna vincula cada salida de Siweb360 con su línea
-  (`AUTO_RETIRADA`): por su clave o, si se hizo a mano, por código nacional, lote, unidades y fecha (dentro de
-  `WITHDRAWAL_LINK_WINDOW_DAYS`, 7 por defecto). Una línea sin vínculo pasado ese plazo aparece en Pendientes y en el
-  informe semanal.
+  (`AUTO_RETIRADA`): por su clave o, si se hizo a mano, por código nacional, lote y unidades, si es posterior
+  a la retirada o como mucho `WITHDRAWAL_LINK_WINDOW_DAYS` días anterior (7 por defecto). Una línea sin vínculo pasado ese plazo aparece en Pendientes y en el
+  informe semanal. Si la salida no casa sola (en varias veces o sin lote), una persona la vincula desde «Movimientos sin
+  justificar»; la línea sigue pendiente hasta que sus salidas suman todas sus unidades.
 - **Anular no devuelve stock solo.** Anular una retirada añade una anulación (no se borra nada) y recuerda las líneas
-  cuya salida escribió la app, para dar la entrada a mano en Siweb360.
+  que pudieron salir en Siweb360 (por la app o a mano), para comprobarlo y dar la entrada a mano. La conciliación vincula esa entrada a la línea
+  anulada (mismo código nacional, lote y unidades), para que no se sume otra vez en el registro de psicótropos.
 
 ## Consecuencias
 

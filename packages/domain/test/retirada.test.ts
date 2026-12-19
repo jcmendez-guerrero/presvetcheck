@@ -89,6 +89,7 @@ describe('claveProveedor', () => {
     [null, null],
     [{ distribuidorId: 'x' }, 'd:x'],
     [{ texto: '  Cooperativa ' }, 't:cooperativa'],
+    [{ texto: 'Distribución Álava' }, 't:distribucion alava'],
   ] as const)('%j → %s', (p, k) => {
     expect(claveProveedor(p)).toBe(k);
   });

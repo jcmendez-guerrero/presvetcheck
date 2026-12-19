@@ -42,11 +42,15 @@ export const ProveedorRetirada = z
   .nullable();
 export type ProveedorRetirada = z.infer<typeof ProveedorRetirada>;
 
+/** Código nacional de 6 cifras; la séptima, si viene, es el dígito de control y se descarta. */
+export const CnRetirada = z
+  .string()
+  .trim()
+  .regex(/^\d{6,7}$/, 'El código nacional tiene 6 o 7 cifras')
+  .transform((v) => v.slice(0, 6));
+
 export const LineaRetiradaBody = z.object({
-  cn: z
-    .string()
-    .trim()
-    .regex(/^\d{6,7}$/, 'El código nacional tiene 6 o 7 cifras'),
+  cn: CnRetirada,
   lote: z.string().trim().min(1).max(60),
   // Admite día 00 o solo mes/año; el dominio lo pasa a último día del mes.
   caducidad: z
@@ -111,9 +115,17 @@ export type AnularRetiradaResponse = z.infer<typeof AnularRetiradaResponse>;
 
 /**
  * Estado de una línea: vinculada a un movimiento de Siweb360, enviada por la app, pendiente de dar de baja en
- * Siweb360, todavía dentro del plazo de vinculación, o importada (ni vínculo ni pendiente).
+ * Siweb360, todavía dentro del plazo de vinculación, importada (ni vínculo ni pendiente), o de una retirada anulada
+ * sin salida (no hay que darla de baja).
  */
-export const ESTADOS_LINEA_RETIRADA = ['vinculada', 'enviada', 'pendiente', 'en_plazo', 'importada'] as const;
+export const ESTADOS_LINEA_RETIRADA = [
+  'vinculada',
+  'enviada',
+  'pendiente',
+  'en_plazo',
+  'importada',
+  'anulada',
+] as const;
 export type EstadoLineaRetirada = (typeof ESTADOS_LINEA_RETIRADA)[number];
 
 export const RetiradaResponse = z.object({
@@ -153,7 +165,12 @@ export const ListaRetiradasQuery = z.object({
   hasta: fechaIso.optional(),
   motivo: z.enum(MOTIVOS_RETIRADA).optional(),
   proveedor: z.string().trim().min(1).optional(),
-  cn: z.string().trim().min(1).optional(),
+  cn: z
+    .string()
+    .trim()
+    .min(1)
+    .transform((v) => v.slice(0, 6))
+    .optional(),
   lote: z.string().trim().min(1).optional(),
 });
 export type ListaRetiradasQuery = z.infer<typeof ListaRetiradasQuery>;

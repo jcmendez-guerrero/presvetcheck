@@ -32,6 +32,17 @@ export interface LineaRetiradaLibre {
   confirmadaAt: Date;
 }
 
+/** Línea de una retirada anulada cuya entrada a mano en Siweb360 aún no está vinculada (specs/018). */
+export interface LineaRetiradaAnulada {
+  id: string;
+  cn: string;
+  lote: string;
+  unidades: number;
+  anuladaAt: Date;
+  /** Su salida ya está vinculada a un movimiento; si no, solo cuenta si se vincula en esta misma pasada. */
+  salidaVinculada: boolean;
+}
+
 /** Venta ya conciliada ticket ↔ dispensación (conciliación de la spec 003). */
 export interface VentaConciliada {
   ticketId: string;
@@ -52,7 +63,9 @@ export interface ContextoConciliacionMovimientos {
   lineasRetiradaClave?: ReadonlyMap<string, string>;
   /** Líneas de retirada vigentes, sin vínculo y sin envío de la app. */
   lineasRetiradaLibres?: readonly LineaRetiradaLibre[];
-  /** WITHDRAWAL_LINK_WINDOW_DAYS: días a cada lado de la confirmación para casar una salida sin clave. */
+  /** Líneas de retiradas anuladas que esperan la entrada dada a mano. */
+  lineasRetiradaAnuladas?: readonly LineaRetiradaAnulada[];
+  /** WITHDRAWAL_LINK_WINDOW_DAYS: días que una salida sin clave puede ser anterior a la confirmación. */
   ventanaDias?: number;
 }
 
@@ -63,6 +76,8 @@ export type VinculoAutomatico =
 
 const DIA_MS = 24 * 3_600_000;
 const claveLote = (l: string) => l.trim().toLowerCase();
+/** Entradas que nunca son la vuelta al stock de una retirada anulada. */
+const ENTRADAS_AJENAS: ReadonlySet<string> = new Set(['purchase_receipt', 'return_customer']);
 
 export type MotivoIgnorado = 'NO_MEDICAMENTO' | 'OTRO_ALMACEN' | 'ANTERIOR_AL_CORTE' | 'YA_JUSTIFICADO';
 
@@ -82,8 +97,13 @@ export function conciliarMovimientos(
   const libres = [...(c.lineasRetiradaLibres ?? [])].sort(
     (a, b) => a.confirmadaAt.getTime() - b.confirmadaAt.getTime(),
   );
+  const anuladas = [...(c.lineasRetiradaAnuladas ?? [])].sort(
+    (a, b) => a.anuladaAt.getTime() - b.anuladaAt.getTime(),
+  );
+  const reentradas = new Set<string>();
   const ventana = (c.ventanaDias ?? 7) * DIA_MS;
-  for (const m of movimientos) {
+  // Por fecha: la salida de una línea se vincula antes que la entrada que la deshace.
+  for (const m of [...movimientos].sort((a, b) => a.fecha.getTime() - b.fecha.getTime())) {
     const ignorar = (motivo: MotivoIgnorado) => r.ignorados.push({ movimientoId: m.id, motivo });
     if (m.cn === null) {
       ignorar('NO_MEDICAMENTO');
@@ -124,7 +144,8 @@ export function conciliarMovimientos(
       r.vinculados.push({ movimientoId: m.id, tipo: 'AUTO_RETIRADA', retiradaLineaId: conClave });
       continue;
     }
-    // Salida manual (nunca una venta del TPV): mismo CN, lote y unidades dentro del plazo.
+    // Salida manual (nunca una venta del TPV): mismo CN, lote y unidades. Sin límite después de la confirmación: el
+    // aviso de «pendiente» sale al acabar el plazo y quien lo atiende da la salida más tarde.
     const libre =
       m.quantity < 0 && m.reason !== 'sale_shipment' && m.lote
         ? libres.find(
@@ -133,12 +154,30 @@ export function conciliarMovimientos(
               l.cn === m.cn &&
               claveLote(l.lote) === claveLote(m.lote!) &&
               l.unidades === -m.quantity &&
-              Math.abs(m.fecha.getTime() - l.confirmadaAt.getTime()) <= ventana,
+              l.confirmadaAt.getTime() - m.fecha.getTime() <= ventana,
           )
         : undefined;
     if (libre !== undefined) {
       usadas.add(libre.id);
       r.vinculados.push({ movimientoId: m.id, tipo: 'AUTO_RETIRADA', retiradaLineaId: libre.id });
+      continue;
+    }
+    // Entrada dada a mano tras anular: la ANULACIÓN BAJA ya devolvió esas unidades al registro.
+    const vuelta =
+      m.quantity > 0 && !ENTRADAS_AJENAS.has(m.reason) && m.lote
+        ? anuladas.find(
+            (l) =>
+              !reentradas.has(l.id) &&
+              (l.salidaVinculada || usadas.has(l.id)) &&
+              l.cn === m.cn &&
+              claveLote(l.lote) === claveLote(m.lote!) &&
+              l.unidades === m.quantity &&
+              m.fecha.getTime() >= l.anuladaAt.getTime(),
+          )
+        : undefined;
+    if (vuelta !== undefined) {
+      reentradas.add(vuelta.id);
+      r.vinculados.push({ movimientoId: m.id, tipo: 'AUTO_RETIRADA', retiradaLineaId: vuelta.id });
       continue;
     }
     r.sinJustificar.push(m.id);

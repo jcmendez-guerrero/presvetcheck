@@ -52,7 +52,8 @@ Reglas de documento (validadas en `packages/domain/src/retirada.ts` y repetidas 
 
 Estado de línea derivado:
 
-- **Vinculada**: existe `movimiento_justificacion` vigente `AUTO_RETIRADA` con su id.
+- **Vinculada**: sus `movimiento_justificacion` vigentes `AUTO_RETIRADA` (automáticas o hechas a mano con
+  `VINCULO_RETIRADA`) suman todas sus unidades. Con una parte, sigue pendiente por el resto.
 - **Enviada**: casilla marcada y fila del outbox `sent` (y luego vinculada por clave).
 - **Pendiente en Siweb360**: casilla desmarcada (o escritura desactivada) sin vínculo y `confirmada_at + N días` pasado;
   o casilla marcada con outbox `failed` / `needs_reconciliation`.

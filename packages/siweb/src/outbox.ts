@@ -4,9 +4,11 @@ import {
   OPERACION_RETIRADA,
   appendAudit,
   distribuidor,
+  unidadesVinculadas,
   outbox,
   recepcion,
   recepcionLinea,
+  retiradaAnulacion,
   retiradaLinea,
   siwebVariantMap,
   type Db,
@@ -959,7 +961,9 @@ export class OutboxService {
   /**
    * Cierre de un envío en revisión o fallido por cualquier usuario de la app (specs/011, FR-008):
    *  - `revisado`: la persona comprueba en Siweb360 que el stock está bien → sent.
-   *  - `resuelto_a_mano`: lo ha dado de alta a mano en Siweb360 → resolved_manually.
+   *  - `resuelto_a_mano`: lo ha dado de alta (o de baja, en una retirada) a mano en Siweb360 → resolved_manually.
+   * Una salida de retirada queda siempre en resolved_manually: no se sabe si la dio la app o una persona, y así la
+   * conciliación admite las dos. También se cierra, solo como `resuelto_a_mano`, la que sigue en cola sin enviarse.
    * Reenviar y descartar siguen siendo de administración (`resolver`).
    */
   async cerrar(
@@ -970,10 +974,12 @@ export class OutboxService {
   ): Promise<void> {
     await this.db.transaction(async (tx) => {
       const [f] = await tx.select().from(outbox).where(eq(outbox.id, id)).for('update');
-      if (!f || (f.status !== 'needs_reconciliation' && f.status !== 'failed')) {
+      const esRetirada = f?.operation === OPERACION_RETIRADA;
+      const enCola = esRetirada && f.status === 'pending' && !f.lockedAt && accion === 'resuelto_a_mano';
+      if (!f || (f.status !== 'needs_reconciliation' && f.status !== 'failed' && !enCola)) {
         throw new DomainError('CONFLICTO', 'Solo se cierran operaciones en revisión o fallidas');
       }
-      const status = accion === 'revisado' ? 'sent' : 'resolved_manually';
+      const status = accion === 'revisado' && !esRetirada ? 'sent' : 'resolved_manually';
       await tx
         .update(outbox)
         .set({
@@ -1006,7 +1012,7 @@ export class OutboxService {
   /**
    * Resolución humana de una operación `needs_reconciliation` (bandeja de administración, con el stock
    * actual de la variante a la vista):
-   *  - `confirmar_aplicada`: la persona comprueba en Siweb360 que el ajuste SÍ se aplicó → sent.
+   *  - `confirmar_aplicada`: la persona comprueba en Siweb360 que el ajuste SÍ se aplicó → sent (retirada: resolved_manually).
    *  - `reenviar`: comprueba que NO se aplicó y decide reenviar → pending.
    *  - `descartar`: no se enviará (p. ej. se dio de alta a mano) → failed.
    */
@@ -1021,7 +1027,24 @@ export class OutboxService {
       if (!f || (f.status !== 'needs_reconciliation' && f.status !== 'failed')) {
         throw new DomainError('CONFLICTO', 'Solo se resuelven operaciones en reconciliación o fallidas');
       }
-      const status = accion === 'confirmar_aplicada' ? 'sent' : accion === 'reenviar' ? 'pending' : 'failed';
+      if (accion === 'reenviar' && f.operation === OPERACION_RETIRADA && f.entidadId) {
+        const [anulada] = await tx
+          .select({ id: retiradaAnulacion.id })
+          .from(retiradaAnulacion)
+          .innerJoin(retiradaLinea, eq(retiradaLinea.retiradaId, retiradaAnulacion.retiradaId))
+          .where(eq(retiradaLinea.id, f.entidadId));
+        if (anulada)
+          throw new DomainError('CONFLICTO', 'La retirada está anulada: su salida ya no se puede enviar');
+        if ((await unidadesVinculadas(tx, [f.entidadId])).size)
+          throw new DomainError(
+            'CONFLICTO',
+            'Estas unidades ya salieron en Siweb360: no se pueden volver a enviar',
+          );
+      }
+      // Como en `cerrar`: la salida de una retirada la pudo dar una persona, y `sent` solo se vincula por la clave.
+      const aplicada = f.operation === OPERACION_RETIRADA ? 'resolved_manually' : 'sent';
+      const status =
+        accion === 'confirmar_aplicada' ? aplicada : accion === 'reenviar' ? 'pending' : 'failed';
       await tx
         .update(outbox)
         .set({

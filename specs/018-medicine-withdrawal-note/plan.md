@@ -19,7 +19,7 @@ Se apoya en lo que ya existe ([research.md](research.md)):
    constitución 1.2.0) se encola una operación nueva del outbox con clave `MMX-RET-…`; la guarda del outbox sigue
    rechazando cualquier otra salida (R3, R4).
 3. **Conciliación de movimientos** ampliada: vínculo `AUTO_RETIRADA` por clave o, para las desmarcadas, por CN + lote +
-   unidades a ≤ 7 días; las no vinculadas van a pendientes (R5).
+   unidades (salida posterior a la retirada o hasta 7 días anterior); las no vinculadas van a pendientes (R5).
 4. **Registro de bajas y de psicótropos** con las retiradas, y columnas nuevas de caducidad y proveedor (R6).
 5. **Importación** de retiradas con el flujo de importación existente (R10).
 6. **Albarán imprimible** desde el navegador, sin dependencias nuevas (R9).

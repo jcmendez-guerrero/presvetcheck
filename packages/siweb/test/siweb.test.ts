@@ -7,11 +7,14 @@ import { eq, like } from 'drizzle-orm';
 import {
   auditEvent,
   distribuidor,
+  movimientoJustificacion,
   outbox,
   recepcion,
   recepcionLinea,
   retirada,
+  retiradaAnulacion,
   retiradaLinea,
+  siwebMovimiento,
   siwebTarea,
   siwebVariantMap,
   type DbHandle,
@@ -1120,6 +1123,76 @@ describe('outbox de retiradas (constitución 1.2.0, specs/018)', () => {
     const [l1, l2] = await filasDe(id);
     expect(l1).toMatchObject({ status: 'needs_reconciliation', operation: OPERACION_RETIRADA });
     expect(l2).toMatchObject({ status: 'failed', lastError: 'SIWEB_STOCK_ILIMITADO' });
+  });
+
+  it('una salida en cola se saca de ella para darla a mano y no se envía; si se está enviando, no', async () => {
+    const id = await nuevaRetirada();
+    await encolar('entries_and_withdrawals', id);
+    const [l1, l2] = await filasDe(id);
+    const s = svc('entries_and_withdrawals');
+    await expect(s.cerrar(l1!.id, 'revisado', 'dev-empleado', 'Comprobado')).rejects.toThrow(/revisión/);
+    await h.db.update(outbox).set({ lockedAt: new Date() }).where(eq(outbox.id, l2!.id));
+    await expect(s.cerrar(l2!.id, 'resuelto_a_mano', 'dev-empleado', 'A mano')).rejects.toThrow(/revisión/);
+    await s.cerrar(l1!.id, 'resuelto_a_mano', 'dev-empleado', 'A mano');
+    let llamadas = 0;
+    server.use(
+      http.post(`${BASE}inventory/stock/adjustments`, async ({ request }) => {
+        if (((await request.json()) as { notes: string }).notes.includes(id)) llamadas++;
+        return HttpResponse.json(fx('doc-adjustment.json'));
+      }),
+    );
+    await s.despachar();
+    expect(llamadas).toBe(0);
+    expect((await filasDe(id)).map((f) => f.status)).toEqual(['resolved_manually', 'pending']);
+  });
+
+  it('«Sí se aplicó» en una retirada queda resuelta a mano: la pudo dar una persona y se tiene que vincular', async () => {
+    const id = await nuevaRetirada();
+    await encolar('entries_and_withdrawals', id);
+    const [f] = await filasDe(id);
+    await h.db.update(outbox).set({ status: 'needs_reconciliation' }).where(eq(outbox.id, f!.id));
+    await svc('entries_and_withdrawals').resolver(f!.id, 'confirmar_aplicada', 'dev-admin', 'Visto');
+    expect((await filasDe(id))[0]!.status).toBe('resolved_manually');
+    await h.db.delete(outbox).where(like(outbox.idempotencyKey, `MMX-RET-${id}-%`));
+  });
+
+  it('una salida fallida de una retirada anulada no se puede reenviar; una vigente sí', async () => {
+    const anulada = await nuevaRetirada();
+    const vigente = await nuevaRetirada();
+    for (const id of [anulada, vigente]) await encolar('entries_and_withdrawals', id);
+    await h.db
+      .insert(retiradaAnulacion)
+      .values({ retiradaId: anulada, motivo: 'Error', actor: 'dev-empleado', at: new Date() });
+    const [a] = await filasDe(anulada);
+    const [v] = await filasDe(vigente);
+    for (const f of [a!, v!]) await h.db.update(outbox).set({ status: 'failed' }).where(eq(outbox.id, f.id));
+    const s = svc('entries_and_withdrawals');
+    await expect(s.resolver(a!.id, 'reenviar', 'dev-admin', 'Otra vez')).rejects.toThrow(/anulada/);
+    expect((await filasDe(anulada))[0]!.status).toBe('failed');
+    // Su salida ya está vinculada a un movimiento de Siweb360: reenviarla la daría dos veces.
+    const [, v2] = await filasDe(vigente);
+    await h.db.update(outbox).set({ status: 'failed' }).where(eq(outbox.id, v2!.id));
+    await h.db.insert(siwebMovimiento).values({
+      id: 79001,
+      variantId: 9050,
+      cn: CN_RET,
+      warehouseId: 21,
+      quantity: -1,
+      reason: 'theft',
+      createdAtSiweb: new Date(),
+      leidoAt: new Date(),
+    });
+    await h.db.insert(movimientoJustificacion).values({
+      movimientoId: 79001,
+      tipo: 'AUTO_RETIRADA',
+      retiradaLineaId: v2!.entidadId,
+      actor: 'sales-reconciliation',
+      at: new Date(),
+    });
+    await expect(s.resolver(v2!.id, 'reenviar', 'dev-admin', 'Otra vez')).rejects.toThrow(/ya salieron/);
+    await s.resolver(v!.id, 'reenviar', 'dev-admin', 'Otra vez');
+    expect((await filasDe(vigente))[0]!.status).toBe('pending');
+    await h.db.delete(outbox).where(like(outbox.idempotencyKey, 'MMX-RET-%'));
   });
 
   it('un envío dudoso se verifica en el historial con el motivo de la retirada', async () => {

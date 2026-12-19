@@ -489,6 +489,7 @@ export class RegistrosService {
         lote: b.lote,
         unidades: b.unidades,
         referencia: b.referencia,
+        origen: b.origen,
       })),
       ...entradas.map(({ l, r }) => ({
         fecha: r.fechaRecepcion ?? r.fechaCompra,

@@ -29,6 +29,12 @@ origen cuando se conozca por el registro de entradas.
 - Q: ¿Quién descuenta el stock en Siweb360 al registrar una retirada? → A: Es opcional por línea, como en las
   recepciones: una casilla «Actualizar stock en Siweb360». Marcada, la app da la salida en Siweb360; desmarcada, la
   persona la da a mano y la conciliación la vincula. Exige enmendar la constitución (ver Dependencias).
+- Q (2026-12-19): ¿Hasta cuándo se vincula una salida dada a mano? → A: sin límite después de registrar la retirada (el
+  aviso de «pendiente» sale al acabar el plazo, así que quien lo atiende llega más tarde); antes de registrarla, solo
+  dentro del plazo.
+- Q (2026-12-19): ¿Qué pasa con los movimientos de Siweb360 de una retirada anulada? → A: la salida que escribió la app se
+  vincula igual por su referencia, y la entrada dada a mano después de anular se vincula a la misma línea. Así ninguna
+  de las dos necesita un motivo que las cuente otra vez en los registros.
 - Q: ¿Cómo se registran las retiradas hechas fuera de la app? → A: También se pueden importar desde un fichero, como
   las entradas y salidas anteriores a la app.
 
@@ -84,7 +90,7 @@ llega a la bandeja.
    confirma la retirada, **Then** la app da la salida de esas unidades de ese lote en Siweb360 con la referencia de la
    retirada, y la conciliación la vincula sola por esa referencia.
 2. **Given** una línea con la casilla desmarcada y una salida en Siweb360 del mismo código nacional, lote y número de
-   envases dentro del plazo de vinculación, **When** se ejecuta la conciliación, **Then** el movimiento queda vinculado a la línea y
+   envases posterior a la retirada o anterior dentro del plazo de vinculación, **When** se ejecuta la conciliación, **Then** el movimiento queda vinculado a la línea y
    no aparece en la bandeja.
 3. **Given** una línea de retirada sin salida en Siweb360 pasado el plazo de vinculación, **When** se ejecuta la
    conciliación, **Then** la retirada aparece como «pendiente de dar de baja en Siweb360» en la bandeja y en el informe
@@ -204,11 +210,17 @@ que la vista previa marca esa fila como error, que tras corregirla se importan l
   salida equivalente a la de entradas. Anular una retirada cuyo stock escribió la app MUST NOT devolver el stock sola:
   la app MUST recordar que hay que dar la entrada a mano en Siweb360.
 - **FR-011**: La conciliación nocturna MUST vincular automáticamente por su referencia las salidas que escribió la app y,
-  para las líneas desmarcadas, cada salida de Siweb360 con la línea de retirada no vinculada más antigua del mismo código nacional, lote y número de envases, registrada en los N días anteriores o
-  posteriores al movimiento (N configurable, por defecto 7). El movimiento vinculado MUST NOT llegar a la bandeja de
-  movimientos sin justificar.
+  para las líneas cuya salida no dio la app (desmarcadas, con la escritura desactivada o con el envío fallido o resuelto a
+  mano), cada salida de Siweb360 con la línea de retirada no vinculada más antigua del mismo código nacional, lote y
+  número de envases, si el movimiento es posterior a la retirada o, como mucho, N días anterior (N configurable, por
+  defecto 7). El movimiento vinculado MUST NOT llegar a la bandeja de
+  movimientos sin justificar. Anular la retirada no cambia el vínculo por referencia de la salida que escribió la app. Si
+  la salida de una línea anulada está vinculada, la primera entrada de Siweb360 posterior a la anulación con el mismo
+  código nacional, lote y número de envases MUST vincularse a esa línea (una sola vez), salvo que sea una compra o una
+  devolución de cliente.
 - **FR-012**: Una línea de retirada sin salida vinculada pasado ese plazo MUST aparecer en la bandeja y en el informe
-  semanal como «pendiente de dar de baja en Siweb360».
+  semanal como «pendiente de dar de baja en Siweb360». Si su salida sigue en la cola de la app, MUST decir que está en
+  cola y que no se dé a mano.
 - **FR-013**: Cada línea de retirada vigente MUST aparecer en el registro de bajas como «BAJA» con fecha, código
   nacional, nombre, lote, caducidad, unidades, motivo, proveedor y número de retirada; una anulación MUST aparecer como
   «ANULACIÓN BAJA». El registro de bajas MUST añadir las columnas de caducidad y proveedor (vacías en las bajas que

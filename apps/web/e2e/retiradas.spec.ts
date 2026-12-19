@@ -25,7 +25,220 @@ test('la empleada registra una retirada de un caducado y obtiene su albarán', a
   await expect(page.getByText('CLV-2611')).toBeVisible();
   await expect(page.getByText('COPIA', { exact: true })).toHaveCount(0);
 
-  // Cualquier otra apertura del mismo albarán es una copia.
-  await page.goto(page.url().split('?')[0]!);
+  // Cualquier otra apertura del mismo albarán es una copia, también recargar.
+  await expect(page).not.toHaveURL(/original/);
+  await page.reload();
   await expect(page.getByText('COPIA', { exact: true })).toBeVisible();
+});
+
+test('rellena caducidad y proveedor del lote, también al escanear, y no arrastra los de otro lote', async ({
+  page,
+}) => {
+  const lote = (l: string, caducidad: string, nombre: string) => ({
+    lote: l,
+    caducidad,
+    proveedores: [{ id: null, nombre }],
+  });
+  await page.route('**/api/retiradas/lotes?*', (r) =>
+    r.fulfill({
+      json: {
+        cn: '570016',
+        nombre: 'CLAVUBAY',
+        psicotropo: false,
+        stock: [],
+        lotes: [lote('A1', '2027-01-31', 'Proveedor Uno'), lote('A123', '2028-03-31', 'Proveedor Dos')],
+      },
+    }),
+  );
+  await page.route('**/api/scan/parse', (r) =>
+    r.fulfill({ json: { ok: true, cn: '570016', lote: 'A1', caducidad: '2027-01-31' } }),
+  );
+  await page.goto('/retiradas/nueva');
+  await page.getByTestId('campo-escaneo').fill('lectura');
+  await page.getByTestId('campo-escaneo').press('Enter');
+  const caducidad = page.getByLabel(/^Caducidad/);
+  const proveedor = page.getByLabel(/^Proveedor/);
+  await expect(proveedor).toHaveValue('t:Proveedor Uno');
+  await expect(caducidad).toHaveValue('2027-01-31');
+
+  await page.getByLabel(/^Lote/).fill('A12');
+  await expect(proveedor).toHaveValue('');
+  await expect(caducidad).toHaveValue('');
+  await page.getByLabel(/^Lote/).fill('A123');
+  await expect(proveedor).toHaveValue('t:Proveedor Dos');
+  await expect(caducidad).toHaveValue('2028-03-31');
+
+  // Lo que elige la persona no se cambia al corregir el lote.
+  await caducidad.fill('2030-05');
+  await page.getByLabel(/^Lote/).fill('A1');
+  await expect(caducidad).toHaveValue('2030-05');
+  await expect(proveedor).toHaveValue('t:Proveedor Uno');
+});
+
+test('una salida de retirada fallida se cierra como baja a mano, nunca como alta', async ({ page }) => {
+  await page.route('**/api/outbox/revision', (r) =>
+    r.fulfill({
+      json: [
+        {
+          id: '00000000-0000-4000-8000-000000000001',
+          esRetirada: true,
+          anulada: false,
+          estado: 'failed',
+          evidencia: 'SIWEB_STOCK_ILIMITADO',
+          proximaComprobacion: null,
+          cn: '570016',
+          nombre: 'CLAVUBAY',
+          lote: 'FALLA-1',
+          unidades: 2,
+          stockActual: null,
+        },
+      ],
+    }),
+  );
+  await page.goto('/pendientes');
+  await expect(page.getByText('Salida por retirada:')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Lo he dado de baja a mano en Siweb360' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /dado de alta a mano/ })).toHaveCount(0);
+});
+
+test('dos lecturas seguidas crean dos líneas y un error tardío no borra el medicamento corregido', async ({
+  page,
+}) => {
+  let soltar = () => {};
+  const espera = new Promise<void>((r) => (soltar = r));
+  let leidos = 0;
+  await page.route('**/api/scan/parse', async (r) => {
+    const n = ++leidos;
+    await espera;
+    await r.fulfill({ json: { ok: true, cn: '570016', lote: `SCAN-${n}`, caducidad: '2027-01-31' } });
+  });
+  let fallar = () => {};
+  const tarde = new Promise<void>((r) => (fallar = r));
+  await page.route('**/api/retiradas/lotes?*', async (r) => {
+    if (r.request().url().includes('cn=111111')) {
+      await tarde;
+      return r.fulfill({ status: 404, json: { error: { code: 'NO_ENCONTRADO', message: 'No existe' } } });
+    }
+    return r.fulfill({
+      json: { cn: '570016', nombre: 'CLAVUBAY', psicotropo: false, stock: [], lotes: [] },
+    });
+  });
+  await page.goto('/retiradas/nueva');
+  const campo = page.getByTestId('campo-escaneo');
+  for (const lectura of ['uno', 'dos']) {
+    await campo.fill(lectura);
+    await campo.press('Enter');
+  }
+  await expect.poll(() => leidos).toBe(2);
+  soltar();
+  const lotes = page.getByLabel(/^Lote/);
+  await expect(lotes).toHaveCount(2);
+  expect((await lotes.evaluateAll((es) => es.map((e) => (e as HTMLInputElement).value))).sort()).toEqual([
+    'SCAN-1',
+    'SCAN-2',
+  ]);
+
+  const cn = page.getByLabel(/^Código nacional/).first();
+  await cn.fill('111111');
+  await cn.blur();
+  await cn.fill('570016');
+  await cn.blur();
+  await expect(page.getByText('CLAVUBAY')).toHaveCount(2);
+  const respuesta = page.waitForResponse('**/api/retiradas/lotes?cn=111111');
+  fallar();
+  await (await respuesta).finished();
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 100)));
+  await expect(page.getByText('CLAVUBAY')).toHaveCount(2);
+});
+
+test('una salida en cola se puede sacar de ella para darla de baja a mano', async ({ page }) => {
+  let cerrada: unknown = null;
+  await page.route('**/api/pendientes', async (r) => {
+    const res = await r.fetch();
+    const linea = {
+      envioEnCola: '00000000-0000-4000-8000-000000000002',
+      cerradaAMano: false,
+      lineaId: 'l1',
+      retiradaId: 'r1',
+      numero: 'RET-2026-0001',
+      fecha: '2026-10-01',
+      cn: '570016',
+      nombre: 'CLAVUBAY',
+      lote: 'COLA-1',
+      unidades: 2,
+    };
+    await r.fulfill({
+      response: res,
+      json: { ...(await res.json()), retiradasSiweb: cerrada ? [] : [linea] },
+    });
+  });
+  await page.route('**/api/outbox/*/cerrar', async (r) => {
+    cerrada = r.request().postDataJSON();
+    await r.fulfill({ json: { ok: true } });
+  });
+  await page.goto('/pendientes');
+  const boton = page.getByRole('button', { name: /Sacar de la cola/ });
+  await expect(boton).toBeDisabled();
+  await page.getByLabel(/Por qué la das de baja a mano/).fill('Escritura apagada');
+  await boton.click();
+  await expect(page.getByText('No hay retiradas pendientes en Siweb360.')).toBeVisible();
+  expect(cerrada).toEqual({ accion: 'resuelto_a_mano', nota: 'Escritura apagada' });
+});
+
+test('una salida de Siweb360 que no casó sola se vincula a su retirada', async ({ page }) => {
+  let guardada: unknown = null;
+  const linea = '00000000-0000-4000-8000-000000000003';
+  await page.route('**/api/movimientos-siweb', (r) =>
+    r.fulfill({
+      json: {
+        corte: '2026-10-01',
+        movimientos: guardada
+          ? []
+          : [
+              {
+                id: 7,
+                fecha: '2026-10-03T10:00:00Z',
+                cn: '570016',
+                nombre: 'CLAVUBAY',
+                lote: null,
+                caducidad: null,
+                unidades: -2,
+                motivoSiweb: 'expiry',
+                referencia: null,
+              },
+            ],
+      },
+    }),
+  );
+  await page.route('**/api/movimientos-siweb/7/candidatos', (r) =>
+    r.fulfill({
+      json: {
+        candidatos: [
+          {
+            tipo: 'VINCULO_RETIRADA',
+            id: linea,
+            fecha: '2026-10-02',
+            nombre: 'RET-2026-0001 · CLAVUBAY',
+            lote: 'L-1',
+            unidades: 3,
+          },
+        ],
+      },
+    }),
+  );
+  await page.route('**/api/movimientos-siweb/7/justificar', async (r) => {
+    guardada = r.request().postDataJSON();
+    await r.fulfill({ json: {} });
+  });
+  await page.goto('/pendientes');
+  await page.getByLabel('Motivo').selectOption('VINCULO');
+  await page.getByLabel('Venta o retirada').selectOption(linea);
+  await page.getByLabel('Nota').fill('Dada de baja en dos veces');
+  await page.getByRole('button', { name: 'Guardar justificación' }).click();
+  await expect(page.getByText('No hay movimientos por justificar.')).toBeVisible();
+  expect(guardada).toEqual({
+    tipo: 'VINCULO_RETIRADA',
+    retiradaLineaId: linea,
+    nota: 'Dada de baja en dos veces',
+  });
 });

@@ -1,6 +1,15 @@
 import { z } from 'zod';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
-import { appendAudit, outbox, pedidoPendiente, recepcionLinea } from '@mmx/db';
+import {
+  OPERACION_RETIRADA,
+  appendAudit,
+  enviosPorRevisar,
+  outbox,
+  pedidoPendiente,
+  recepcionLinea,
+  retiradaAnulacion,
+  retiradaLinea,
+} from '@mmx/db';
 import {
   CerrarOutboxBody,
   ConsultaStockRetrospectivoBody,
@@ -405,33 +414,37 @@ export async function rutasOperativa(app: App, d: AppDeps) {
       preHandler: operativaYAdmin,
       schema: {
         tags: ['recepciones'],
-        summary: 'Entradas de stock en revisión o fallidas, con la evidencia',
+        summary: 'Entradas de stock y salidas de retiradas en revisión o fallidas, con la evidencia',
       },
     },
     async () => {
       const filas = await d.db
-        .select({ o: outbox, l: recepcionLinea })
+        .select({ o: outbox, l: recepcionLinea, ret: retiradaLinea, anulada: retiradaAnulacion.id })
         .from(outbox)
         .leftJoin(recepcionLinea, eq(recepcionLinea.id, outbox.entidadId))
+        .leftJoin(retiradaLinea, eq(retiradaLinea.id, outbox.entidadId))
+        .leftJoin(retiradaAnulacion, eq(retiradaAnulacion.retiradaId, retiradaLinea.retiradaId))
         .where(
           and(
-            eq(outbox.operation, OPERACION_ENTRADA),
-            inArray(outbox.status, ['needs_reconciliation', 'failed']),
+            inArray(outbox.operation, [OPERACION_ENTRADA, OPERACION_RETIRADA]),
+            inArray(outbox.id, await enviosPorRevisar(d.db)),
           ),
         )
         .orderBy(asc(outbox.createdAt));
       return Promise.all(
-        filas.map(async ({ o, l }) => ({
+        filas.map(async ({ o, l, ret, anulada }) => ({
           id: o.id,
+          esRetirada: o.operation === OPERACION_RETIRADA,
+          anulada: anulada !== null,
           estado: o.status,
           evidencia: o.lastError,
           proximaComprobacion: o.nextAttemptAt,
           creado: o.createdAt,
           recepcionId: l?.recepcionId ?? null,
-          cn: l?.cn ?? null,
-          nombre: l?.nombreFarmaco ?? null,
-          lote: l?.lote ?? null,
-          unidades: l?.unidades ?? null,
+          cn: l?.cn ?? ret?.cn ?? null,
+          nombre: l?.nombreFarmaco ?? ret?.nombre ?? null,
+          lote: l?.lote ?? ret?.lote ?? null,
+          unidades: l?.unidades ?? ret?.unidades ?? null,
           stockActual:
             d.siweb && o.status === 'needs_reconciliation'
               ? await d.siweb.stockActual((o.payload as { variant_id: number }).variant_id).catch(() => null)
@@ -486,7 +499,7 @@ export async function rutasOperativa(app: App, d: AppDeps) {
       schema: {
         tags: ['recepciones'],
         summary:
-          'Recepciones o dispensaciones del mismo código nacional y día a las que vincular un movimiento',
+          'Recepciones o dispensaciones del mismo código nacional y día, o retiradas sin dar de baja, a las que vincular un movimiento',
         params: z.object({ id: z.coerce.number().int().positive() }),
       },
     },

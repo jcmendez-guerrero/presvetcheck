@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useParams, useSearch } from '@tanstack/react-router';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   TEXTO_MOTIVO_RETIRADA,
@@ -18,31 +18,43 @@ const TEXTO_ESTADO: Record<EstadoLineaRetirada, string> = {
   pendiente: 'Pendiente de dar de baja en Siweb360',
   en_plazo: 'Esperando la baja en Siweb360',
   importada: 'Importada',
+  anulada: 'Retirada anulada: no hay que darla de baja',
 };
 
 /**
  * Albarán de retirada imprimible (specs/018). La marca «Copia» sale en todas las aperturas salvo la que sigue a
- * confirmar (`?original=1`).
+ * confirmar (`?original=1`, que se quita de la dirección al abrir: recargar o reutilizar el enlace ya es una copia).
  */
 export function RetiradaAlbaran() {
   const { id } = useParams({ from: '/retiradas/$id' });
-  const { original } = useSearch({ from: '/retiradas/$id' });
+  const busqueda = useSearch({ from: '/retiradas/$id' });
+  const [original] = useState(busqueda.original);
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (busqueda.original) void navigate({ to: '/retiradas/$id', params: { id }, search: {}, replace: true });
+  }, [busqueda.original, id, navigate]);
   const { tiene } = useAuth();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['retirada', id], queryFn: () => get<RetiradaResponse>(`/api/retiradas/${id}`) });
+  const q = useQuery({
+    queryKey: ['retirada', id],
+    queryFn: () => get<RetiradaResponse>(`/api/retiradas/${id}`),
+  });
   const [anulando, setAnulando] = useState(false);
   const [motivo, setMotivo] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [recordatorios, setRecordatorios] = useState<AnularRetiradaResponse['recordatorios'] | null>(null);
 
   if (q.isLoading) return <Cargando />;
-  if (q.error || !q.data) return <Mensaje tipo="error">{(q.error as Error | null)?.message ?? 'No encontrada'}</Mensaje>;
+  if (q.error || !q.data)
+    return <Mensaje tipo="error">{(q.error as Error | null)?.message ?? 'No encontrada'}</Mensaje>;
   const r = q.data;
 
   const anular = async () => {
     setError(null);
     try {
-      const res = await post<AnularRetiradaResponse>(`/api/retiradas/${id}/anular`, { motivo: motivo.trim() });
+      const res = await post<AnularRetiradaResponse>(`/api/retiradas/${id}/anular`, {
+        motivo: motivo.trim(),
+      });
       setRecordatorios(res.recordatorios);
       setAnulando(false);
       await qc.invalidateQueries({ queryKey: ['retirada', id] });
@@ -82,7 +94,8 @@ export function RetiradaAlbaran() {
       {error && <Mensaje tipo="error">{error}</Mensaje>}
       {recordatorios && recordatorios.length > 0 && (
         <Mensaje tipo="aviso">
-          La app dio de baja estas unidades en Siweb360: da la entrada a mano si vuelven al stock.
+          Comprueba en Siweb360 si estas unidades se dieron de baja. Si es así y vuelven al stock, da la
+          entrada a mano.
           <ul className="mt-1 list-disc pl-5">
             {recordatorios.map((x, i) => (
               <li key={i}>

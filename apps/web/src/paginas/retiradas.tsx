@@ -35,7 +35,11 @@ interface LineaForm {
   proveedor: string;
   proveedorTexto: string;
   actualizarStock: boolean;
+  /** Valores puestos por la app para el lote actual; se quitan al cambiar de lote o de código nacional. */
+  auto: { caducidad: string; proveedor: string };
 }
+
+const SIN_AUTO = { caducidad: '', proveedor: '' };
 
 let siguiente = 1;
 const nuevaLinea = (): LineaForm => ({
@@ -53,7 +57,29 @@ const nuevaLinea = (): LineaForm => ({
   proveedor: '',
   proveedorTexto: '',
   actualizarStock: true,
+  auto: SIN_AUTO,
 });
+
+/** Quita la caducidad y el proveedor que puso la app; lo que haya elegido la persona se queda. */
+const sinAuto = (l: LineaForm): LineaForm => ({
+  ...l,
+  caducidad: l.caducidad === l.auto.caducidad ? '' : l.caducidad,
+  proveedor: l.proveedor === l.auto.proveedor ? '' : l.proveedor,
+  auto: SIN_AUTO,
+});
+
+/** Si el lote está en el registro de entradas, propone su caducidad y, si solo hay uno, su proveedor. */
+const proponer = (l: LineaForm): LineaForm => {
+  const k = l.info?.lotes.find((x) => x.lote.toLowerCase() === l.lote.trim().toLowerCase());
+  if (!k) return l;
+  const b = sinAuto(l);
+  const unico = k.proveedores.length === 1 ? k.proveedores[0]! : null;
+  const auto = {
+    caducidad: b.caducidad ? '' : k.caducidad,
+    proveedor: b.proveedor || !unico ? '' : unico.id ? `d:${unico.id}` : `t:${unico.nombre}`,
+  };
+  return { ...b, caducidad: b.caducidad || auto.caducidad, proveedor: b.proveedor || auto.proveedor, auto };
+};
 
 const proveedorBody = (l: LineaForm) =>
   l.proveedor.startsWith('d:')
@@ -80,24 +106,25 @@ export function NuevaRetirada() {
   if (!tiene('empleado', 'veterinaria_responsable', 'admin'))
     return <Mensaje tipo="error">No tienes permiso para registrar retiradas.</Mensaje>;
 
-  const cambiar = (clave: number, p: Partial<LineaForm>) =>
-    setLineas((ls) => ls.map((l) => (l.clave === clave ? { ...l, ...p } : l)));
+  const actualizar = (clave: number, f: (l: LineaForm) => LineaForm) =>
+    setLineas((ls) => ls.map((l) => (l.clave === clave ? f(l) : l)));
+  const cambiar = (clave: number, p: Partial<LineaForm>) => actualizar(clave, (l) => ({ ...l, ...p }));
 
   const buscar = async (l: LineaForm) => {
     const cn = l.cn.trim();
     if (!/^\d{6,7}$/.test(cn)) return cambiar(l.clave, { errorCn: `${CN}: 6 o 7 cifras`, info: null });
     cambiar(l.clave, { buscando: true, errorCn: null });
     try {
-      cambiar(l.clave, {
-        info: await get<LotesRetiradaResponse>(`/api/retiradas/lotes?cn=${cn}`),
-        buscando: false,
-      });
+      const info = await get<LotesRetiradaResponse>(`/api/retiradas/lotes?cn=${cn}`);
+      // Si entretanto han cambiado el código nacional, esta respuesta ya no es de la línea.
+      actualizar(l.clave, (x) =>
+        x.cn.trim() === cn ? proponer({ ...x, info, buscando: false }) : { ...x, buscando: false },
+      );
     } catch (e) {
-      cambiar(l.clave, {
-        info: null,
-        buscando: false,
-        errorCn: e instanceof ApiError ? e.message : 'No se ha podido buscar',
-      });
+      const errorCn = e instanceof ApiError ? e.message : 'No se ha podido buscar';
+      actualizar(l.clave, (x) =>
+        x.cn.trim() === cn ? { ...x, info: null, buscando: false, errorCn } : { ...x, buscando: false },
+      );
     }
   };
 
@@ -109,22 +136,24 @@ export function NuevaRetirada() {
       { raw },
     ).catch(() => null);
     if (!s?.ok || !s.cn) return setError('No se ha podido leer el código: escribe los datos del envase');
-    const ultima = lineas[lineas.length - 1]!;
-    const destino = ultima.cn.trim() ? nuevaLinea() : ultima;
-    const l = { ...destino, cn: s.cn, lote: s.lote ?? '', caducidad: s.caducidad ?? '', info: null };
-    setLineas((ls) => (destino === ultima ? ls.map((x) => (x.clave === l.clave ? l : x)) : [...ls, l]));
-    await buscar(l);
-  };
-
-  /** Al elegir un lote conocido se proponen su caducidad y, si solo hay uno, su proveedor. */
-  const elegirLote = (l: LineaForm, lote: string) => {
-    const k = l.info?.lotes.find((x) => x.lote.toLowerCase() === lote.trim().toLowerCase());
-    const unico = k?.proveedores.length === 1 ? k.proveedores[0]! : null;
-    cambiar(l.clave, {
-      lote,
-      ...(k ? { caducidad: k.caducidad } : {}),
-      ...(unico && !l.proveedor ? { proveedor: unico.id ? `d:${unico.id}` : `t:${unico.nombre}` } : {}),
+    const caducidad = s.caducidad ?? '';
+    const base = nuevaLinea();
+    const leido = {
+      clave: base.clave,
+      cn: s.cn,
+      lote: s.lote ?? '',
+      caducidad,
+      info: null,
+      auto: { caducidad, proveedor: '' },
+    };
+    // Se mira la última línea al aplicar el cambio: otra lectura puede haberla ocupado mientras tanto.
+    setLineas((ls) => {
+      const ultima = ls[ls.length - 1]!;
+      return ultima.cn.trim()
+        ? [...ls, { ...base, ...leido }]
+        : [...ls.slice(0, -1), { ...ultima, ...leido }];
     });
+    await buscar({ ...base, ...leido });
   };
 
   const confirmar = async () => {
@@ -238,7 +267,9 @@ export function NuevaRetirada() {
                   inputMode="numeric"
                   value={l.cn}
                   error={l.errorCn}
-                  onChange={(e) => cambiar(l.clave, { cn: e.target.value, info: null })}
+                  onChange={(e) =>
+                    actualizar(l.clave, (x) => ({ ...sinAuto(x), cn: e.target.value, info: null }))
+                  }
                   onBlur={() => l.cn.trim() && !l.info && void buscar(l)}
                 />
                 <Boton variante="secundario" cargando={l.buscando} onClick={() => void buscar(l)}>
@@ -258,7 +289,9 @@ export function NuevaRetirada() {
                 info={AY.lote}
                 list={`lotes-${l.clave}`}
                 value={l.lote}
-                onChange={(e) => elegirLote(l, e.target.value)}
+                onChange={(e) =>
+                  actualizar(l.clave, (x) => proponer({ ...sinAuto(x), lote: e.target.value }))
+                }
                 ayuda={
                   l.info
                     ? l.info.stock === null
@@ -388,13 +421,20 @@ export function NuevaRetirada() {
 export function Retiradas() {
   const { tiene } = useAuth();
   const [f, setF] = useState({ desde: '', hasta: '', motivo: '', proveedor: '', cn: '', lote: '' });
-  const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v.trim()) as [string, string][]).toString();
+  const qs = new URLSearchParams(
+    Object.entries(f).filter(([, v]) => v.trim()) as [string, string][],
+  ).toString();
   const q = useQuery({
     queryKey: ['retiradas', qs],
     queryFn: () => get<RetiradaResumen[]>(`/api/retiradas${qs ? `?${qs}` : ''}`),
   });
   const campo = (k: keyof typeof f, etiqueta: string, tipo = 'text') => (
-    <Campo etiqueta={etiqueta} type={tipo} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />
+    <Campo
+      etiqueta={etiqueta}
+      type={tipo}
+      value={f[k]}
+      onChange={(e) => setF({ ...f, [k]: e.target.value })}
+    />
   );
   return (
     <Pagina
@@ -413,7 +453,11 @@ export function Retiradas() {
           {campo('hasta', 'Hasta', 'date')}
           <label className="flex flex-col gap-1">
             <Etiqueta texto="Motivo" />
-            <select className={SELECT} value={f.motivo} onChange={(e) => setF({ ...f, motivo: e.target.value })}>
+            <select
+              className={SELECT}
+              value={f.motivo}
+              onChange={(e) => setF({ ...f, motivo: e.target.value })}
+            >
               <option value="">Todos</option>
               {MOTIVOS_RETIRADA.map((m) => (
                 <option key={m} value={m}>
@@ -450,7 +494,12 @@ export function Retiradas() {
               {q.data.map((r) => (
                 <tr key={r.id} className="border-b border-borde">
                   <td className="p-2">
-                    <Link to="/retiradas/$id" params={{ id: r.id }} search={{}} className="font-medium underline">
+                    <Link
+                      to="/retiradas/$id"
+                      params={{ id: r.id }}
+                      search={{}}
+                      className="font-medium underline"
+                    >
                       {r.numero}
                     </Link>
                   </td>

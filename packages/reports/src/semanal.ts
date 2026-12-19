@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gte, inArray, lt, or, sql } from 'drizzle-orm';
 import {
   discrepancia,
   dispensacion,
+  enviosPorRevisar,
   lineasRetiradaPendientes,
   outbox,
   receta,
@@ -246,15 +247,27 @@ export async function generarReporteSemanal(
   );
   tablas.push({
     nombre: '5d Retiradas sin baja Siweb',
-    columnas: ['ALBARÁN', 'FECHA', 'CÓDIGO NACIONAL', 'MEDICAMENTO', 'LOTE', 'UNIDADES'],
-    filas: sinBaja.map((l) => [l.numero, fechaEs(l.fecha), l.cn, l.nombre, l.lote, l.unidades]),
+    columnas: ['ALBARÁN', 'FECHA', 'CÓDIGO NACIONAL', 'MEDICAMENTO', 'LOTE', 'UNIDADES', 'QUÉ HACER'],
+    filas: sinBaja.map((l) => [
+      l.numero,
+      fechaEs(l.fecha),
+      l.cn,
+      l.nombre,
+      l.lote,
+      l.unidades,
+      l.envioEnCola
+        ? 'En cola: la envía la app, no dar de baja a mano'
+        : l.cerradaAMano
+          ? 'Cerrada como dada de baja a mano, pero no consta: comprobar en Siweb360 antes de repetirla'
+          : 'Dar de baja a mano en Siweb360',
+    ]),
   });
 
   // 6. Discrepancias (outbox con error o en reconciliación + conciliación de ventas)
   const ob = await ctx.db
     .select()
     .from(outbox)
-    .where(inArray(outbox.status, ['failed', 'needs_reconciliation']))
+    .where(inArray(outbox.id, await enviosPorRevisar(ctx.db)))
     .orderBy(desc(outbox.createdAt));
   const disc = await ctx.db
     .select()

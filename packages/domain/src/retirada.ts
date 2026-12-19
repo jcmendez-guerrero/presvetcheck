@@ -1,4 +1,4 @@
-import { DomainError, type MotivoRetirada, type ProveedorRetirada } from '@mmx/shared';
+import { DomainError, normalizeText, type MotivoRetirada, type ProveedorRetirada } from '@mmx/shared';
 import { Temporal } from '@js-temporal/polyfill';
 import { ultimoDiaMes, type FechaIso } from './fechas';
 
@@ -17,7 +17,7 @@ export interface LineaRetiradaRegla {
 /** Clave estable de un proveedor para compararlos (`null` = «Desconocido»). */
 export function claveProveedor(p: ProveedorRetirada): string | null {
   if (!p) return null;
-  return 'distribuidorId' in p ? `d:${p.distribuidorId}` : `t:${p.texto.trim().toLowerCase()}`;
+  return 'distribuidorId' in p ? `d:${p.distribuidorId}` : `t:${normalizeText(p.texto)}`;
 }
 
 const vacio = (s: string | null | undefined) => !s || s.trim() === '';

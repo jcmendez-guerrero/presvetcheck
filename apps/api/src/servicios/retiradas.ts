@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { ESTADO_SUPERADO } from '@mmx/siweb';
 import {
   OPERACION_RETIRADA,
@@ -15,16 +15,19 @@ import {
   retirada,
   retiradaAnulacion,
   retiradaLinea,
+  unidadesVinculadas,
   type DbOrTx,
 } from '@mmx/db';
 import { hoy, normalizarCaducidad, numeroRetirada, validarRetirada } from '@mmx/domain';
 import {
   DomainError,
+  diaMadrid,
   normalizeText,
   type AvisoStockRetirada,
   type CrearRetiradaBody,
   type CrearRetiradaResponse,
   type EscrituraStockRetirada,
+  type EstadoLineaRetirada,
   type LineaRetiradaBody,
   type ListaRetiradasQuery,
   type LotesRetiradaResponse,
@@ -137,20 +140,20 @@ export class RetiradasService {
       .orderBy(desc(entradaImportada.fecha));
     // Un proveedor importado con el mismo nombre que un distribuidor de la app se trata como ese distribuidor.
     const dists = await db.select({ id: distribuidor.id, nombre: distribuidor.nombre }).from(distribuidor);
-    const porNombre = new Map(dists.map((x) => [x.nombre.trim().toLowerCase(), x.id]));
+    const porNombre = new Map(dists.map((x) => [normalizeText(x.nombre), x.id]));
     const r = new Map<string, LoteConocido>();
     const anadir = (lote: string | null, caducidad: string | null, prov: ProveedorConocido) => {
       if (!lote?.trim() || !caducidad) return;
       const k = claveLote(lote);
       const e = r.get(k) ?? { lote: lote.trim(), caducidad, proveedores: [] };
-      if (!e.proveedores.some((p) => (p.id ?? p.nombre) === (prov.id ?? prov.nombre)))
-        e.proveedores.push(prov);
+      const clave = (p: ProveedorConocido) => p.id ?? normalizeText(p.nombre);
+      if (!e.proveedores.some((p) => clave(p) === clave(prov))) e.proveedores.push(prov);
       r.set(k, e);
     };
     for (const p of propias) anadir(p.lote, p.caducidad, { id: p.distribuidorId, nombre: p.nombre });
     for (const p of importadas) {
       const nombre = p.nombre.trim();
-      anadir(p.lote, p.caducidad, { id: porNombre.get(nombre.toLowerCase()) ?? null, nombre });
+      anadir(p.lote, p.caducidad, { id: porNombre.get(normalizeText(nombre)) ?? null, nombre });
     }
     return r;
   }
@@ -190,10 +193,9 @@ export class RetiradasService {
    * existente, origen de los datos y aviso de stock. `conStock: false` en importaciones (no se consulta Siweb360).
    */
   async prepararLineas(
-    lineas: LineaRetiradaBody[],
+    entrada: LineaRetiradaBody[],
     o: { conStock: boolean } = { conStock: true },
   ): Promise<LineaPreparada[]> {
-    validarRetirada(lineas);
     const pres = new Map<string, Presentacion>();
     const conocidos = new Map<string, Map<string, LoteConocido>>();
     const stock = new Map<string, Map<string, number> | null>();
@@ -203,6 +205,12 @@ export class RetiradasService {
     const dists = new Set(todos.map((x) => x.id));
     // Un nombre escrito a mano que ya es un proveedor de la app se guarda como ese proveedor (FR-005).
     const porNombre = new Map(todos.map((x) => [normalizeText(x.nombre), x.id]));
+    const lineas = entrada.map((l): LineaRetiradaBody => {
+      const id =
+        l.proveedor && 'texto' in l.proveedor ? porNombre.get(normalizeText(l.proveedor.texto)) : undefined;
+      return id ? { ...l, proveedor: { distribuidorId: id } } : l;
+    });
+    validarRetirada(lineas);
     const r: LineaPreparada[] = [];
     for (const l of lineas) {
       const cn = l.cn.trim();
@@ -215,9 +223,7 @@ export class RetiradasService {
       const p = pres.get(cn)!;
       const caducidad = normalizarCaducidad(l.caducidad);
       if (!caducidad) throw new DomainError('VALIDACION', 'Caducidad no válida');
-      const escrito =
-        l.proveedor && 'texto' in l.proveedor ? porNombre.get(normalizeText(l.proveedor.texto)) : undefined;
-      const prov: LineaRetiradaBody['proveedor'] = escrito ? { distribuidorId: escrito } : l.proveedor;
+      const prov = l.proveedor;
       if (prov && 'distribuidorId' in prov && !dists.has(prov.distribuidorId))
         throw new DomainError('VALIDACION', 'Proveedor desconocido');
       const conocido = conocidos.get(cn)!.get(claveLote(l.lote));
@@ -266,8 +272,8 @@ export class RetiradasService {
     },
   ): Promise<{ id: string; numero: string; lineaIds: string[] }> {
     await tx.execute(sql`select pg_advisory_xact_lock(${BLOQUEO_NUMERACION})`);
-    // El año de la retirada (una importada de 2025 numera en 2025).
-    const anio = Number(a.fecha.slice(0, 4));
+    // El año en que se confirma o importa, no el de la fecha de la retirada (spec, Assumptions).
+    const anio = Number(diaMadrid(a.ahora).slice(0, 4));
     const [ult] = await tx
       .select({ max: sql<number | null>`max(${retirada.secuencia})` })
       .from(retirada)
@@ -417,10 +423,19 @@ export class RetiradasService {
             )
         : [];
       const ids = new Set(escritas.map((e) => e.id));
+      // También las dadas a mano que ya constan en Siweb360, con las unidades que constan.
+      const aMano = await unidadesVinculadas(
+        tx,
+        lineas.map((l) => l.id),
+      );
       const recordatorios = lineas
-        .filter((l) => ids.has(l.id))
+        .filter((l) => ids.has(l.id) || aMano.has(l.id))
         .sort((a, b) => a.numero - b.numero)
-        .map((l) => ({ cn: l.cn, lote: l.lote, unidades: l.unidades }));
+        .map((l) => ({
+          cn: l.cn,
+          lote: l.lote,
+          unidades: ids.has(l.id) ? l.unidades : aMano.get(l.id)!.vinculadas,
+        }));
       await appendAudit(tx, {
         actor: c.usuario.id,
         accion: 'retirada_anular',
@@ -477,6 +492,11 @@ export class RetiradasService {
       ahoraDe(this.d),
       this.d.config.WITHDRAWAL_LINK_WINDOW_DAYS,
     );
+    const estadoDe = (lineaId: string): EstadoLineaRetirada => {
+      const e = estados.get(lineaId) ?? 'en_plazo';
+      // Anulada: ya no hay ninguna salida que dar ni que esperar.
+      return an && (e === 'pendiente' || e === 'en_plazo') ? 'anulada' : e;
+    };
     return {
       id: r.id,
       numero: r.numero,
@@ -502,13 +522,24 @@ export class RetiradasService {
         actualizarStock: l.actualizarStock,
         avisoStock: l.avisoStock as AvisoStockRetirada | null,
         stockLeido: l.stockLeido,
-        estado: estados.get(l.id) ?? 'en_plazo',
+        estado: estadoDe(l.id),
       })),
     };
   }
 
   /** Lista con filtros (fechas, motivo, proveedor, código nacional y lote) y estado resumido. */
   async listar(q: ListaRetiradasQuery): Promise<RetiradaResumen[]> {
+    // Una misma línea tiene que cumplir todos los filtros; van en la consulta para que el límite no oculte las antiguas.
+    const porLinea = [
+      ...(q.motivo ? [eq(retiradaLinea.motivo, q.motivo)] : []),
+      ...(q.cn ? [eq(retiradaLinea.cn, q.cn)] : []),
+      ...(q.lote ? [sql`lower(trim(${retiradaLinea.lote})) = ${claveLote(q.lote)}::text`] : []),
+      ...(q.proveedor
+        ? [
+            sql`position(${q.proveedor.toLowerCase()}::text in lower(coalesce(${distribuidor.nombre}, ${retiradaLinea.proveedorTexto}))) > 0`,
+          ]
+        : []),
+    ];
     const cabeceras = await this.d.db
       .select()
       .from(retirada)
@@ -516,6 +547,17 @@ export class RetiradasService {
         and(
           ...(q.desde ? [gte(retirada.fecha, q.desde)] : []),
           ...(q.hasta ? [lte(retirada.fecha, q.hasta)] : []),
+          ...(porLinea.length
+            ? [
+                exists(
+                  this.d.db
+                    .select({ x: sql`1` })
+                    .from(retiradaLinea)
+                    .leftJoin(distribuidor, eq(distribuidor.id, retiradaLinea.distribuidorId))
+                    .where(and(eq(retiradaLinea.retiradaId, retirada.id), ...porLinea)),
+                ),
+              ]
+            : []),
         ),
       )
       .orderBy(desc(retirada.fecha), desc(retirada.secuencia))
@@ -545,18 +587,9 @@ export class RetiradasService {
       ahoraDe(this.d),
       this.d.config.WITHDRAWAL_LINK_WINDOW_DAYS,
     );
-    const contiene = (a: string | null, b: string) => !!a && a.toLowerCase().includes(b.toLowerCase());
     const res: RetiradaResumen[] = [];
     for (const c of cabeceras) {
       const ls = lineas.filter((x) => x.l.retiradaId === c.id);
-      const casa = ls.some(
-        ({ l, dist }) =>
-          (!q.motivo || l.motivo === q.motivo) &&
-          (!q.cn || l.cn === q.cn.trim()) &&
-          (!q.lote || claveLote(l.lote) === claveLote(q.lote)) &&
-          (!q.proveedor || contiene(dist ?? l.proveedorTexto, q.proveedor.trim())),
-      );
-      if (!casa) continue;
       const anulada = anuladas.has(c.id);
       res.push({
         id: c.id,

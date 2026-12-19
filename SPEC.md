@@ -603,8 +603,9 @@ cada línea de retirada con «Actualizar stock en Siweb360» marcada (ajuste `de
 de Siweb360 según el motivo de la retirada y `MMX-RET-{retirada}-L{línea}` en `notes`). Solo se envía con una prueba
 de escritura de los últimos 30 días que haya comprobado también la salida (`salidaOk`). Una dispensación nunca escribe
 stock. La conciliación nocturna vincula cada salida con su línea (`AUTO_RETIRADA`) por la clave o, si se hizo a mano,
-por código nacional, lote, unidades y fecha dentro de `WITHDRAWAL_LINK_WINDOW_DAYS` (7 días por defecto); pasado ese
-plazo sin vínculo, la línea sale en Pendientes y en el reporte semanal.
+por código nacional, lote y unidades, si es posterior a la retirada o como mucho `WITHDRAWAL_LINK_WINDOW_DAYS` días
+anterior (7 por defecto); pasado ese plazo sin vínculo, la línea sale en Pendientes y en el reporte semanal. Si la
+retirada se anula, la entrada dada a mano después se vincula a la misma línea y no cuenta como alta en los registros.
 
 #### 5.2.5 Outbox e idempotencia
 
@@ -614,7 +615,9 @@ plazo sin vínculo, la línea sale en Pendientes y en el reporte semanal.
   inventory/movements`, igualdad exacta de `notes`) a los 10 minutos y cada 15 durante 24 h: si aparece una vez se da
   por enviada (auditado como resolución del sistema); si no aparece o aparece varias veces, queda en la bandeja con
   esa evidencia y el stock actual. Cualquier usuario la cierra («Revisado» o «Resuelto a mano en Siweb360»); reenviar
-  o descartar es de administración (specs/011). Errores 4xx deterministas → `failed` con motivo.
+  o descartar es de administración (specs/011). Errores 4xx deterministas → `failed` con motivo. Una salida de retirada
+  se cierra siempre como `resolved_manually`, y también puede sacarse de la cola (`pending`, sin estar enviándose) para
+  darla de baja a mano (specs/018).
 - Dispatcher: job cada 5 minutos en horario comercial y disparo inmediato tras finalizar una recepción.
 - **Coste de compra del proveedor (specs/016).** Al finalizar una recepción, cada línea de medicamento con coste y variante
   de Siweb360 encola siempre `siweb_actualizar_coste_proveedor` (clave `MMX-PRV-{recepcion}-L{n}`), **sin depender** de la

@@ -53,11 +53,15 @@ Phase 0. Each decision lists what was chosen, why, and what was rejected. Paths 
 
 - **Decision**: ampliar la función pura `conciliarMovimientos` (`packages/domain/src/conciliacion-movimientos.ts`):
   1. por clave: `notes = MMX-RET-{id}-L{n}` → vínculo `AUTO_RETIRADA`;
-  2. sin clave (casilla desmarcada): salida (`quantity < 0`) del mismo CN, lote (`batchNumber`, comparado sin mayúsculas
-     ni espacios), `quantity = -unidades`, a ≤ N días de la confirmación; la línea libre más antigua; cada línea se
+  2. sin clave (casilla desmarcada, o envío fallido o resuelto a mano): salida (`quantity < 0`) del mismo CN, lote (`batchNumber`, comparado sin mayúsculas
+     ni espacios), `quantity = -unidades`, posterior a la confirmación o como mucho N días anterior; la línea libre más antigua; cada línea se
      vincula una sola vez.
   `movimiento_justificacion` gana la columna `retirada_linea_id` y el tipo `AUTO_RETIRADA`. N =
   `WITHDRAWAL_LINK_WINDOW_DAYS` (por defecto 7, en `.env.example`).
+  3. retirada anulada: su salida se vincula solo por clave (1). Si esa línea tiene una salida vinculada, la entrada
+     (`quantity = +unidades`, mismo CN y lote, posterior a la anulación, motivo distinto de `purchase_receipt` y
+     `return_customer`) se vincula a ella como `AUTO_RETIRADA`, una sola vez. La ANULACIÓN BAJA ya devuelve las unidades
+     al registro: justificar la entrada con un motivo las sumaría otra vez (ALTA en psicótropos).
 - Pendientes: líneas desmarcadas sin vínculo pasados N días → bandeja de pendientes y reporte semanal («pendiente de dar
   de baja en Siweb360»). Las marcadas se siguen por el outbox (bandeja de envíos con problemas existente).
 - FR-014 sale solo: el registro de bajas lee justificaciones `MOTIVO`; un movimiento con `AUTO_RETIRADA` no lo es.

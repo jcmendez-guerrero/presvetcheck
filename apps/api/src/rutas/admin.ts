@@ -18,7 +18,6 @@ import {
   OPERACION_ACTUALIZAR_COSTE_PROVEEDOR,
   movimientosSinJustificar,
   ultimaPruebaEscritura,
-  ultimaPruebaSalida,
   vincularProveedorSiweb,
 } from '@mmx/siweb';
 import { ahoraDe, type AppDeps } from '../deps';
@@ -567,7 +566,7 @@ export async function rutasAdmin(app: App, d: AppDeps) {
     },
     async () => {
       const ultima = await ultimaPruebaEscritura(d.db);
-      const ultimaSalida = await ultimaPruebaSalida(d.db);
+      const ultimaSalida = await ultimaPruebaEscritura(d.db, { conSalida: true });
       const cuenta = await d.db
         .select({ status: outbox.status, n: sql<number>`count(*)::int` })
         .from(outbox)

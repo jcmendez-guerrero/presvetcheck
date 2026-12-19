@@ -2,8 +2,8 @@ import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
   appendAudit,
   discrepancia,
+  enviosPorRevisar,
   lineasRetiradaPendientes,
-  outbox,
   pedidoPendiente,
   receta,
   sustitucion,
@@ -134,12 +134,7 @@ export class PendientesService {
           .from(discrepancia)
           .where(eq(discrepancia.estado, 'abierta')),
       ),
-      outboxIncidencias: await contar(
-        this.d.db
-          .select({ id: outbox.id })
-          .from(outbox)
-          .where(inArray(outbox.status, ['failed', 'needs_reconciliation'])),
-      ),
+      outboxIncidencias: await contar(enviosPorRevisar(this.d.db)),
       registrosPendientes: (await this.registrosPendientes()).length,
       pedidosRecibidosPendientesEntrega: await contar(
         this.d.db
