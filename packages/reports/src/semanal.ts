@@ -2,6 +2,8 @@ import { and, asc, desc, eq, gte, inArray, lt, or, sql } from 'drizzle-orm';
 import {
   discrepancia,
   dispensacion,
+  enviosPorRevisar,
+  lineasRetiradaPendientes,
   outbox,
   receta,
   recepcion,
@@ -36,6 +38,8 @@ export interface ContextoReporte {
    * null si no hay fecha de corte o Siweb360 no está configurado.
    */
   movimientosSinJustificar?: (() => Promise<MovimientoSinJustificar[]>) | null;
+  /** WITHDRAWAL_LINK_WINDOW_DAYS (specs/018); 7 si no se indica. */
+  ventanaRetiradaDias?: number;
 }
 
 export interface MovimientoSinJustificar {
@@ -235,11 +239,35 @@ export async function generarReporteSemanal(
   // 5c. Bajas justificadas de la semana (specs/011)
   tablas.push({ ...tablaBajas(await reg.bajas(periodo.desde, periodo.hasta)), nombre: '5c Bajas' });
 
+  // 5d. Retiradas sin dar de baja en Siweb360 pasado el plazo (todas, no solo las de la semana; specs/018)
+  const sinBaja = await lineasRetiradaPendientes(
+    ctx.db,
+    new Date(`${hoyIso}T12:00:00Z`),
+    ctx.ventanaRetiradaDias ?? 7,
+  );
+  tablas.push({
+    nombre: '5d Retiradas sin baja Siweb',
+    columnas: ['ALBARÁN', 'FECHA', 'CÓDIGO NACIONAL', 'MEDICAMENTO', 'LOTE', 'UNIDADES', 'QUÉ HACER'],
+    filas: sinBaja.map((l) => [
+      l.numero,
+      fechaEs(l.fecha),
+      l.cn,
+      l.nombre,
+      l.lote,
+      l.unidades,
+      l.envioEnCola
+        ? 'En cola: la envía la app, no dar de baja a mano'
+        : l.cerradaAMano
+          ? 'Cerrada como dada de baja a mano, pero no consta: comprobar en Siweb360 antes de repetirla'
+          : 'Dar de baja a mano en Siweb360',
+    ]),
+  });
+
   // 6. Discrepancias (outbox con error o en reconciliación + conciliación de ventas)
   const ob = await ctx.db
     .select()
     .from(outbox)
-    .where(inArray(outbox.status, ['failed', 'needs_reconciliation']))
+    .where(inArray(outbox.id, await enviosPorRevisar(ctx.db)))
     .orderBy(desc(outbox.createdAt));
   const disc = await ctx.db
     .select()

@@ -140,6 +140,7 @@ describe('worker', () => {
       '5 Caducidades proximas',
       '5b Psicotropos',
       '5c Bajas',
+      '5d Retiradas sin baja Siweb',
       '6 Discrepancias',
       '6b Movimientos sin justificar',
       '7 Precios de coste',
@@ -154,7 +155,7 @@ describe('worker', () => {
     const x = await blob.get('reportes', 'semanal/2026-10-12_2026-10-18/reporte-semanal.xlsx');
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(Buffer.from(x!.bytes) as never);
-    expect(wb.worksheets).toHaveLength(15);
+    expect(wb.worksheets).toHaveLength(16);
     expect(await blob.get('reportes', 'semanal/2026-10-12_2026-10-18/2b-salidas-b.csv')).not.toBeNull();
     expect(mailer.enviados[0]).toMatchObject({ para: ['garante@example.org', 'jc@example.org'] });
     expect(mailer.enviados[0]!.adjuntos![0]!.nombre).toMatch(/\.xlsx$/);
@@ -235,6 +236,23 @@ describe('worker', () => {
     expect(await JOBS['outbox-dispatcher']!({ ...ctx, siweb: {} as never }, {})).toEqual({
       inactivo: 'SIWEB_STOCK_WRITE_MODE=off',
     });
+  });
+
+  it('outbox-dispatcher despacha con entries_and_withdrawals (la guarda de salidas está en OutboxService)', async () => {
+    const outbox = {
+      verificarDudosos: async () => ({ verificadas: 0, noConsta: 0, duplicadas: 0 }),
+      reintentarProveedoresPendientes: async () => 0,
+      despachar: async () => ({ sent: 0, failed: 0, needs_reconciliation: 0 }),
+    };
+    const r = await JOBS['outbox-dispatcher']!(
+      {
+        ...ctx,
+        config: { ...ctx.config, SIWEB_STOCK_WRITE_MODE: 'entries_and_withdrawals' },
+        siweb: { outbox } as never,
+      },
+      {},
+    );
+    expect(r).toMatchObject({ sent: 0, failed: 0, needs_reconciliation: 0 });
   });
 
   it('retention-sweep ELIMINA lo de más de 5 años (salidas, recetas con imágenes, propietarios, entradas) y deja lo reciente', async () => {

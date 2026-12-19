@@ -1723,6 +1723,9 @@
                     "type": "string",
                     "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
                     "nullable": true
+                  },
+                  "retrospectivo": {
+                    "type": "boolean"
                   }
                 }
               }
@@ -3892,7 +3895,7 @@
     },
     "/api/outbox/revision": {
       "get": {
-        "summary": "Entradas de stock en revisión o fallidas, con la evidencia",
+        "summary": "Entradas de stock y salidas de retiradas en revisión o fallidas, con la evidencia",
         "tags": [
           "recepciones"
         ],
@@ -4003,7 +4006,7 @@
     },
     "/api/movimientos-siweb/{id}/candidatos": {
       "get": {
-        "summary": "Recepciones o dispensaciones del mismo código nacional y día a las que vincular un movimiento",
+        "summary": "Recepciones o dispensaciones del mismo código nacional y día, o retiradas con unidades pendientes, a las que vincular un movimiento",
         "tags": [
           "recepciones"
         ],
@@ -4095,6 +4098,36 @@
                       "tipo": {
                         "type": "string",
                         "enum": [
+                          "VINCULO_RETIRADA"
+                        ]
+                      },
+                      "retiradaLineaIds": {
+                        "minItems": 1,
+                        "maxItems": 50,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        }
+                      },
+                      "nota": {
+                        "type": "string",
+                        "minLength": 5
+                      }
+                    },
+                    "required": [
+                      "tipo",
+                      "retiradaLineaIds",
+                      "nota"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "tipo": {
+                        "type": "string",
+                        "enum": [
                           "MOTIVO"
                         ]
                       },
@@ -4109,6 +4142,7 @@
                           "DEVOLUCION_CLIENTE",
                           "DEVOLUCION_PROVEEDOR",
                           "ROBO_PERDIDA",
+                          "ALERTA_SANITARIA",
                           "OTRO"
                         ]
                       },
@@ -4821,7 +4855,7 @@
     },
     "/api/importaciones/vista-previa": {
       "post": {
-        "summary": "Analiza un fichero de entradas o salidas anteriores (sin guardar)",
+        "summary": "Analiza un fichero de entradas, salidas o retiradas anteriores (sin guardar)",
         "tags": [
           "importacion"
         ],
@@ -4834,7 +4868,7 @@
     },
     "/api/importaciones": {
       "post": {
-        "summary": "Importa entradas o salidas anteriores (solo si el fichero no tiene errores)",
+        "summary": "Importa entradas, salidas o retiradas anteriores (solo si el fichero no tiene errores)",
         "tags": [
           "importacion"
         ],
@@ -5268,6 +5302,319 @@
                 },
                 "required": [
                   "nota"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/retiradas/lotes": {
+      "get": {
+        "summary": "Nombre CIMAVet, lotes del registro de entradas y stock de Siweb360 de un código nacional",
+        "tags": [
+          "retiradas"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{6,7}$"
+            },
+            "in": "query",
+            "name": "cn",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/retiradas/proveedores": {
+      "get": {
+        "summary": "Proveedores de la app para elegir en una línea de retirada",
+        "tags": [
+          "retiradas"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/retiradas": {
+      "post": {
+        "summary": "Confirma una retirada: numera el albarán y encola la salida de las líneas marcadas",
+        "tags": [
+          "retiradas"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "nota": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "lineas": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "cn": {
+                          "type": "string",
+                          "pattern": "^\\d{6,7}$"
+                        },
+                        "lote": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 60
+                        },
+                        "caducidad": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}(-\\d{2})?$"
+                        },
+                        "unidades": {
+                          "type": "integer",
+                          "exclusiveMinimum": true,
+                          "maximum": 9007199254740991,
+                          "minimum": 0
+                        },
+                        "motivo": {
+                          "type": "string",
+                          "enum": [
+                            "CADUCADO",
+                            "ALERTA_SANITARIA",
+                            "DEVOLUCION_PROVEEDOR",
+                            "ROTURA",
+                            "ROBO_PERDIDA",
+                            "OTRO"
+                          ]
+                        },
+                        "referenciaAlerta": {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        "nota": {
+                          "type": "string",
+                          "maxLength": 500
+                        },
+                        "proveedor": {
+                          "anyOf": [
+                            {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "distribuidorId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    }
+                                  },
+                                  "required": [
+                                    "distribuidorId"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "texto": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200
+                                    }
+                                  },
+                                  "required": [
+                                    "texto"
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "nullable": true,
+                              "enum": [
+                                null
+                              ]
+                            }
+                          ]
+                        },
+                        "actualizarStock": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "cn",
+                        "lote",
+                        "caducidad",
+                        "unidades",
+                        "motivo",
+                        "proveedor",
+                        "actualizarStock"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "lineas"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      },
+      "get": {
+        "summary": "Lista de retiradas con filtros",
+        "tags": [
+          "retiradas"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "in": "query",
+            "name": "desde",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "in": "query",
+            "name": "hasta",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CADUCADO",
+                "ALERTA_SANITARIA",
+                "DEVOLUCION_PROVEEDOR",
+                "ROTURA",
+                "ROBO_PERDIDA",
+                "OTRO"
+              ]
+            },
+            "in": "query",
+            "name": "motivo",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "in": "query",
+            "name": "proveedor",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "in": "query",
+            "name": "cn",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "in": "query",
+            "name": "lote",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/retiradas/{id}": {
+      "get": {
+        "summary": "Albarán de una retirada",
+        "tags": [
+          "retiradas"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/retiradas/{id}/anular": {
+      "post": {
+        "summary": "Anula una retirada entera con motivo (no escribe stock)",
+        "tags": [
+          "retiradas"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "motivo"
                 ]
               }
             }
@@ -6291,6 +6638,11 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 512
+                  },
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   }
                 },
                 "required": [

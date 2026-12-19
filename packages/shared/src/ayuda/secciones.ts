@@ -294,6 +294,43 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
     ],
   },
   {
+    id: 'retiradas',
+    titulo: 'Retiradas de medicamentos',
+    bloques: [
+      {
+        p: [
+          'Para sacar del stock medicamentos caducados, devueltos al proveedor, retirados por una alerta sanitaria, rotos o perdidos. Cada retirada es un albarán numerado (RET-año-número) que se puede imprimir y entregar con la mercancía.',
+        ],
+      },
+      {
+        lista: [
+          [
+            { b: 'Código nacional' },
+            ': escanéalo o escríbelo. La app propone el lote, la caducidad y el proveedor que constan en el registro de entradas; si el lote no está, los escribes tú.',
+          ],
+          [
+            { b: 'Motivo' },
+            ': en «Alerta sanitaria» hay que poner la referencia de la alerta; en «Otro», una nota. Una devolución a proveedor necesita el proveedor y todas sus líneas deben ser del mismo.',
+          ],
+          [
+            { b: 'Actualizar stock en Siweb360' },
+            ' (marcada por defecto): la app da la salida de esas unidades en Siweb360 cuando la escritura de retiradas está activada. Si la desmarcas, o no está activada, la app te recuerda que la des a mano.',
+          ],
+        ],
+      },
+      {
+        p: [
+          'Al confirmar se abre el albarán original para imprimir; si lo vuelves a abrir después, sale marcado como «COPIA». Una retirada equivocada se anula con un motivo (no se borra). Anular no devuelve el stock a Siweb360: la app te dice qué unidades pudieron salir. Comprueba en Siweb360 si se dieron de baja y, si es así y vuelven al stock, da la entrada a mano.',
+        ],
+      },
+      {
+        p: [
+          'Las retiradas aparecen en el registro de bajas (con caducidad y proveedor) y, si son psicótropos, en su registro. Si pasados unos días Siweb360 no tiene la salida, la retirada aparece en Pendientes y en el reporte semanal. Si diste la salida de otra forma (en varias veces, varias retiradas juntas o sin lote), vincúlala a su retirada en Pendientes, «Movimientos de Siweb360 sin justificar»: si la explicas con un motivo, la baja se cuenta dos veces. Las retiradas anteriores a la app se pueden importar desde Registros (Importar datos anteriores → Retiradas); las importadas nunca cambian el stock.',
+        ],
+      },
+    ],
+  },
+  {
     id: 'registros',
     titulo: 'Registros y reportes',
     bloques: [

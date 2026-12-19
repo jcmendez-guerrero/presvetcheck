@@ -116,6 +116,8 @@ describe('spike de escritura en Siweb360 (SPEC §12.3)', () => {
       variantId: 5,
       coherente: true,
       historialOk: true,
+      // La reversión (−1) consta con su nota: la salida queda comprobada para las retiradas (specs/018).
+      salidaOk: true,
       movimientos: [{ id: 1 }, { id: 2 }],
     });
     expect(ajustes.map((a) => a.notes)).toEqual([
@@ -139,7 +141,7 @@ describe('spike de escritura en Siweb360 (SPEC §12.3)', () => {
       log: () => {},
       hoy: HOY,
     });
-    expect(r).toMatchObject({ ok: true, coherente: true, historialOk: false });
+    expect(r).toMatchObject({ ok: true, coherente: true, historialOk: false, salidaOk: false });
   });
 
   it('si el historial falla, historialOk es falso y no se lanza', async () => {
@@ -156,7 +158,7 @@ describe('spike de escritura en Siweb360 (SPEC §12.3)', () => {
       log: () => {},
       hoy: HOY,
     });
-    expect(r).toMatchObject({ ok: true, historialOk: false });
+    expect(r).toMatchObject({ ok: true, historialOk: false, salidaOk: false });
   });
 
   it.each([

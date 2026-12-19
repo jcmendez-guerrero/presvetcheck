@@ -596,7 +596,16 @@ Lectura en vivo al evaluar una línea (no se cachea stock más de 60 s). Si Siwe
     donde una persona lo vincula o lo justifica con un motivo. Las salidas justificadas van al registro de bajas.
   - Productos que no son medicamento (accesorios, alimentación) siguen entrando como hasta ahora en Siweb360, salvo que se registren en la app como `tipo = producto`.
 
-`SIWEB_STOCK_WRITE_MODE ∈ { off, entries_only }`: `off` en local y `dev`; `entries_only` en `prod` **solo tras pasar la prueba de escritura** de la sección 12.3, que la app exige: sin una superada en los últimos 30 días el outbox no envía nada. En producción, `entries_only` exige `ENTRY_CUTOVER_DATE`. El valor `entries_and_sales` se elimina.
+`SIWEB_STOCK_WRITE_MODE ∈ { off, entries_only, entries_and_withdrawals }`: `off` en local y `dev`; `entries_only` en `prod` **solo tras pasar la prueba de escritura** de la sección 12.3, que la app exige: sin una superada en los últimos 30 días el outbox no envía nada. En producción, `entries_only` exige `ENTRY_CUTOVER_DATE`. El valor `entries_and_sales` se elimina.
+
+`entries_and_withdrawals` (constitución 1.2.0, specs/018, ADR-19) añade la **única salida que escribe la app**: la de
+cada línea de retirada con «Actualizar stock en Siweb360» marcada (ajuste `delta` negativo con lote, caducidad, motivo
+de Siweb360 según el motivo de la retirada y `MMX-RET-{retirada}-L{línea}` en `notes`). Solo se envía con una prueba
+de escritura de los últimos 30 días que haya comprobado también la salida (`salidaOk`). Una dispensación nunca escribe
+stock. La conciliación nocturna vincula cada salida con su línea (`AUTO_RETIRADA`) por la clave o, si se hizo a mano,
+por código nacional, lote y unidades, si es posterior a la retirada o como mucho `WITHDRAWAL_LINK_WINDOW_DAYS` días
+anterior (7 por defecto); pasado ese plazo sin vínculo, la línea sale en Pendientes y en el reporte semanal. Si la
+retirada se anula, la entrada dada a mano después se vincula a la misma línea y no cuenta como alta en los registros.
 
 #### 5.2.5 Outbox e idempotencia
 
@@ -606,7 +615,9 @@ Lectura en vivo al evaluar una línea (no se cachea stock más de 60 s). Si Siwe
   inventory/movements`, igualdad exacta de `notes`) a los 10 minutos y cada 15 durante 24 h: si aparece una vez se da
   por enviada (auditado como resolución del sistema); si no aparece o aparece varias veces, queda en la bandeja con
   esa evidencia y el stock actual. Cualquier usuario la cierra («Revisado» o «Resuelto a mano en Siweb360»); reenviar
-  o descartar es de administración (specs/011). Errores 4xx deterministas → `failed` con motivo.
+  o descartar es de administración (specs/011). Errores 4xx deterministas → `failed` con motivo. Una salida de retirada
+  se cierra siempre como `resolved_manually`, y también puede sacarse de la cola (`pending`, sin estar enviándose) para
+  darla de baja a mano (specs/018).
 - Dispatcher: job cada 5 minutos en horario comercial y disparo inmediato tras finalizar una recepción.
 - **Coste de compra del proveedor (specs/016).** Al finalizar una recepción, cada línea de medicamento con coste y variante
   de Siweb360 encola siempre `siweb_actualizar_coste_proveedor` (clave `MMX-PRV-{recepcion}-L{n}`), **sin depender** de la
@@ -689,6 +700,13 @@ Convenciones: `snake_case`, PK `uuid` (v7), `created_at/updated_at timestamptz`,
 - `recepcion` (id, distribuidor_id, albaran, fecha_compra, estado, empleado, finalizada_at, sync_estado)
 - `recepcion_linea` (id, recepcion_id, cn, nregistro, nombre_farmaco, principio_activo_txt, forma_txt, lote, caducidad, unidades, seriales text[], precio_neto_compra numeric null, iva_pct null, re_pct null, precio_coste numeric null, origen_datos cimavet|manual, siweb_variant_id null, estado) — **append-only tras finalizar**
 
+**Retiradas** (specs/018; solo inserción)
+
+- `retirada` (id, anio, secuencia, numero `RET-AAAA-NNNN` único, fecha, nota, importacion_id null, creada_por, confirmada_at)
+- `retirada_linea` (id, retirada_id, numero, cn, nregistro, nombre, lote, caducidad, unidades, motivo CADUCADO|ALERTA_SANITARIA|DEVOLUCION_PROVEEDOR|ROTURA|ROBO_PERDIDA|OTRO, referencia_alerta, nota, distribuidor_id null, proveedor_texto null, origen_datos entradas|manual, actualizar_stock, aviso_stock, stock_leido)
+- `retirada_anulacion` (id, retirada_id único, motivo, actor, at, importacion_id null)
+- `movimiento_justificacion.retirada_linea_id` (vínculo `AUTO_RETIRADA` con el movimiento de Siweb360)
+
 **Infraestructura**
 
 - `outbox` (ver 5.2.5)
@@ -701,26 +719,29 @@ Convenciones: `snake_case`, PK `uuid` (v7), `created_at/updated_at timestamptz`,
 
 Todas bajo `/api`, JSON, autenticación Entra, autorización por rol (sección 9.1).
 
-| Método y ruta                                                                                     | Rol mínimo                    | Descripción                                              |
-| ------------------------------------------------------------------------------------------------- | ----------------------------- | -------------------------------------------------------- |
-| `POST /recetas` (multipart)                                                                       | empleado                      | Crea receta y sube imágenes; lanza extracción            |
-| `GET /recetas/:id`                                                                                | empleado                      | Receta, extracción, confirmación, evaluación             |
-| `PUT /recetas/:id/confirmacion`                                                                   | empleado                      | Guarda los campos confirmados por la persona             |
-| `POST /recetas/:id/evaluar`                                                                       | empleado                      | Ejecuta reglas + resolución + stock → decisión por línea |
-| `GET /medicamentos/buscar?q=&especie=&forma=`                                                     | empleado                      | Candidatos desde la caché                                |
-| `GET /medicamentos/:nregistro`                                                                    | empleado                      | Detalle (con verificación en vivo opcional)              |
-| `GET /medicamentos/:nregistro/equivalentes?especie=&indicacion=`                                  | empleado                      | Equivalentes con estado de equivalencia y stock          |
-| `GET /stock/:cn/fefo?unidades=&duracionDias=`                                                     | empleado                      | Propuesta de lote(s)                                     |
-| `POST /scan/parse`                                                                                | empleado                      | Parsea un código GS1 → GTIN, CN, lote, caducidad, serie  |
-| `POST /dispensaciones`                                                                            | empleado                      | Confirma una dispensación (con o sin receta)             |
-| `POST /dispensaciones/:id/anular`                                                                 | garante                       | Anulación con motivo (crea contramovimiento)             |
-| `POST /sustituciones/:id/{consentimiento,aviso-veterinario,autorizar,rechazar,anotacion,validar}` | empleado / garante según paso | Transiciones de estado                                   |
-| `POST /recepciones`, `POST /recepciones/:id/lineas`, `POST /recepciones/:id/finalizar`            | empleado                      | Entradas                                                 |
-| `GET /registros/salidas?desde=&hasta=&plantilla=A \| B \| C&formato=xlsx \| csv`                  | garante                       | Exportación                                              |
-| `GET /registros/entradas?...`                                                                     | garante                       | Exportación                                              |
-| `GET /reportes`, `POST /reportes/:tipo/generar`                                                   | garante                       | Reportes                                                 |
-| `GET/PUT /admin/mapeo-siweb`, `/admin/distribuidores`, `/admin/reglas`, `/admin/outbox`           | admin / garante               | Administración                                           |
-| `GET /health`, `GET /ready`                                                                       | público                       | Sondas                                                   |
+| Método y ruta                                                                                       | Rol mínimo                    | Descripción                                              |
+| --------------------------------------------------------------------------------------------------- | ----------------------------- | -------------------------------------------------------- |
+| `POST /recetas` (multipart)                                                                         | empleado                      | Crea receta y sube imágenes; lanza extracción            |
+| `GET /recetas/:id`                                                                                  | empleado                      | Receta, extracción, confirmación, evaluación             |
+| `PUT /recetas/:id/confirmacion`                                                                     | empleado                      | Guarda los campos confirmados por la persona             |
+| `POST /recetas/:id/evaluar`                                                                         | empleado                      | Ejecuta reglas + resolución + stock → decisión por línea |
+| `GET /medicamentos/buscar?q=&especie=&forma=`                                                       | empleado                      | Candidatos desde la caché                                |
+| `GET /medicamentos/:nregistro`                                                                      | empleado                      | Detalle (con verificación en vivo opcional)              |
+| `GET /medicamentos/:nregistro/equivalentes?especie=&indicacion=`                                    | empleado                      | Equivalentes con estado de equivalencia y stock          |
+| `GET /stock/:cn/fefo?unidades=&duracionDias=`                                                       | empleado                      | Propuesta de lote(s)                                     |
+| `POST /scan/parse`                                                                                  | empleado                      | Parsea un código GS1 → GTIN, CN, lote, caducidad, serie  |
+| `POST /dispensaciones`                                                                              | empleado                      | Confirma una dispensación (con o sin receta)             |
+| `POST /dispensaciones/:id/anular`                                                                   | garante                       | Anulación con motivo (crea contramovimiento)             |
+| `POST /sustituciones/:id/{consentimiento,aviso-veterinario,autorizar,rechazar,anotacion,validar}`   | empleado / garante según paso | Transiciones de estado                                   |
+| `POST /recepciones`, `POST /recepciones/:id/lineas`, `POST /recepciones/:id/finalizar`              | empleado                      | Entradas                                                 |
+| `GET /registros/salidas?desde=&hasta=&plantilla=A \| B \| C&formato=xlsx \| csv`                    | garante                       | Exportación                                              |
+| `GET /registros/entradas?...`                                                                       | garante                       | Exportación                                              |
+| `GET /reportes`, `POST /reportes/:tipo/generar`                                                     | garante                       | Reportes                                                 |
+| `GET /retiradas/lotes?cn=`, `POST /retiradas`, `POST /retiradas/:id/anular`                         | empleado                      | Retiradas con albarán (specs/018)                        |
+| `GET /retiradas?desde=&hasta=&motivo=&proveedor=&cn=&lote=`, `GET /retiradas/:id`                   | empleado / admin              | Consulta de retiradas y albarán                          |
+| `POST /importaciones/vista-previa`, `POST /importaciones` (`tipo` entradas \| salidas \| retiradas) | veterinaria responsable       | Importación de registros anteriores                      |
+| `GET/PUT /admin/mapeo-siweb`, `/admin/distribuidores`, `/admin/reglas`, `/admin/outbox`             | admin / garante               | Administración                                           |
+| `GET /health`, `GET /ready`                                                                         | público                       | Sondas                                                   |
 
 ---
 
@@ -736,6 +757,7 @@ Todas bajo `/api`, JSON, autenticación Entra, autorización por rol (sección 9
 8. **Recepción:** cabecera (distribuidor, albarán, fecha) + lista de líneas; buscador con autocompletado; escaneo; panel de datos faltantes; resumen y "Finalizar". Las recepciones se consultan en una tabla filtrable (nº de albarán o factura, proveedor, estado, fechas de recepción, compra y registro), ordenable y paginada (specs/014).
 9. **Bandeja del garante:** pendientes por tipo, con aprobación/rechazo y comentario; MFA obligatorio.
 10. **Registros y reportes:** filtros por fechas, plantilla, exportación.
+10a. **Retiradas** (specs/018): albarán de retirada con varias líneas (código nacional con escaneo, lote y caducidad propuestos del registro de entradas, unidades, motivo, proveedor y casilla «Actualizar stock en Siweb360»), listado filtrable y vista imprimible (original al confirmar, «COPIA» después; anulación con motivo). El registro de bajas añade las columnas CADUCIDAD y PROVEEDOR.
 10b. **Alta manual de receta** (solo veterinaria responsable, `specs/011`): motivo y dónde está el papel → revisión sin imagen con medicamento y especie de CIMAVet y «Fecha en que se entregó» → resultado (validez en esa fecha) → entrega retrospectiva con lote y caducidad, sin stock. En Registros, columna interna `ALTA MANUAL (S/N)` y filtro; hoja «8 Altas manuales» en el reporte semanal.
 11. **Administración:** mapeo CN↔Siweb360, distribuidores, reglas (solo lectura del YAML activo y su aprobación), exclusiones de sustitución, outbox y reconciliación, estado de sincronización CIMAVet y consumo mensual del asistente.
 12. **Asistente de consultas:** botón «Preguntar» y panel lateral en cualquier pantalla (y «Preguntar sobre esta línea» en Resultado y Dispensación, sin quitar el foco del campo de escaneo al cerrarse); respuestas con fuentes citadas y su versión, tarjetas «Simulación» y «Resultado de la aplicación»
