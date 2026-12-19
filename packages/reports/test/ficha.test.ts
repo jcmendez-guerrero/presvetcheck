@@ -106,6 +106,12 @@ describe('agruparPorLote', () => {
     expect(r.lotes[0]!.movimientos.map((m) => m.importado)).toEqual([true, false, false, true]);
   });
 
+  it('una retirada aporta su caducidad y se marca si es importada', () => {
+    const r = agrupar({ bajas: [baja({ caducidad: '2027-03-31', origen: 'importado' }), baja()] });
+    expect(r.lotes[0]!.caducidades).toEqual(['2027-03-31']);
+    expect(r.lotes[0]!.movimientos.map((m) => m.importado)).toEqual([true, false]);
+  });
+
   it('no une lotes parecidos, deja «sin lote» al final y enseña todas las caducidades', () => {
     const r = agrupar({
       entradas: [

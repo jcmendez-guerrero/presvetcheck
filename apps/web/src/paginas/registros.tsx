@@ -197,7 +197,20 @@ const PLANTILLAS = {
     'DNI',
     'DIRECCIÓN',
   ],
+  // Motivo: Caducado, Devolución a proveedor, Alerta sanitaria, Rotura, Robo o pérdida u Otro (specs/018).
+  retiradas: [
+    'FECHA',
+    'CÓDIGO NACIONAL',
+    'LOTE',
+    'CADUCIDAD',
+    'UNIDADES',
+    'MOTIVO',
+    'PROVEEDOR',
+    'REFERENCIA ALERTA',
+    'NOTA',
+  ],
 };
+type TipoImportacion = keyof typeof PLANTILLAS;
 
 interface VistaPrevia {
   reconocidas: string[];
@@ -233,7 +246,7 @@ function ImportarAnteriores() {
     queryFn: () => get<Importacion[]>('/api/importaciones'),
     enabled: puede,
   });
-  const [tipo, setTipo] = useState<'entradas' | 'salidas'>('entradas');
+  const [tipo, setTipo] = useState<TipoImportacion>('entradas');
   const [plantilla, setPlantilla] = useState('');
   const [fichero, setFichero] = useState<File | null>(null);
   const [vista, setVista] = useState<VistaPrevia | null>(null);
@@ -266,7 +279,7 @@ function ImportarAnteriores() {
       const r = (await enviar('/api/importaciones')) as { filas: number; omitidas: number };
       setMsg({
         t: 'ok',
-        m: `Importados ${r.filas} medicamento(s)${r.omitidas ? ` (${r.omitidas} fila(s) omitidas por no ser medicamentos)` : ''}. Ya aparecen en los registros e informes como «importado».`,
+        m: `Importados ${r.filas} ${tipo === 'retiradas' ? 'línea(s) de retirada' : 'medicamento(s)'}${r.omitidas ? ` (${r.omitidas} fila(s) omitidas por no ser medicamentos)` : ''}. Ya aparecen en los registros e informes como «importado».`,
       });
       setVista(null);
       setFichero(null);
@@ -290,7 +303,7 @@ function ImportarAnteriores() {
   return (
     <Tarjeta titulo="Importar datos anteriores">
       <p className="mb-3 text-sm text-slate-700">
-        Para incorporar las entradas y salidas que llevabais antes de la app. Usa un Excel (.xlsx) o CSV con
+        Para incorporar las entradas, salidas y retiradas que llevabais antes de la app. Usa un Excel (.xlsx) o CSV con
         las mismas columnas que exporta la app (en cualquier orden). Primero se analiza: cada fila se valida
         contra CIMAVet y se enseñan los errores fila a fila; solo se importa si no hay ninguno. Las filas que
         no son medicamentos se omiten.
@@ -299,18 +312,19 @@ function ImportarAnteriores() {
         <label className="flex flex-col gap-1 text-sm">
           <Etiqueta
             texto="Qué contiene"
-            info="Entradas (compras a proveedores) o salidas (dispensaciones y ventas). Van por separado."
+            info="Entradas (compras a proveedores), salidas (dispensaciones y ventas) o retiradas (caducados, devoluciones, alertas sanitarias…). Van por separado. Las retiradas se agrupan en un albarán por fecha y proveedor y nunca cambian el stock de Siweb360."
           />
           <select
             className="min-h-11 rounded-lg border px-2"
             value={tipo}
             onChange={(e) => {
-              setTipo(e.target.value as 'entradas' | 'salidas');
+              setTipo(e.target.value as TipoImportacion);
               setVista(null);
             }}
           >
             <option value="entradas">Entradas</option>
             <option value="salidas">Salidas</option>
+            <option value="retiradas">Retiradas</option>
           </select>
         </label>
         {tipo === 'salidas' && (

@@ -78,13 +78,14 @@ export function agruparPorLote(o: {
     ...o.bajas.map((b) => ({
       nombre: b.nombre,
       lote: b.lote,
-      caducidad: null,
+      caducidad: b.caducidad ?? null,
       m: {
         ...base,
         fecha: dia(b.fecha),
         tipo: b.tipo === 'BAJA' ? ('baja' as const) : ('anulacion_baja' as const),
         unidades: b.unidades,
         referencia: b.motivo,
+        importado: b.origen === 'importado',
       },
     })),
   ].sort((a, b) => a.m.fecha.localeCompare(b.m.fecha));

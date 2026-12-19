@@ -22,7 +22,7 @@ import { ROLES, exigirMfa, requiereRol, usuario } from '../plugins/auth';
 import { IdParam, RegistrosQuery, ResolverDiscrepanciaDto } from '../schemas';
 import { PendientesService } from '../servicios/pendientes';
 import { ConciliacionService } from '../servicios/conciliacion';
-import { ImportacionesService } from '../servicios/importaciones';
+import { ImportacionesService, type TipoImportacion } from '../servicios/importaciones';
 import { MedicamentosService } from '../servicios/medicamentos';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -303,15 +303,15 @@ export async function rutasRegistros(app: App, d: AppDeps) {
       else if (part.fieldname === 'tipo') tipo = String(part.value);
       else if (part.fieldname === 'plantilla') plantilla = String(part.value) || null;
     }
-    if (tipo !== 'entradas' && tipo !== 'salidas')
-      throw new DomainError('VALIDACION', 'Indica si el fichero es de entradas o de salidas', {
+    if (tipo !== 'entradas' && tipo !== 'salidas' && tipo !== 'retiradas')
+      throw new DomainError('VALIDACION', 'Indica si el fichero es de entradas, de salidas o de retiradas', {
         campo: 'tipo',
       });
     if (plantilla !== null && !['A', 'B', 'C'].includes(plantilla))
       throw new DomainError('VALIDACION', 'Plantilla de salidas no válida', { campo: 'plantilla' });
     if (!fichero)
       throw new DomainError('VALIDACION', 'Adjunta el fichero (Excel o CSV)', { campo: 'fichero' });
-    return { tipo: tipo as 'entradas' | 'salidas', plantilla: plantilla as 'A' | 'B' | 'C' | null, fichero };
+    return { tipo: tipo as TipoImportacion, plantilla: plantilla as 'A' | 'B' | 'C' | null, fichero };
   };
   app.post(
     '/api/importaciones/vista-previa',
@@ -319,7 +319,7 @@ export async function rutasRegistros(app: App, d: AppDeps) {
       preHandler: importa,
       schema: {
         tags: ['importacion'],
-        summary: 'Analiza un fichero de entradas o salidas anteriores (sin guardar)',
+        summary: 'Analiza un fichero de entradas, salidas o retiradas anteriores (sin guardar)',
         consumes: ['multipart/form-data'],
       },
     },
@@ -334,7 +334,7 @@ export async function rutasRegistros(app: App, d: AppDeps) {
       preHandler: importa,
       schema: {
         tags: ['importacion'],
-        summary: 'Importa entradas o salidas anteriores (solo si el fichero no tiene errores)',
+        summary: 'Importa entradas, salidas o retiradas anteriores (solo si el fichero no tiene errores)',
         consumes: ['multipart/form-data'],
       },
     },

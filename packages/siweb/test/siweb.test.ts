@@ -7,9 +7,14 @@ import { eq, like } from 'drizzle-orm';
 import {
   auditEvent,
   distribuidor,
+  movimientoJustificacion,
   outbox,
   recepcion,
   recepcionLinea,
+  retirada,
+  retiradaAnulacion,
+  retiradaLinea,
+  siwebMovimiento,
   siwebTarea,
   siwebVariantMap,
   type DbHandle,
@@ -22,7 +27,15 @@ import { StockService } from '../src/stock';
 import { VariantResolver, similitudNombre } from '../src/mapeo';
 import { IndiceCatalogo } from '../src/indice';
 import { BandejaSiweb, ManualTaskCatalogWriter, SkuReservas, crearCatalogWriter } from '../src/tareas';
-import { MAX_VERIFICACIONES, OutboxService, claveEntrada, exigirEntrada } from '../src/outbox';
+import {
+  MAX_VERIFICACIONES,
+  OPERACION_RETIRADA,
+  OutboxService,
+  claveEntrada,
+  claveRetirada,
+  exigirEntrada,
+  exigirOperacion,
+} from '../src/outbox';
 import {
   LecturaTicketsIncompleta,
   NotConfiguredSalesMovementsSource,
@@ -986,6 +999,273 @@ describe('outbox de entradas (SPEC §5.2.4–5.2.5)', () => {
         svc('entries_only').cerrar(a.fila.id, 'revisado', 'dev-empleado', 'Otra vez'),
       ).rejects.toThrow(/Solo se cierran/);
     });
+  });
+});
+
+describe('outbox de retiradas (constitución 1.2.0, specs/018)', () => {
+  const CN_RET = '579990';
+  let sec = 0;
+  beforeAll(async () => {
+    await h.db.insert(siwebVariantMap).values({ cn: CN_RET, variantId: 9050, metodo: 'manual' });
+  });
+  /** Retirada con una línea marcada (CADUCADO), otra marcada de robo y otra sin marcar; `cn` sin mapear opcional. */
+  async function nuevaRetirada(cn = CN_RET) {
+    sec++;
+    const [r] = await h.db
+      .insert(retirada)
+      .values({
+        anio: 2026,
+        secuencia: sec,
+        numero: `RET-2026-${String(sec).padStart(4, '0')}`,
+        fecha: '2026-10-14',
+        creadaPor: 'dev-empleado',
+        confirmadaAt: new Date(),
+      })
+      .returning();
+    const base = { retiradaId: r!.id, cn, nombre: 'X', caducidad: '2026-11-30', origenDatos: 'manual' };
+    await h.db.insert(retiradaLinea).values([
+      { ...base, numero: 1, lote: 'R1', unidades: 2, motivo: 'CADUCADO', actualizarStock: true },
+      { ...base, numero: 2, lote: 'R2', unidades: 1, motivo: 'ROBO_PERDIDA', actualizarStock: true },
+      { ...base, numero: 3, lote: 'R3', unidades: 1, motivo: 'ROTURA', actualizarStock: false },
+    ]);
+    return r!.id;
+  }
+  type Modo = 'off' | 'entries_only' | 'entries_and_withdrawals';
+  const svc = (modo: Modo, o: { salida?: Date | null; now?: () => Date } = {}) =>
+    new OutboxService(
+      h.db,
+      client({ timeoutMs: 30 }),
+      {
+        modo,
+        almacenId: async () => 21,
+        pruebaVigente: async () => new Date(),
+        pruebaSalidaVigente: async () => (o.salida === undefined ? new Date() : o.salida),
+      },
+      { log: () => {}, ...(o.now ? { now: o.now } : {}) },
+    );
+  const filasDe = (id: string) =>
+    h.db
+      .select()
+      .from(outbox)
+      .where(like(outbox.idempotencyKey, `MMX-RET-${id}-%`))
+      .orderBy(outbox.idempotencyKey);
+  const encolar = (modo: Modo, id: string) => h.db.transaction((tx) => svc(modo).encolarRetirada(tx, id));
+
+  it('entries_only (y off) nunca encola salidas', async () => {
+    const id = await nuevaRetirada();
+    expect(await encolar('entries_only', id)).toMatchObject({ encoladas: 0, escrituraDesactivada: true });
+    expect(await encolar('off', id)).toMatchObject({ encoladas: 0, escrituraDesactivada: true });
+    expect(await filasDe(id)).toEqual([]);
+  });
+
+  it('entries_and_withdrawals: solo las marcadas, delta negativo, lote, caducidad, motivo y clave en notes', async () => {
+    const enviados: unknown[] = [];
+    server.use(
+      http.post(`${BASE}inventory/stock/adjustments`, async ({ request }) => {
+        enviados.push(await request.json());
+        return HttpResponse.json(fx('doc-adjustment.json'));
+      }),
+    );
+    const id = await nuevaRetirada();
+    expect(await encolar('entries_and_withdrawals', id)).toEqual({
+      encoladas: 2,
+      noEncoladas: [],
+      escrituraDesactivada: false,
+    });
+    expect(await svc('entries_and_withdrawals').despachar()).toMatchObject({ sent: 2 });
+    expect(enviados).toEqual([
+      {
+        variant_id: 9050,
+        warehouse_id: 21,
+        quantity: -2,
+        mode: 'delta',
+        reason: 'expiry',
+        batch_number: 'R1',
+        expiry_date: '2026-11-30',
+        notes: claveRetirada(id, 1),
+      },
+      expect.objectContaining({ quantity: -1, reason: 'theft', notes: claveRetirada(id, 2) }),
+    ]);
+  });
+
+  it('código nacional sin variante enlazada → no se encola y se devuelve para recordarlo', async () => {
+    const id = await nuevaRetirada('579991');
+    const r = await encolar('entries_and_withdrawals', id);
+    expect(r.encoladas).toBe(0);
+    expect(r.noEncoladas).toHaveLength(2);
+  });
+
+  it('sin prueba con la salida comprobada no se envía; con entries_only tampoco lo ya encolado', async () => {
+    const id = await nuevaRetirada();
+    await encolar('entries_and_withdrawals', id);
+    expect(await svc('entries_and_withdrawals', { salida: null }).despachar()).toMatchObject({ sent: 0 });
+    expect(await svc('entries_only').despachar()).toMatchObject({ sent: 0 });
+    expect((await filasDe(id)).map((f) => f.status)).toEqual(['pending', 'pending']);
+  });
+
+  it('timeout → needs_reconciliation sin reenvío; 409 → failed SIWEB_STOCK_ILIMITADO', async () => {
+    const id = await nuevaRetirada();
+    let llamadas = 0;
+    server.use(
+      http.post(`${BASE}inventory/stock/adjustments`, async ({ request }) => {
+        const b = (await request.json()) as { notes: string };
+        if (b.notes.includes(id)) llamadas++;
+        if (b.notes.endsWith('-L2'))
+          return HttpResponse.json({ success: false, message: 'infinite' }, { status: 409 });
+        await delay(200);
+        return HttpResponse.json(fx('doc-adjustment.json'));
+      }),
+    );
+    await encolar('entries_and_withdrawals', id);
+    await svc('entries_and_withdrawals').despachar();
+    await svc('entries_and_withdrawals').despachar();
+    expect(llamadas).toBe(2);
+    const [l1, l2] = await filasDe(id);
+    expect(l1).toMatchObject({ status: 'needs_reconciliation', operation: OPERACION_RETIRADA });
+    expect(l2).toMatchObject({ status: 'failed', lastError: 'SIWEB_STOCK_ILIMITADO' });
+  });
+
+  it('una salida en cola se saca de ella para darla a mano y no se envía; si se está enviando, no', async () => {
+    const id = await nuevaRetirada();
+    await encolar('entries_and_withdrawals', id);
+    const [l1, l2] = await filasDe(id);
+    const s = svc('entries_and_withdrawals');
+    await expect(s.cerrar(l1!.id, 'revisado', 'dev-empleado', 'Comprobado')).rejects.toThrow(/revisión/);
+    await h.db.update(outbox).set({ lockedAt: new Date() }).where(eq(outbox.id, l2!.id));
+    await expect(s.cerrar(l2!.id, 'resuelto_a_mano', 'dev-empleado', 'A mano')).rejects.toThrow(/revisión/);
+    await s.cerrar(l1!.id, 'resuelto_a_mano', 'dev-empleado', 'A mano');
+    let llamadas = 0;
+    server.use(
+      http.post(`${BASE}inventory/stock/adjustments`, async ({ request }) => {
+        if (((await request.json()) as { notes: string }).notes.includes(id)) llamadas++;
+        return HttpResponse.json(fx('doc-adjustment.json'));
+      }),
+    );
+    await s.despachar();
+    expect(llamadas).toBe(0);
+    expect((await filasDe(id)).map((f) => f.status)).toEqual(['resolved_manually', 'pending']);
+  });
+
+  it('«Sí se aplicó» en una retirada queda resuelta a mano: la pudo dar una persona y se tiene que vincular', async () => {
+    const id = await nuevaRetirada();
+    await encolar('entries_and_withdrawals', id);
+    const [f] = await filasDe(id);
+    await h.db.update(outbox).set({ status: 'needs_reconciliation' }).where(eq(outbox.id, f!.id));
+    await svc('entries_and_withdrawals').resolver(f!.id, 'confirmar_aplicada', 'dev-admin', 'Visto');
+    expect((await filasDe(id))[0]!.status).toBe('resolved_manually');
+    await h.db.delete(outbox).where(like(outbox.idempotencyKey, `MMX-RET-${id}-%`));
+  });
+
+  it('una salida fallida de una retirada anulada no se puede reenviar; una vigente sí', async () => {
+    const anulada = await nuevaRetirada();
+    const vigente = await nuevaRetirada();
+    for (const id of [anulada, vigente]) await encolar('entries_and_withdrawals', id);
+    await h.db
+      .insert(retiradaAnulacion)
+      .values({ retiradaId: anulada, motivo: 'Error', actor: 'dev-empleado', at: new Date() });
+    const [a] = await filasDe(anulada);
+    const [v] = await filasDe(vigente);
+    for (const f of [a!, v!]) await h.db.update(outbox).set({ status: 'failed' }).where(eq(outbox.id, f.id));
+    const s = svc('entries_and_withdrawals');
+    await expect(s.resolver(a!.id, 'reenviar', 'dev-admin', 'Otra vez')).rejects.toThrow(/anulada/);
+    expect((await filasDe(anulada))[0]!.status).toBe('failed');
+    // Su salida ya está vinculada a un movimiento de Siweb360: reenviarla la daría dos veces.
+    const [, v2] = await filasDe(vigente);
+    await h.db.update(outbox).set({ status: 'failed' }).where(eq(outbox.id, v2!.id));
+    await h.db.insert(siwebMovimiento).values({
+      id: 79001,
+      variantId: 9050,
+      cn: CN_RET,
+      warehouseId: 21,
+      quantity: -1,
+      reason: 'theft',
+      createdAtSiweb: new Date(),
+      leidoAt: new Date(),
+    });
+    await h.db.insert(movimientoJustificacion).values({
+      movimientoId: 79001,
+      tipo: 'AUTO_RETIRADA',
+      retiradaLineaId: v2!.entidadId,
+      actor: 'sales-reconciliation',
+      at: new Date(),
+    });
+    await expect(s.resolver(v2!.id, 'reenviar', 'dev-admin', 'Otra vez')).rejects.toThrow(/ya salieron/);
+    await s.resolver(v!.id, 'reenviar', 'dev-admin', 'Otra vez');
+    expect((await filasDe(vigente))[0]!.status).toBe('pending');
+    await h.db.delete(outbox).where(like(outbox.idempotencyKey, 'MMX-RET-%'));
+  });
+
+  it('un envío dudoso se verifica en el historial con el motivo de la retirada', async () => {
+    const t0 = new Date();
+    server.use(
+      http.post(`${BASE}inventory/stock/adjustments`, () => new HttpResponse(null, { status: 502 })),
+    );
+    const id = await nuevaRetirada();
+    await encolar('entries_and_withdrawals', id);
+    await svc('entries_and_withdrawals', { now: () => t0 }).despachar();
+    const claves = (await filasDe(id)).map((f) => f.idempotencyKey);
+    server.use(
+      http.get(`${BASE}inventory/movements`, ({ request }) => {
+        const reason = new URL(request.url).searchParams.get('reason');
+        return HttpResponse.json({
+          success: true,
+          data: claves.map((n, i) => ({ id: 71000 + i, variant_id: 9050, quantity: -1, reason, notes: n })),
+        });
+      }),
+    );
+    const r = await svc('entries_and_withdrawals', {
+      now: () => new Date(t0.getTime() + 11 * 60_000),
+    }).verificarDudosos();
+    expect(r.verificadas).toBeGreaterThanOrEqual(1);
+    // Cada clave consta una vez con el motivo de su línea (expiry, theft).
+    expect((await filasDe(id)).map((f) => f.status)).toEqual(['sent', 'sent']);
+  });
+
+  it.each<[string, Parameters<typeof exigirOperacion>]>([
+    [
+      'una dispensación (venta) nunca',
+      [
+        OPERACION_RETIRADA,
+        { variant_id: 1, warehouse_id: 1, quantity: -1, reason: 'sale_shipment', notes: 'MMX-RET-x-L1' },
+        'entries_and_withdrawals',
+      ],
+    ],
+    [
+      'una retirada con entries_only',
+      [
+        OPERACION_RETIRADA,
+        { variant_id: 1, warehouse_id: 1, quantity: -1, reason: 'expiry', notes: 'MMX-RET-x-L1' },
+        'entries_only',
+      ],
+    ],
+    [
+      'una retirada sin la clave MMX-RET',
+      [
+        OPERACION_RETIRADA,
+        { variant_id: 1, warehouse_id: 1, quantity: -1, reason: 'expiry', notes: 'otra' },
+        'entries_and_withdrawals',
+      ],
+    ],
+    [
+      'una retirada positiva',
+      [
+        OPERACION_RETIRADA,
+        { variant_id: 1, warehouse_id: 1, quantity: 1, reason: 'expiry', notes: 'MMX-RET-x-L1' },
+        'entries_and_withdrawals',
+      ],
+    ],
+    [
+      'otra operación con delta negativo',
+      [
+        'stock_adjustment_sale',
+        { variant_id: 1, warehouse_id: 1, quantity: -1, reason: 'expiry', notes: 'MMX-RET-x-L1' },
+        'entries_and_withdrawals',
+      ],
+    ],
+  ])('la guarda rechaza %s', (_, args) => {
+    expect(() => exigirOperacion(...args)).toThrow(
+      expect.objectContaining({ code: 'SIWEB_SALIDAS_PROHIBIDAS' }),
+    );
   });
 });
 

@@ -9,6 +9,7 @@ import {
   Home,
   MessageSquare,
   Package,
+  PackageMinus,
   Search,
   Settings,
   ShoppingBag,
@@ -84,6 +85,13 @@ export const SECCIONES_NAVEGACION: SeccionNavegacion[] = [
         a: '/recepciones',
         icono: Package,
         roles: ['empleado', 'veterinaria_responsable'],
+      },
+      {
+        id: 'retiradas',
+        texto: 'Retiradas',
+        a: '/retiradas',
+        icono: PackageMinus,
+        roles: ['empleado', 'veterinaria_responsable', 'admin'],
       },
       {
         id: 'pendientes',

@@ -88,6 +88,16 @@ describe('loadConfig', () => {
         .SIWEB_STOCK_WRITE_MODE,
     ).toBe('entries_only');
     expect(loadConfig({ ...prod, SIWEB_STOCK_WRITE_MODE: 'off' }).ENTRY_CUTOVER_DATE).toBeUndefined();
+    expect(() => loadConfig({ ...prod, SIWEB_STOCK_WRITE_MODE: 'entries_and_withdrawals' })).toThrow(
+      /ENTRY_CUTOVER_DATE/,
+    );
+    expect(
+      loadConfig({
+        ...prod,
+        SIWEB_STOCK_WRITE_MODE: 'entries_and_withdrawals',
+        ENTRY_CUTOVER_DATE: '2026-12-01',
+      }).SIWEB_STOCK_WRITE_MODE,
+    ).toBe('entries_and_withdrawals');
     // Fuera de producción no se exige.
     expect(loadConfig({ ...base, SIWEB_STOCK_WRITE_MODE: 'entries_only' }).SIWEB_STOCK_WRITE_MODE).toBe(
       'entries_only',
@@ -112,5 +122,12 @@ describe('loadConfig', () => {
     expect(c.SIWEB_WAREHOUSE_ID).toBe(14);
     expect(c.CIMAVET_RPS).toBe(2);
     expect(() => loadConfig({ ...base, CIMAVET_RPS: 'x' })).toThrow(/no es un número/);
+  });
+
+  it('plazo de vinculación de retiradas: 7 por defecto, entero ≥ 1 (specs/018)', () => {
+    expect(loadConfig(base).WITHDRAWAL_LINK_WINDOW_DAYS).toBe(7);
+    expect(loadConfig({ ...base, WITHDRAWAL_LINK_WINDOW_DAYS: '3' }).WITHDRAWAL_LINK_WINDOW_DAYS).toBe(3);
+    expect(() => loadConfig({ ...base, WITHDRAWAL_LINK_WINDOW_DAYS: '0' })).toThrow(/≥ 1/);
+    expect(() => loadConfig({ ...base, WITHDRAWAL_LINK_WINDOW_DAYS: '1.5' })).toThrow();
   });
 });

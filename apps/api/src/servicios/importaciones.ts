@@ -1,10 +1,31 @@
 import { desc, eq } from 'drizzle-orm';
-import { appendAudit, entradaImportada, importacion, salidaImportada } from '@mmx/db';
-import { analizarEntradas, analizarSalidas, leerHoja, sha256 } from '@mmx/reports';
+import {
+  appendAudit,
+  distribuidor,
+  entradaImportada,
+  importacion,
+  retirada,
+  retiradaAnulacion,
+  salidaImportada,
+} from '@mmx/db';
+import {
+  agruparRetiradas,
+  analizarEntradas,
+  analizarRetiradas,
+  analizarSalidas,
+  leerHoja,
+  sha256,
+  type RetiradaImportada,
+} from '@mmx/reports';
 import { aplicarDatosCimavet, datosCimavetImportacion, llevaMarca } from '@mmx/cimavet';
-import { DomainError } from '@mmx/shared';
+import { DomainError, LineaRetiradaBody, normalizeText, type ProveedorRetirada } from '@mmx/shared';
 import { ahoraDe, type AppDeps } from '../deps';
 import type { ContextoPeticion } from './recetas';
+import { RetiradasService } from './retiradas';
+
+export type TipoImportacion = 'entradas' | 'salidas' | 'retiradas';
+/** Fila de retirada ya resuelta: CIMAVet comprobado y caducidad/proveedor completados (specs/018). */
+type FilaRetirada = { fila: number; fecha: string; proveedor: string | null; linea: LineaRetiradaBody };
 
 type FilaMedicamento = {
   fila: number;
@@ -84,6 +105,84 @@ export class ImportacionesService {
     return { filas: out, errores, avisos, omitidas };
   }
 
+  /**
+   * Retiradas (specs/018, R10): el código nacional tiene que estar en CIMAVet; la caducidad o el proveedor que
+   * falten se toman del registro de entradas para ese lote (con aviso); una devolución sin proveedor es un error.
+   * Nunca escriben stock (sin casilla).
+   */
+  private async validarRetiradas(filas: RetiradaImportada[]) {
+    const svc = new RetiradasService(this.d);
+    const dists = new Map(
+      (await this.d.db.select({ id: distribuidor.id, nombre: distribuidor.nombre }).from(distribuidor)).map(
+        (x) => [normalizeText(x.nombre), x],
+      ),
+    );
+    const lotesPorCn = new Map<string, Awaited<ReturnType<RetiradasService['lotesConocidos']>> | null>();
+    const out: FilaRetirada[] = [];
+    const errores: Incidencias = [];
+    const avisos: Incidencias = [];
+    for (const f of filas) {
+      if (!lotesPorCn.has(f.cn))
+        lotesPorCn.set(
+          f.cn,
+          await svc.presentacion(f.cn).then(
+            () => svc.lotesConocidos(f.cn),
+            () => null,
+          ),
+        );
+      const lotes = lotesPorCn.get(f.cn);
+      if (!lotes) {
+        errores.push({ fila: f.fila, mensajes: [`El código nacional ${f.cn} no está en CIMAVet: revísalo`] });
+        continue;
+      }
+      const conocido = lotes.get(f.lote.trim().toLowerCase());
+      const av: string[] = [];
+      let caducidad = f.caducidad;
+      if (!caducidad && conocido) {
+        caducidad = conocido.caducidad;
+        av.push(`Caducidad tomada del registro de entradas (${caducidad})`);
+      }
+      let proveedor: ProveedorRetirada = null;
+      let nombre: string | null = null;
+      if (f.proveedor) {
+        const d = dists.get(normalizeText(f.proveedor));
+        proveedor = d ? { distribuidorId: d.id } : { texto: f.proveedor };
+        nombre = d?.nombre ?? f.proveedor;
+      } else if (conocido?.proveedores.length === 1) {
+        const p = conocido.proveedores[0]!;
+        proveedor = p.id ? { distribuidorId: p.id } : { texto: p.nombre };
+        nombre = p.nombre;
+        av.push(`Proveedor tomado del registro de entradas (${p.nombre})`);
+      }
+      const m: string[] = [];
+      if (!caducidad) m.push('Falta la caducidad y el lote no está en el registro de entradas');
+      if (f.motivo === 'DEVOLUCION_PROVEEDOR' && !proveedor)
+        m.push(
+          'Una devolución a proveedor necesita el proveedor (no viene en el fichero ni en las entradas)',
+        );
+      const linea = LineaRetiradaBody.safeParse({
+        cn: f.cn,
+        lote: f.lote,
+        caducidad: caducidad ?? '',
+        unidades: f.unidades,
+        motivo: f.motivo,
+        ...(f.referenciaAlerta ? { referenciaAlerta: f.referenciaAlerta } : {}),
+        ...(f.nota ? { nota: f.nota } : {}),
+        proveedor,
+        actualizarStock: false,
+      });
+      if (!m.length && !linea.success)
+        m.push(...linea.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`));
+      if (m.length || !linea.success) {
+        errores.push({ fila: f.fila, mensajes: m });
+        continue;
+      }
+      if (av.length) avisos.push({ fila: f.fila, mensajes: av });
+      out.push({ fila: f.fila, fecha: f.fecha, proveedor: nombre, linea: linea.data });
+    }
+    return { filas: out, errores, avisos };
+  }
+
   private async hoja(fichero: { nombre: string; bytes: Uint8Array }) {
     if (!/\.(xlsx|csv)$/i.test(fichero.nombre))
       throw new DomainError('VALIDACION', 'El fichero debe ser Excel (.xlsx) o CSV', { campo: 'fichero' });
@@ -104,11 +203,25 @@ export class ImportacionesService {
 
   /** Formato del fichero (pura) y después CIMAVet. Las filas ya con error de formato no se consultan. */
   private async analizar(
-    tipo: 'entradas' | 'salidas',
+    tipo: TipoImportacion,
     fichero: { nombre: string; bytes: Uint8Array },
     plantilla: 'A' | 'B' | 'C' | null,
   ) {
     const h = await this.hoja(fichero);
+    if (tipo === 'retiradas') {
+      const r = analizarRetiradas(h.cabecera, h.filas);
+      const v = await this.validarRetiradas(r.filas);
+      return {
+        reconocidas: r.reconocidas,
+        ignoradas: r.ignoradas,
+        ent: null,
+        sal: null,
+        ret: v.filas,
+        errores: [...r.errores, ...v.errores].sort((a, b) => a.fila - b.fila),
+        avisos: v.avisos,
+        omitidas: [] as { fila: number; nombre: string }[],
+      };
+    }
     const ent = tipo === 'entradas' ? analizarEntradas(h.cabecera, h.filas) : null;
     const sal = tipo === 'salidas' ? analizarSalidas(h.cabecera, h.filas, plantilla) : null;
     const base = (ent ?? sal)!;
@@ -121,6 +234,7 @@ export class ImportacionesService {
       ignoradas: base.ignoradas,
       ent: vEnt?.filas ?? null,
       sal: vSal?.filas ?? null,
+      ret: null,
       errores,
       avisos: v.avisos,
       omitidas: v.omitidas,
@@ -132,12 +246,13 @@ export class ImportacionesService {
    * omitidas (no son medicamentos) y una muestra (sin datos del propietario).
    */
   async vistaPrevia(
-    tipo: 'entradas' | 'salidas',
+    tipo: TipoImportacion,
     fichero: { nombre: string; bytes: Uint8Array },
     plantilla: 'A' | 'B' | 'C' | null,
   ) {
     const a = await this.analizar(tipo, fichero, plantilla);
-    const filas: object[] = a.ent ?? a.sal ?? [];
+    const filas: object[] =
+      a.ent ?? a.sal ?? a.ret?.map(({ linea, ...r }) => ({ ...r, ...linea, proveedor: r.proveedor })) ?? [];
     const muestra = filas
       .slice(0, MUESTRA)
       .map((f) =>
@@ -159,7 +274,7 @@ export class ImportacionesService {
   }
 
   async importar(
-    tipo: 'entradas' | 'salidas',
+    tipo: TipoImportacion,
     fichero: { nombre: string; bytes: Uint8Array },
     plantilla: 'A' | 'B' | 'C' | null,
     c: ContextoPeticion,
@@ -168,7 +283,7 @@ export class ImportacionesService {
     const ent = a.ent ? { filas: a.ent } : null;
     const sal = a.sal ? { filas: a.sal } : null;
     const errores = a.errores;
-    const n = ent?.filas.length ?? sal?.filas.length ?? 0;
+    const n = ent?.filas.length ?? sal?.filas.length ?? a.ret?.length ?? 0;
     if (errores.length)
       throw new DomainError(
         'VALIDACION',
@@ -190,6 +305,18 @@ export class ImportacionesService {
         `Este fichero ya se importó el ${repetida.createdAt.toLocaleDateString('es-ES', { timeZone: 'Europe/Madrid' })}`,
       );
     const cf = this.d.cipher;
+    // Retiradas: una por (FECHA, PROVEEDOR), preparadas (CIMAVet, caducidad) antes de abrir la transacción.
+    const retiradas = new RetiradasService(this.d);
+    const grupos: { fecha: string; lineas: Awaited<ReturnType<RetiradasService['prepararLineas']>> }[] = [];
+    for (const g of a.ret ? agruparRetiradas(a.ret, (r) => r.proveedor) : [])
+      grupos.push({
+        fecha: g[0]!.fecha,
+        lineas: await retiradas.prepararLineas(
+          g.map((r) => r.linea),
+          { conStock: false },
+        ),
+      });
+    const ahora = ahoraDe(this.d);
     const id = await this.d.db.transaction(async (tx) => {
       const [imp] = await tx
         .insert(importacion)
@@ -199,10 +326,19 @@ export class ImportacionesService {
           sha256: hash,
           filas: n,
           creadaPor: c.usuario.id,
-          createdAt: ahoraDe(this.d),
+          createdAt: ahora,
         })
         .returning();
       const impId = imp!.id;
+      for (const g of grupos)
+        await retiradas.insertar(tx, {
+          fecha: g.fecha,
+          nota: null,
+          importacionId: impId,
+          actor: c.usuario.id,
+          ahora,
+          lineas: g.lineas,
+        });
       const lote = 500;
       if (ent) {
         for (let i = 0; i < ent.filas.length; i += lote)
@@ -227,7 +363,13 @@ export class ImportacionesService {
         accion: 'importar_registros',
         entidad: 'importacion',
         entidadId: impId,
-        despues: { tipo, filas: n, omitidas: a.omitidas.length, sha256: hash },
+        despues: {
+          tipo,
+          filas: n,
+          omitidas: a.omitidas.length,
+          sha256: hash,
+          ...(grupos.length ? { retiradas: grupos.length } : {}),
+        },
         ip: c.ip,
         userAgent: c.userAgent,
       });
@@ -254,6 +396,17 @@ export class ImportacionesService {
         .update(importacion)
         .set({ anuladaAt: ahoraDe(this.d), anuladaPor: c.usuario.id, motivoAnulacion: motivo.trim() })
         .where(eq(importacion.id, id));
+      // Retiradas importadas: una anulación por cada una que siga vigente (nunca se borran).
+      if (imp.tipo === 'retiradas') {
+        const suyas = await tx
+          .select({ id: retirada.id, anulada: retiradaAnulacion.id })
+          .from(retirada)
+          .leftJoin(retiradaAnulacion, eq(retiradaAnulacion.retiradaId, retirada.id))
+          .where(eq(retirada.importacionId, id));
+        const svc = new RetiradasService(this.d);
+        for (const r of suyas.filter((x) => !x.anulada))
+          await svc.anular(r.id, `Importación anulada: ${motivo.trim()}`, c, { tx, importacionId: id });
+      }
       await appendAudit(tx, {
         actor: c.usuario.id,
         accion: 'anular_importacion',
