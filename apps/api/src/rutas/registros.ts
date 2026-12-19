@@ -8,6 +8,7 @@ import {
 import {
   aCsv,
   aXlsx,
+  agruparPorLote,
   tablaEntradas,
   tablaMovimientos,
   tablaBajas,
@@ -22,9 +23,10 @@ import { IdParam, RegistrosQuery, ResolverDiscrepanciaDto } from '../schemas';
 import { PendientesService } from '../servicios/pendientes';
 import { ConciliacionService } from '../servicios/conciliacion';
 import { ImportacionesService } from '../servicios/importaciones';
+import { MedicamentosService } from '../servicios/medicamentos';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { IsoDate } from '@mmx/shared';
+import { IsoDate, type FichaMedicamento } from '@mmx/shared';
 import { RegistrosService } from '@mmx/reports';
 import { ctx, enviarFichero, type App } from './comun';
 
@@ -224,6 +226,66 @@ export async function rutasRegistros(app: App, d: AppDeps) {
           aCsv(t),
         );
       return { tablas: [t] };
+    },
+  );
+
+  // Ficha de un medicamento (specs/020): catálogo local y movimientos del periodo, nunca datos del propietario.
+  const med = new MedicamentosService(d);
+  app.get(
+    '/api/registros/medicamento/:cn',
+    {
+      preHandler: lectura,
+      schema: {
+        tags: ['registros'],
+        summary: 'Datos de un medicamento y sus movimientos del periodo por lote',
+        params: z.object({ cn: z.string().regex(/^\d{6,7}$/) }),
+        querystring: z.object({ desde: IsoDate, hasta: IsoDate }),
+      },
+    },
+    async (req): Promise<FichaMedicamento> => {
+      const { desde, hasta } = req.query;
+      // El 7.º dígito es de control: el medicamento lo identifican los seis primeros.
+      const cn = req.params.cn.slice(0, 6);
+      const suyo = (x: { cn: string | null }) => x.cn?.trim().slice(0, 6) === cn;
+      const resumen = await med.resumen(cn);
+      const info = resumen && (await med.info(resumen.nregistro));
+      // Las mismas consultas que los registros, para que los totales no puedan discrepar (SC-005).
+      // shortcut: lee el periodo entero para un medicamento; filtrar por código en SQL si un año resulta lento.
+      const [entradas, salidas, bajas, psicotropos] = await Promise.all([
+        reg.entradas(desde, hasta),
+        reg.salidas(desde, hasta, { incluirPropietario: false, dniCompleto: false }),
+        reg.bajas(desde, hasta),
+        // Las altas justificadas solo constan en el registro de psicótropos (DUDA-30).
+        info?.psicotropo ? reg.psicotropos(desde, hasta) : [],
+      ]);
+      const { nombre, lotes, totales } = agruparPorLote({
+        entradas: entradas.filter(suyo),
+        salidas: salidas.filter(suyo),
+        bajas: bajas.filter(suyo),
+        altas: psicotropos.filter((m) => suyo(m) && (m.tipo === 'ALTA' || m.tipo === 'ANULACIÓN ALTA')),
+      });
+      if (!resumen && !lotes.length) throw new DomainError('NO_ENCONTRADO');
+      return {
+        cn,
+        desde,
+        hasta,
+        nombre: resumen?.presentacion ?? nombre ?? '',
+        catalogo:
+          resumen && info
+            ? {
+                nregistro: resumen.nregistro,
+                principiosActivos: resumen.principiosActivos,
+                forma: resumen.forma,
+                labtitular: resumen.labtitular,
+                receta: info.receta,
+                psicotropo: info.psicotropo,
+                estupefaciente: info.estupefaciente,
+                actualizadoAt: info.fetchedAt.toISOString(),
+              }
+            : null,
+        lotes,
+        totales,
+      };
     },
   );
 

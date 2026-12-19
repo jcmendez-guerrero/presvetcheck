@@ -41,4 +41,17 @@ test('receta de compañía completa hasta la dispensación', async ({ page }) =>
 
   await expect(page.getByRole('heading', { name: 'Dispensación registrada' })).toBeVisible();
   await expect(page.locator('[data-recordatorio="tpv"]')).toContainText('CLV-2611');
+
+  // Registros (specs/020): la salida recién registrada y la ficha de su medicamento, con la API real.
+  await page.goto('/registros');
+  await page.getByRole('button', { name: 'Ver salidas' }).click();
+  await page.getByLabel('Buscar en toda la tabla').fill('clv-2611');
+  await page
+    .getByRole('button', { name: /^Ver medicamento/ })
+    .first()
+    .click();
+  const ficha = page.getByRole('dialog', { name: 'Ficha del medicamento' });
+  await expect(ficha).toContainText('1868 ESP');
+  await expect(ficha.getByRole('heading', { name: 'Lote CLV-2611' })).toBeVisible();
+  await expect(ficha).toContainText('Salida con receta');
 });
