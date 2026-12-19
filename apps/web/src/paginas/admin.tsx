@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { ApiError, get, post, put } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { fecha } from '../lib/textos';
 import { Pagina } from '../componentes/layout';
-import type { ConsumoMesDto } from '@mmx/shared';
+import { catalogoErrores, type ConsumoMesDto } from '@mmx/shared';
 import { Boton, Campo, Mensaje, Tarjeta } from '../componentes/ui';
 
 const PESTANAS = [
@@ -19,6 +20,34 @@ const PESTANAS = [
   'CIMAVet',
   'Asistente',
 ] as const;
+
+interface Tarea {
+  id: string;
+  tipo: string;
+  /** Nulo en las tareas de «otros productos» (codigo_barras, iva). */
+  cn: string | null;
+  propuesta: Record<string, string | number | null>;
+}
+function textoTarea({ tipo, cn, propuesta: p }: Tarea) {
+  const sku = <strong>{p.sku ?? p.skuNuevo}</strong>;
+  if (tipo === 'codigo_barras')
+    return (
+      <>
+        Añadir código de barras <strong>{p.ean}</strong> a {sku}
+      </>
+    );
+  if (tipo === 'iva')
+    return (
+      <>
+        Cambiar el IVA de {sku} a {p.ivaPct} %{p.ivaSiweb !== null && ` (ahora tiene ${p.ivaSiweb} %)`}
+      </>
+    );
+  return (
+    <>
+      {tipo === 'crear' ? 'Crear' : 'Renombrar'} · CN {cn} · SKU {sku} · {p.nombre ?? p.nombreNuevo}
+    </>
+  );
+}
 
 /** Administración (SPEC §8.11). */
 export function Admin() {
@@ -289,13 +318,24 @@ function Exclusiones() {
   );
 }
 
-function Siweb() {
+export function Siweb() {
   const q = useQuery({
     queryKey: ['tareas'],
+    queryFn: () => get<Tarea[]>('/api/admin/tareas-siweb'),
+  });
+  const sinSku = useQuery({
+    queryKey: ['productos-sin-sku'],
     queryFn: () =>
-      get<Array<{ id: string; tipo: string; cn: string; propuesta: Record<string, string> }>>(
-        '/api/admin/tareas-siweb',
-      ),
+      get<
+        Array<{
+          id: string;
+          nombre: string;
+          unidades: number;
+          recepcionId: string;
+          albaran: string | null;
+          fechaCompra: string;
+        }>
+      >('/api/admin/productos-sin-sku'),
   });
   const [cn, setCn] = useState('');
   const [sku, setSku] = useState('');
@@ -343,16 +383,12 @@ function Siweb() {
         <ul className="divide-y">
           {q.data?.map((t) => (
             <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-              <span>
-                {t.tipo === 'crear' ? 'Crear' : 'Renombrar'} · CN {t.cn} · SKU{' '}
-                <strong>{t.propuesta.sku ?? t.propuesta.skuNuevo}</strong> ·{' '}
-                {t.propuesta.nombre ?? t.propuesta.nombreNuevo}
-              </span>
+              <span>{textoTarea(t)}</span>
               <span className="flex gap-2">
                 <Boton
                   variante="secundario"
                   onClick={() =>
-                    void navigator.clipboard?.writeText(t.propuesta.sku ?? t.propuesta.skuNuevo ?? '')
+                    void navigator.clipboard?.writeText(String(t.propuesta.sku ?? t.propuesta.skuNuevo ?? ''))
                   }
                 >
                   Copiar SKU
@@ -365,6 +401,21 @@ function Siweb() {
           ))}
         </ul>
       </Tarjeta>
+      {!!sinSku.data?.length && (
+        <Tarjeta titulo="Otros productos recibidos sin SKU">
+          <p className="text-sm">Elige su SKU en la recepción para enviar a Siweb360 su stock o su coste.</p>
+          <ul className="divide-y">
+            {sinSku.data.map((l) => (
+              <li key={l.id} className="py-2">
+                {l.nombre} · {l.unidades} uds. ·{' '}
+                <Link to="/recepciones/$id" params={{ id: l.recepcionId }} className="text-marca underline">
+                  Recepción {l.albaran ?? ''} del {fecha(l.fechaCompra)}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Tarjeta>
+      )}
     </>
   );
 }
@@ -562,6 +613,7 @@ export function Outbox() {
           status: string;
           lastError: string | null;
           operation: string;
+          payload?: { sku?: string | null; barcode?: string };
           distribuidor: { id: string; nombre: string; cif: string | null } | null;
           stockActual: { total_on_hand?: number } | null;
           proximaComprobacion: string | null;
@@ -578,7 +630,9 @@ export function Outbox() {
           <li key={o.id} className="py-2">
             <p>
               {o.idempotencyKey} · <strong>{TEXTO_ENVIO[o.status] ?? o.status}</strong>{' '}
-              {o.lastError && o.status !== 'needs_supplier' && `· ${o.lastError}`}
+              {o.lastError &&
+                o.status !== 'needs_supplier' &&
+                `· ${catalogoErrores[o.lastError] ?? o.lastError}`}
             </p>
             {o.status === 'needs_supplier' && o.distribuidor && (
               <>
@@ -600,9 +654,11 @@ export function Outbox() {
                 <p className="text-sm">
                   {o.operation === 'siweb_actualizar_coste_proveedor'
                     ? 'Comprueba en Siweb360 el coste de este proveedor para el producto.'
-                    : typeof o.stockActual?.total_on_hand === 'number'
-                      ? `Stock que tiene ahora Siweb360: ${o.stockActual.total_on_hand}`
-                      : 'No se ha podido leer el stock actual en Siweb360.'}
+                    : o.operation === 'siweb_anadir_codigo_barras'
+                      ? `Comprueba en Siweb360 si ${o.payload?.sku ?? 'el producto'} ya tiene el código de barras ${o.payload?.barcode}.`
+                      : typeof o.stockActual?.total_on_hand === 'number'
+                        ? `Stock que tiene ahora Siweb360: ${o.stockActual.total_on_hand}`
+                        : 'No se ha podido leer el stock actual en Siweb360.'}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Boton

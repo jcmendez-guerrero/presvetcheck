@@ -17,6 +17,24 @@ export type ResultadoResolucion =
   | { estado: 'ELEGIR'; candidatos: Variant[]; motivo: 'VARIAS_POR_CN' }
   | { estado: 'NO_ENCONTRADO'; candidatos: (Variant & { similitud: number })[] };
 
+/** EAN/GTIN con 14 cifras, para comparar el GTIN-14 del escáner con el EAN-13 de Siweb360. Null si no es numérico. */
+const gtin14 = (c: string): string | null => {
+  const x = c.trim();
+  return /^\d{8,14}$/.test(x) ? x.padStart(14, '0') : null;
+};
+/** Código tal como se busca y se envía a Siweb360: el EAN-13 de un GTIN-14 que empieza por 0. */
+export const eanDeGtin = (gtin: string): string =>
+  gtin.length === 14 && gtin.startsWith('0') ? gtin.slice(1) : gtin;
+
+/** Códigos de barras de la variante (el principal y los demás). */
+export const codigosDe = (v: Variant): string[] => [...(v.barcodes ?? []), ...(v.barcode ? [v.barcode] : [])];
+
+/** IVA del producto en Siweb360: el de compra y, si no lo tiene, el de venta (solo en `GET variants/{id}`). */
+export const ivaDeVariante = (v: Variant): number | null => v.cost_tax_rate ?? v.price_tax_rate ?? null;
+
+export type ResultadoEan =
+  { estado: 'UNICA'; variante: Variant } | { estado: 'NINGUNA' } | { estado: 'VARIAS'; variantes: Variant[] };
+
 /** Similitud simple por términos (para ordenar candidatos por nombre). */
 export function similitudNombre(a: string, b: string): number {
   const ta = new Set(
@@ -134,15 +152,34 @@ export class VariantResolver {
       });
   }
 
+  /** Producto con ese código de barras exacto (`search` de Siweb360 es parcial y mira también el SKU y el nombre). */
+  async buscarPorEan(gtin: string): Promise<ResultadoEan> {
+    const buscado = gtin14(gtin);
+    if (!buscado) return { estado: 'NINGUNA' };
+    const variantes = (await this.client.variants({ search: eanDeGtin(gtin) })).filter((v) =>
+      codigosDe(v).some((c) => gtin14(c) === buscado),
+    );
+    const [v] = variantes;
+    if (!v) return { estado: 'NINGUNA' };
+    return variantes.length === 1 ? { estado: 'UNICA', variante: v } : { estado: 'VARIAS', variantes };
+  }
+
+  /** Producto con ese SKU exacto (sin distinguir mayúsculas), o null. */
+  async buscarPorSku(sku: string): Promise<Variant | null> {
+    const s = sku.trim().toUpperCase();
+    return (
+      (await this.client.variants({ search: sku.trim() })).find((x) => (x.sku ?? '').toUpperCase() === s) ??
+      null
+    );
+  }
+
   /** Mapeo manual por SKU: se valida que existe en Siweb360 con ese valor exacto. */
   async mapearPorSku(
     cn: string,
     sku: string,
     actor: string,
   ): Promise<{ variante: Variant; cumpleConvencion: boolean }> {
-    const v = (await this.client.variants({ search: sku })).find(
-      (x) => (x.sku ?? '').toUpperCase() === sku.trim().toUpperCase(),
-    );
+    const v = await this.buscarPorSku(sku);
     if (!v)
       throw new DomainError(
         'NO_ENCONTRADO',

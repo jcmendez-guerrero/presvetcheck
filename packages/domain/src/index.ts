@@ -19,6 +19,7 @@ export * from './dni';
 export * from './venta';
 export * from './parcial';
 export * from './precio';
+export * from './iva-producto';
 export * from './conciliacion';
 export * from './conciliacion-movimientos';
 export * from './sku';

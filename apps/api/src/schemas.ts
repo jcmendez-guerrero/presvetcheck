@@ -172,7 +172,9 @@ export const LineaEntradaDto = z.object({
     .nullable()
     .default(null),
   precioNetoCompra: Importe.nullable().default(null),
-  ivaPct: z.number().nullable().default(null),
+  /** IVA en %; nulo: lo elige la app. `ivaOrigen: documento` solo si viene de la lectura del albarán (specs/019). */
+  ivaPct: z.number().min(0).max(100).nullable().default(null),
+  ivaOrigen: z.enum(['documento', 'manual']).optional(),
   /** Precio del documento antes del descuento y descuento en %; el neto se calcula con ellos. */
   precioBruto: Importe.nullable().default(null),
   descuentoPct: z.number().min(0).max(100).nullable().default(null),
@@ -285,17 +287,28 @@ export const EditarLineaEntradaDto = z.object({
     .nullable()
     .optional(),
   nombre: z.string().max(300).nullable().optional(),
+  /** Código de barras de un «otro producto»: si cambia, se vuelve a buscar en Siweb360. */
+  gtin: z
+    .string()
+    .regex(/^\d{8,14}$/, 'el código de barras tiene entre 8 y 14 cifras')
+    .nullable()
+    .optional(),
   lote: z.string().max(40).nullable().optional(),
   caducidad: IsoDate.nullable().optional(),
   unidades: z.number().int().positive().max(10000).optional(),
   precioNetoCompra: Importe.nullable().optional(),
-  ivaPct: z.number().nullable().optional(),
+  /** IVA en %; nulo: lo elige la app. `ivaOrigen: documento` solo si viene de la lectura del albarán (specs/019). */
+  ivaPct: z.number().min(0).max(100).nullable().optional(),
+  ivaOrigen: z.enum(['documento', 'manual']).optional(),
   precioBruto: Importe.nullable().optional(),
   descuentoPct: z.number().min(0).max(100).nullable().optional(),
   actualizarStock: z.boolean().optional(),
   actualizarPrecio: z.boolean().optional(),
   siwebVariantId: z.number().int().positive().nullable().optional(),
 });
+
+/** SKU de Siweb360 elegido para una línea de «otro producto» (specs/019). */
+export const LineaSkuDto = z.object({ sku: z.string().trim().min(1).max(64) });
 
 export const RegistrosQuery = z.object({
   desde: IsoDate,
