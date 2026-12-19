@@ -1,15 +1,16 @@
 <!--
 Sync Impact Report
-Version: 1.0.1 → 1.1.0
-Change type: MINOR (narrow, explicit exception added to Principle III; the rule is unchanged for every
-  dispensing decision)
-Modified principles: III. Security and data protection — a `BLOQUEANTE_DURO` still can never be forced or
-  bypassed when dispensing; recording a dispensing that already happened outside the app (manual prescription
-  entry, specs/011, responsible veterinarian only) records every defect as a warning flagged for review instead,
-  except a duplicate prescription (`RECETA_YA_DISPENSADA`), which still blocks.
+Version: 1.1.0 → 1.2.0
+Change type: MINOR (narrow, explicit exception added to the Siweb360 write rule; dispensations are unchanged)
+Modified sections: Regulatory compliance and traceability — stock outflows are still never written from the app,
+  except medicine withdrawals (retiradas, specs/018) whose line has "Actualizar stock en Siweb360" ticked. Those go
+  through the outbox, only with the separate `SIWEB_STOCK_WRITE_MODE` value `entries_and_withdrawals` (default
+  `off`), which production accepts only after a passed outflow write test. Dispensations never write stock (the POS
+  ticket decrements it).
 Added sections: none
 Removed sections: none
-Dependent documents: AGENTS.md updated; specs/011-manual-prescription-entry/spec.md updated.
+Dependent documents: AGENTS.md updated. Pending: SPEC.md §5.2.4 (write policy and mode values) and .env.example,
+  in the specs/018 implementation PR.
 Follow-up TODOs:
   - TODO(RATIFICATION_DATE): still carried over from v1.0.0 — 2026-10-15 was used as the
     ratification date because no earlier documented adoption date exists in the repository.
@@ -112,7 +113,14 @@ alongside the rest of the Spec Kit tooling, independent of product language.
 Regulatory correctness and traceability outrank delivery speed or code aesthetics: when shipping
 fast conflicts with preserving full traceability of a dispensing decision, traceability wins.
 Every write to Siweb360 goes through the outbox pattern and respects `SIWEB_STOCK_WRITE_MODE`
-(default `off`); stock outflows are never written from the app (the POS ticket decrements them).
+(default `off`). Stock outflows are never written from the app — a dispensation never writes stock;
+the POS ticket decrements it — with one exception: a medicine withdrawal (`retirada`: expired,
+sanitary alert, return to supplier, breakage, theft/loss) whose line has "Actualizar stock en
+Siweb360" ticked MAY write its outflow, once, with the withdrawal reference in `notes`, never
+retried automatically after an ambiguous answer. That write requires its own mode value
+(`entries_and_withdrawals`), separate from entries; production MUST refuse that value until an
+outflow write test has passed, as for entries. Cancelling such a withdrawal never writes stock
+back automatically.
 Personal data older than 5 years is deleted (not anonymized) by the `retention-sweep` job, per
 the current retention policy. Every rule-engine decision is tied to the rule version
 (`reglaVersion`) in effect at the time, so a past decision can be audited even if the rules have
@@ -148,4 +156,4 @@ Every PR and code review MUST verify compliance with the principles above; any a
 (a new dependency, an exception to a rule in this constitution) must be explicitly justified in
 the PR description.
 
-**Version**: 1.1.0 | **Ratified**: 2026-10-15 | **Last Amended**: 2026-11-10
+**Version**: 1.2.0 | **Ratified**: 2026-10-15 | **Last Amended**: 2026-12-16

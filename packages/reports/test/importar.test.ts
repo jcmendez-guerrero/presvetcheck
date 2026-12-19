@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   aCsv,
   aXlsx,
+  COLUMNAS_RETIRADAS,
+  agruparRetiradas,
   analizarEntradas,
+  analizarRetiradas,
   analizarSalidas,
   fechaDe,
   importeDe,
@@ -192,4 +195,86 @@ describe('importar registros anteriores: lo que exporta la app se puede volver a
     ['doce', undefined],
     [null, null],
   ])('importe %s → %s', (t, v) => expect(importeDe(t as never)).toBe(v));
+});
+
+describe('importar retiradas anteriores (specs/018)', () => {
+  const cab = [...COLUMNAS_RETIRADAS];
+  const fila = (
+    o: Partial<Record<(typeof COLUMNAS_RETIRADAS)[number], string | number | Date | null>> = {},
+  ) =>
+    cab.map(
+      (c) =>
+        ({
+          FECHA: '03/10/2026',
+          'CÓDIGO NACIONAL': '570016',
+          LOTE: 'L1',
+          CADUCIDAD: '30/11/2026',
+          UNIDADES: 2,
+          MOTIVO: 'Caducado',
+          PROVEEDOR: null,
+          'REFERENCIA ALERTA': null,
+          NOTA: null,
+          ...o,
+        })[c] ?? null,
+    );
+
+  it('reconoce la plantilla y el motivo como código o como texto visible, en cualquier orden', () => {
+    const a = analizarRetiradas([...cab].reverse(), [
+      fila({ MOTIVO: 'DEVOLUCION_PROVEEDOR', PROVEEDOR: 'Distribuidora Uno' }).reverse(),
+      fila({ MOTIVO: 'devolución a proveedor', CADUCIDAD: null }).reverse(),
+    ]);
+    expect(a.errores).toEqual([]);
+    expect(a.ignoradas).toEqual([]);
+    expect(a.filas.map((f) => [f.fila, f.fecha, f.motivo, f.caducidad, f.proveedor])).toEqual([
+      [2, '2026-10-03', 'DEVOLUCION_PROVEEDOR', '2026-11-30', 'Distribuidora Uno'],
+      [3, '2026-10-03', 'DEVOLUCION_PROVEEDOR', null, null],
+    ]);
+  });
+
+  it('faltan columnas obligatorias → un solo error en la fila 1', () => {
+    const a = analizarRetiradas(['FECHA', 'LOTE'], [['03/10/2026', 'L1']]);
+    expect(a.errores).toEqual([
+      { fila: 1, mensajes: ['Faltan columnas obligatorias: CÓDIGO NACIONAL, UNIDADES, MOTIVO'] },
+    ]);
+  });
+
+  it.each<[string, Parameters<typeof fila>[0], RegExp]>([
+    ['fecha no válida', { FECHA: '31/02/2026' }, /Fecha no válida/],
+    ['unidades 0', { UNIDADES: 0 }, /Unidades no válidas/],
+    ['unidades decimales', { UNIDADES: '1,5' }, /Unidades no válidas/],
+    ['código nacional corto', { 'CÓDIGO NACIONAL': '123' }, /Código nacional no válido/],
+    ['sin lote', { LOTE: null }, /Falta el lote/],
+    ['caducidad imposible', { CADUCIDAD: '13/2027' }, /Caducidad no válida/],
+    ['motivo desconocido', { MOTIVO: 'Regalo' }, /Motivo no reconocido: «Regalo»/],
+    ['alerta sin referencia', { MOTIVO: 'Alerta sanitaria' }, /referencia de la alerta/],
+    ['otro sin nota', { MOTIVO: 'OTRO' }, /nota es obligatoria/],
+  ])('%s → error de la fila', (_n, o, msg) => {
+    const a = analizarRetiradas(cab, [fila(o)]);
+    expect(a.filas).toEqual([]);
+    expect(a.errores[0]?.fila).toBe(2);
+    expect(a.errores[0]?.mensajes.join(' ')).toMatch(msg);
+  });
+
+  it.each([
+    ['11/2027', '2027-11'],
+    ['00/11/2027', '2027-11'],
+    ['2027-11', '2027-11'],
+    ['2027-11-00', '2027-11'],
+    ['30/11/2027', '2027-11-30'],
+  ])('caducidad «%s» → %s', (txt, iso) => {
+    expect(analizarRetiradas(cab, [fila({ CADUCIDAD: txt })]).filas[0]?.caducidad).toBe(iso);
+  });
+
+  it('agrupa por (FECHA, PROVEEDOR) sin distinguir mayúsculas ni tildes', () => {
+    const g = agruparRetiradas(
+      [
+        { fecha: '2026-10-04', p: 'Uno' },
+        { fecha: '2026-10-03', p: 'Distribución' },
+        { fecha: '2026-10-03', p: 'DISTRIBUCION' },
+        { fecha: '2026-10-03', p: null },
+      ],
+      (f) => f.p,
+    );
+    expect(g.map((x) => x.map((f) => f.p))).toEqual([['Distribución', 'DISTRIBUCION'], [null], ['Uno']]);
+  });
 });

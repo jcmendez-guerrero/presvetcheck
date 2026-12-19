@@ -20,7 +20,7 @@ corrections are manual tasks (`TODO(decision D-19a)`). Details: [research.md](./
 
 **Primary Dependencies**: Fastify (API), React + TanStack Query (web), Drizzle ORM, zod, decimal.js — no new dependencies
 
-**Storage**: PostgreSQL 16 — migration `0025_producto_siweb.sql` (additive; extends the finalized-line guard)
+**Storage**: PostgreSQL 16 — migration `0026_producto_siweb.sql` (additive; extends the finalized-line guard)
 
 **Testing**: Vitest (`it.each` in domain), MSW + `fixtures/siweb`, Testcontainers (`pnpm test:int`); Playwright smoke unchanged
 
@@ -77,7 +77,7 @@ apps/api/src/schemas.ts                    # LineaSkuDto, ivaOrigen, gtin
 config/rules/precios.v2.yaml
 packages/db/src/schema/entradas.ts         # siweb_sku, iva_origen, iva_revisar, recepcion.productos_siweb
 packages/db/src/schema/config.ts           # siweb_tarea (cn nullable, variant_id)
-packages/db/migrations/0025_producto_siweb.sql
+packages/db/migrations/0026_producto_siweb.sql
 packages/siweb/src/schemas.ts              # Variant.barcode / barcodes
 packages/siweb/src/client.ts               # anadirCodigoBarras (POST …/barcodes)
 packages/siweb/src/mapeo.ts                # buscarPorEan, buscarPorSku (exact match)

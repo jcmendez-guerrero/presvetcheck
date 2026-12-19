@@ -4,6 +4,7 @@ import {
   conciliarMovimientos,
   exigirMotivoCompatible,
   type ContextoConciliacionMovimientos,
+  type LineaRetiradaAnulada,
   type MovimientoSiweb,
 } from '../src/conciliacion-movimientos';
 
@@ -101,6 +102,107 @@ describe('conciliarMovimientos', () => {
   it.todo(
     'falta fixtures/siweb/movements-ticket.json real: confirmar qué reference_type y reference_id lleva una venta del TPV',
   );
+});
+
+describe('conciliarMovimientos: retiradas (specs/018)', () => {
+  const RET = 'MMX-RET-00000000-0000-4000-8000-000000000009-L1';
+  const confirmada = horaMadridAUtc('2026-11-03T09:00:00');
+  const libre = (o: Partial<{ id: string; lote: string; unidades: number; confirmadaAt: Date }> = {}) => ({
+    id: 'ret-a',
+    cn: '570016',
+    lote: 'CLV-2611',
+    unidades: 2,
+    confirmadaAt: confirmada,
+    ...o,
+  });
+  const c = (libres = [libre()]): ContextoConciliacionMovimientos => ({
+    ...ctx,
+    lineasRetiradaClave: new Map([[RET, 'ret-clave']]),
+    lineasRetiradaLibres: libres,
+    ventanaDias: 7,
+  });
+  const salida = (o: Partial<MovimientoSiweb>) =>
+    mov({ quantity: -2, reason: 'expiry', lote: 'CLV-2611', ...o });
+  const tipo = (r: ReturnType<typeof conciliarMovimientos>) =>
+    r.vinculados[0]?.tipo === 'AUTO_RETIRADA' ? r.vinculados[0].retiradaLineaId : 'SIN';
+
+  it.each<[string, Partial<MovimientoSiweb>, string]>([
+    ['salida con la clave MMX-RET → la línea de la clave', { notes: RET, lote: null }, 'ret-clave'],
+    ['salida manual: mismo CN, lote y unidades → la línea libre', {}, 'ret-a'],
+    ['lote con espacios y en minúsculas → casa', { lote: ' clv-2611 ' }, 'ret-a'],
+    ['otras unidades → sin justificar', { quantity: -1 }, 'SIN'],
+    ['otro lote → sin justificar', { lote: 'OTRO' }, 'SIN'],
+    ['sin lote → sin justificar', { lote: null }, 'SIN'],
+    ['una venta del TPV nunca casa con una retirada', { reason: 'sale_shipment' }, 'SIN'],
+    ['una entrada nunca casa', { quantity: 2, reason: 'adjustment_positive' }, 'SIN'],
+    ['dentro del plazo (7 días después)', { fecha: horaMadridAUtc('2026-11-10T08:00:00') }, 'ret-a'],
+    [
+      'atendido el aviso de pendiente (8 días después)',
+      { fecha: horaMadridAUtc('2026-11-11T10:00:00') },
+      'ret-a',
+    ],
+  ])('%s', (_, o, esperado) => {
+    expect(tipo(conciliarMovimientos([salida(o)], c()))).toBe(esperado);
+  });
+
+  it('dos líneas iguales: cada salida a una, la más antigua primero', () => {
+    const r = conciliarMovimientos(
+      [salida({ id: 1 }), salida({ id: 2 }), salida({ id: 3 })],
+      c([
+        libre({ id: 'nueva', confirmadaAt: horaMadridAUtc('2026-11-04T09:00:00') }),
+        libre({ id: 'vieja' }),
+      ]),
+    );
+    expect(r.vinculados.map((v) => v.tipo === 'AUTO_RETIRADA' && v.retiradaLineaId)).toEqual([
+      'vieja',
+      'nueva',
+    ]);
+    expect(r.sinJustificar).toEqual([3]);
+  });
+
+  const anulada = (o: Partial<LineaRetiradaAnulada> = {}): LineaRetiradaAnulada => ({
+    id: 'ret-x',
+    cn: '570016',
+    lote: 'CLV-2611',
+    unidades: 2,
+    anuladaAt: horaMadridAUtc('2026-11-05T09:00:00'),
+    salidaVinculada: true,
+    ...o,
+  });
+  const vuelta = (o: Partial<MovimientoSiweb> = {}) =>
+    salida({
+      quantity: 2,
+      reason: 'adjustment_positive',
+      fecha: horaMadridAUtc('2026-11-06T09:00:00'),
+      ...o,
+    });
+
+  it.each<[string, Partial<MovimientoSiweb>, Partial<LineaRetiradaAnulada>, string]>([
+    ['entrada a mano tras anular → la línea anulada', {}, {}, 'ret-x'],
+    ['anterior a la anulación → sin justificar', { fecha: horaMadridAUtc('2026-11-04T09:00:00') }, {}, 'SIN'],
+    ['su salida no consta en Siweb360 → sin justificar', {}, { salidaVinculada: false }, 'SIN'],
+    ['una compra → sin justificar', { reason: 'purchase_receipt' }, {}, 'SIN'],
+    ['una devolución de cliente → sin justificar', { reason: 'return_customer' }, {}, 'SIN'],
+    ['otras unidades → sin justificar', { quantity: 1 }, {}, 'SIN'],
+    ['otro lote → sin justificar', { lote: 'OTRO' }, {}, 'SIN'],
+  ])('retirada anulada: %s', (_, m, l, esperado) => {
+    const r = conciliarMovimientos([vuelta(m)], { ...c([]), lineasRetiradaAnuladas: [anulada(l)] });
+    expect(tipo(r)).toBe(esperado);
+  });
+
+  it('retirada anulada antes de conciliar: salida por clave y entrada, una vez cada una y en cualquier orden', () => {
+    const r = conciliarMovimientos([vuelta({ id: 2 }), vuelta({ id: 3 }), salida({ id: 1, notes: RET })], {
+      ...c([]),
+      lineasRetiradaAnuladas: [anulada({ id: 'ret-clave', salidaVinculada: false })],
+    });
+    expect(
+      r.vinculados.map((v) => [v.movimientoId, v.tipo === 'AUTO_RETIRADA' && v.retiradaLineaId]),
+    ).toEqual([
+      [1, 'ret-clave'],
+      [2, 'ret-clave'],
+    ]);
+    expect(r.sinJustificar).toEqual([3]);
+  });
 });
 
 describe('exigirMotivoCompatible', () => {

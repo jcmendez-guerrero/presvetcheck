@@ -114,9 +114,8 @@ never reaches "Movimientos sin justificar".
 
 ## R8 — Numbering
 
-Migration `0025_producto_siweb.sql` and ADR `0020-productos-no-medicamento-en-siweb.md` (0024 / ADR-0019 are taken by
-specs/018 in another branch; renumber at merge if needed).
+Migration `0026_producto_siweb.sql` and ADR `0020-productos-no-medicamento-en-siweb.md`. It was 0025 until specs/018
+reached `main` with 0024 and its own 0025, which had the same `when` (1794900000000).
 
-**Merge order**: 0024 must reach `main` and be deployed before 0025. The migrator skips, without an error, any migration
-dated (`when`) before the last one applied. If 0025 goes first, give 0024 a later `when` in its own branch. State this in
-the PR. On 2026-12-19 `main` ends at 0023.
+**Order**: the migrator skips, without an error, any migration whose date (`when`) is not later than the last one
+applied. So 0026 has a later `when` (1795000000000), and any later migration needs one after that.

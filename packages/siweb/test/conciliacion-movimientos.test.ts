@@ -9,14 +9,19 @@ import {
   dispensacion,
   distribuidor,
   movimientoJustificacion,
+  outbox,
   recepcion,
   recepcionLinea,
+  retirada,
+  retiradaAnulacion,
+  retiradaLinea,
   siwebMovimiento,
   siwebVariantMap,
   type DbHandle,
 } from '@mmx/db';
 import { createTestDb } from '@mmx/db/testing';
 import { SiwebClient } from '../src/client';
+import { OutboxService } from '../src/outbox';
 import {
   conciliarMovimientosDia,
   justificarMovimiento,
@@ -243,5 +248,109 @@ describe('conciliación nocturna de movimientos de Siweb360 (specs/011, US3)', (
       .where(eq(recepcion.id, l!.recepcionId));
     await vincular(lineaId);
     expect(await listarMovimientos(h.db, { corte: CORTE, estado: 'sin_justificar' })).toEqual([]);
+  });
+});
+
+describe('conciliación de salidas con retiradas (specs/018)', () => {
+  it('vincula por la clave MMX-RET y, sin clave, por CN, lote y unidades; nunca una retirada anulada', async () => {
+    const nueva = async (secuencia: number) => {
+      const [r] = await h.db
+        .insert(retirada)
+        .values({
+          anio: 2026,
+          secuencia,
+          numero: `RET-2026-${String(secuencia).padStart(4, '0')}`,
+          fecha: '2026-11-04',
+          creadaPor: 'dev-empleado',
+          confirmadaAt: new Date('2026-11-04T09:00:00Z'),
+        })
+        .returning();
+      const [l] = await h.db
+        .insert(retiradaLinea)
+        .values({
+          retiradaId: r!.id,
+          numero: 1,
+          cn: '570016',
+          nombre: 'CLAVUBAY',
+          lote: 'R-1',
+          caducidad: '2026-11-30',
+          unidades: 2,
+          motivo: 'CADUCADO',
+          origenDatos: 'manual',
+          actualizarStock: true,
+        })
+        .returning();
+      return { r: r!, l: l! };
+    };
+    const enviada = await nueva(1);
+    const manual = await nueva(2);
+    const anulada = await nueva(3);
+    const fallida = await nueva(4);
+    const claveRet = `MMX-RET-${enviada.r.id}-L1`;
+    await h.db.insert(outbox).values({
+      operation: 'stock_adjustment_withdrawal',
+      payload: {},
+      idempotencyKey: claveRet,
+      entidad: 'retirada_linea',
+      entidadId: enviada.l.id,
+      status: 'sent',
+    });
+    // Envío fallido: la salida se dio a mano, sin clave.
+    await h.db.insert(outbox).values({
+      operation: 'stock_adjustment_withdrawal',
+      payload: {},
+      idempotencyKey: `MMX-RET-${fallida.r.id}-L1`,
+      entidad: 'retirada_linea',
+      entidadId: fallida.l.id,
+      status: 'failed',
+    });
+    // Cerrado como «Revisado» porque el stock ya está bien: la baja a mano se tiene que vincular igual.
+    const [f] = await h.db.select().from(outbox).where(eq(outbox.entidadId, fallida.l.id));
+    await new OutboxService(h.db, client, {
+      modo: 'entries_and_withdrawals',
+      almacenId: async () => 21,
+      pruebaVigente: async () => null,
+    }).cerrar(f!.id, 'revisado', 'dev-empleado', 'El stock está bien');
+    await h.db
+      .insert(retiradaAnulacion)
+      .values({ retiradaId: anulada.r.id, motivo: 'Error', actor: 'dev-empleado', at: AHORA });
+    const salida = (id: number, notes: string | null) => ({
+      id,
+      variant_id: 9001,
+      warehouse_id: 21,
+      quantity: -2,
+      reason: 'expiry',
+      reference_id: null,
+      batch_number: ' r-1',
+      notes,
+      created_at: '2026-11-04 12:00:00',
+    });
+    server.use(
+      http.get(`${BASE}inventory/movements`, () =>
+        HttpResponse.json({
+          success: true,
+          data: [salida(80020, claveRet), salida(80021, null), salida(80022, null), salida(80023, null)],
+          pagination: { page: 1, limit: 4, total: 4, pages: 1 },
+        }),
+      ),
+    );
+    await conciliarMovimientosDia(h.db, client, {
+      corte: CORTE,
+      almacenId: 21,
+      ahora: AHORA,
+      ventanaDias: 7,
+    });
+    const j = await h.db
+      .select()
+      .from(movimientoJustificacion)
+      .where(eq(movimientoJustificacion.tipo, 'AUTO_RETIRADA'));
+    expect(j).toHaveLength(3);
+    expect(j.find((x) => x.movimientoId === 80020)!.retiradaLineaId).toBe(enviada.l.id);
+    expect(
+      j
+        .filter((x) => x.movimientoId !== 80020)
+        .map((x) => x.retiradaLineaId)
+        .sort(),
+    ).toEqual([manual.l.id, fallida.l.id].sort());
   });
 });

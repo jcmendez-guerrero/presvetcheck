@@ -24,7 +24,11 @@ This repository implements the prescription verification, dispensing, and stock 
 - **Do not invent** external data structures. The Nomenclátor XML schema comes from `fixtures/nomenclator/`; CIMAVet and Siweb360 responses come from `docs/ref/` and `fixtures/`. If a sample is missing, leave a skeleton and an `it.todo` explaining which file is needed.
 - Validate defect overrides (bypasses) in the API, not only in the UI. A `BLOQUEANTE_DURO` must never be overridden. Only exception: manual prescription entry of a past dispensing (specs/011), where every defect except `RECETA_YA_DISPENSADA` is recorded as a warning flagged for review.
 - Do not put legal rules in AI prompts or UI components. They belong in `packages/domain` and `config/rules/*.yaml`.
-- Do not write stock to Siweb360 except for inbound receipts through the outbox and in accordance with `SIWEB_STOCK_WRITE_MODE` (default `off`). **Never write outbound stock movements**; the POS ticket decrements stock.
+- Do not write stock to Siweb360 except through the outbox and in accordance with `SIWEB_STOCK_WRITE_MODE` (default
+  `off`): inbound receipts (`entries_only` or `entries_and_withdrawals`) and, as the only outbound exception,
+  withdrawal lines (`retirada`, specs/018) with "Actualizar stock en Siweb360" ticked (`entries_and_withdrawals` only,
+  refused in production until an outflow write test has passed). **Never write stock for a dispensation**; the POS
+  ticket decrements it.
 - Do not `UPDATE` or `DELETE` `dispensacion`, finalized `recepcion_linea`, or `audit_event`. Corrections must be counter-movements.
 - Never put personal data (pet owner name, phone number, ID number, or address) in logs, errors, or telemetry.
 - The repository is **public**. Never commit personal data, real prescription scans (keep them outside the repository folder), internal Azure resource names, IP ranges, tenant/app IDs, or personal e-mails. Real deployment values live in ignored local files (`infra/np/main.bicepparam`) and in internal documentation (Confluence).

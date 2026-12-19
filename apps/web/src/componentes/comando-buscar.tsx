@@ -9,6 +9,7 @@ import {
   Home,
   MessageSquare,
   Package,
+  PackageMinus,
   Search,
   Settings,
   ShoppingBag,
@@ -83,6 +84,15 @@ export const DESTINOS_COMANDO: DestinoComando[] = [
     ruta: '/pendientes',
     icono: Clock,
     roles: ['empleado', 'veterinaria_responsable'],
+  },
+  {
+    id: 'retiradas',
+    titulo: 'Retiradas',
+    seccion: 'Operaciones / Recepción y Stock',
+    descripcion: 'Retiradas de medicamentos con albarán (caducados, roturas, devoluciones, alertas)',
+    ruta: '/retiradas',
+    icono: PackageMinus,
+    roles: ['empleado', 'veterinaria_responsable', 'admin'],
   },
   {
     id: 'registros',

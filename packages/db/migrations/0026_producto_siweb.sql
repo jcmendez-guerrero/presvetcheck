@@ -1,4 +1,4 @@
--- Migración 0025: «otros productos» de una recepción enlazados con Siweb360 (specs/019). Solo añade.
+-- Migración 0026: «otros productos» de una recepción enlazados con Siweb360 (specs/019). Solo añade.
 -- Las recepciones anteriores quedan con productos_siweb = false: sus productos ya se dieron de alta a mano.
 ALTER TABLE "recepcion" ADD COLUMN IF NOT EXISTS "productos_siweb" boolean DEFAULT false NOT NULL;
 --> statement-breakpoint

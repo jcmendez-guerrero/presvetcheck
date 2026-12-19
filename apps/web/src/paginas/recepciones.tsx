@@ -1487,7 +1487,8 @@ function CabeceraRecepcion({ r, onCambio }: { r: Recepcion; onCambio: () => void
     tiene('admin') &&
     r.syncEstado === 'ESCRITURA_DESACTIVADA' &&
     corregible &&
-    config?.escrituraStock === 'entries_only';
+    !!config &&
+    config.escrituraStock !== 'off';
   const enviarSiweb = async () => {
     const nota = window.prompt(
       'Se dará entrada en Siweb360 al stock de esta recepción. Comprueba antes que no se dio de alta a mano, o quedará duplicado. ¿Por qué se envía ahora?',

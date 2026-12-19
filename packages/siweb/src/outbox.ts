@@ -1,16 +1,21 @@
 import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import Decimal from 'decimal.js';
 import {
+  OPERACION_RETIRADA,
   appendAudit,
   distribuidor,
+  unidadesVinculadas,
   outbox,
   recepcion,
   recepcionLinea,
+  retiradaAnulacion,
+  retiradaLinea,
   siwebVariantMap,
   type Db,
   type DbOrTx,
 } from '@mmx/db';
-import { costeProveedorCents } from '@mmx/domain';
+import { costeProveedorCents, reasonSiweb } from '@mmx/domain';
+import type { MotivoRetirada } from '@mmx/shared';
 import { DomainError, diaMadrid } from '@mmx/shared';
 import { HttpError } from '@mmx/shared/node';
 import type { SiwebClient } from './client';
@@ -23,9 +28,11 @@ import { crearTareaProducto } from './tareas';
 
 /**
  * Outbox de escrituras en Siweb360 (ADR-08, SPEC §5.2.4–5.2.5).
- * - Solo ENTRADAS (`purchase_receipt`, cantidad positiva, modo delta) y ACTUALIZACIÓN DE PRECIOS/COSTES.
- *   Nunca salidas: las descuenta el TPV.
+ * - ENTRADAS (`purchase_receipt`, cantidad positiva, modo delta) y ACTUALIZACIÓN DE PRECIOS/COSTES.
  * - Código de barras que le falta a un producto que ya existe (specs/019).
+ * - Una sola salida: la de una línea de retirada con «Actualizar stock en Siweb360» marcada (constitución 1.2.0,
+ *   specs/018), solo con `entries_and_withdrawals` y una prueba de escritura que haya comprobado la salida. Las
+ *   dispensaciones nunca escriben stock: las descuenta el TPV. La guarda es por operación (`exigirOperacion`).
  * - Respeta `SIWEB_STOCK_WRITE_MODE` (por defecto `off`: no se encola ni se envía nada).
  * - La clave de idempotencia `MMX-REC-{id}-L{n}` viaja en `notes`. Ante timeout o respuesta ambigua la
  *   operación pasa a `needs_reconciliation` y NO se reintenta sola; un 4xx determinista → `failed`.
@@ -34,8 +41,9 @@ import { crearTareaProducto } from './tareas';
  * - Sin una prueba de escritura superada en los últimos 30 días no se envía nada (specs/011, FR-010b).
  */
 
-export type ModoEscritura = 'off' | 'entries_only';
+export type ModoEscritura = 'off' | 'entries_only' | 'entries_and_withdrawals';
 export const OPERACION_ENTRADA = 'stock_adjustment_entry';
+export { OPERACION_RETIRADA };
 export const OPERACION_ACTUALIZAR_PRECIO = 'siweb_actualizar_precio';
 /** Coste de compra del proveedor de la recepción para el producto (specs/016). Siempre, sin depender de la casilla. */
 export const OPERACION_ACTUALIZAR_COSTE_PROVEEDOR = 'siweb_actualizar_coste_proveedor';
@@ -90,7 +98,11 @@ export interface CodigoBarrasPendiente {
   sinCodigos: boolean | null;
 }
 
-/** Garantía: el outbox solo admite entradas de stock. */
+export function claveRetirada(retiradaId: string, numeroLinea: number): string {
+  return `MMX-RET-${retiradaId}-L${numeroLinea}`;
+}
+
+/** Garantía de la operación de entrada: solo entradas de stock. */
 export function exigirEntrada(p: AdjustmentRequest): void {
   if (!(p.quantity > 0) || (p.mode ?? 'delta') !== 'delta' || p.reason !== 'purchase_receipt') {
     throw new DomainError(
@@ -98,6 +110,49 @@ export function exigirEntrada(p: AdjustmentRequest): void {
       'El outbox solo admite entradas (purchase_receipt, delta, cantidad > 0)',
     );
   }
+}
+
+const REASONS_RETIRADA: ReadonlySet<string> = new Set([
+  'expiry',
+  'damage',
+  'theft',
+  'return_supplier',
+  'adjustment_negative',
+]);
+
+/**
+ * Garantía de la única salida admitida (constitución 1.2.0): cantidad negativa, delta, un motivo de retirada y la
+ * clave `MMX-RET-…` en `notes`, y solo con `entries_and_withdrawals`.
+ */
+export function exigirSalidaRetirada(p: AdjustmentRequest, modo: ModoEscritura): void {
+  if (
+    modo !== 'entries_and_withdrawals' ||
+    !(p.quantity < 0) ||
+    !Number.isInteger(p.quantity) ||
+    (p.mode ?? 'delta') !== 'delta' ||
+    !p.reason ||
+    !REASONS_RETIRADA.has(p.reason) ||
+    !p.notes?.startsWith('MMX-RET-')
+  ) {
+    throw new DomainError(
+      'SIWEB_SALIDAS_PROHIBIDAS',
+      'Solo se admite la salida de una retirada (delta < 0, motivo de retirada, clave MMX-RET-, modo entries_and_withdrawals)',
+    );
+  }
+}
+
+/** Guarda cerrada por operación: entradas como siempre, la salida de retirada y nada más que mueva stock. */
+export function exigirOperacion(operation: string, p: AdjustmentRequest, modo: ModoEscritura): void {
+  if (operation === OPERACION_ENTRADA) return exigirEntrada(p);
+  if (operation === OPERACION_RETIRADA) return exigirSalidaRetirada(p, modo);
+  throw new DomainError('SIWEB_SALIDAS_PROHIBIDAS', `Operación de stock no admitida: ${operation}`);
+}
+
+export interface ResultadoEncoladoRetirada {
+  encoladas: number;
+  /** Líneas marcadas que no se han encolado (escritura desactivada o producto sin una única variante). */
+  noEncoladas: string[];
+  escrituraDesactivada: boolean;
 }
 
 export interface ResultadoEncolado {
@@ -132,6 +187,8 @@ export class OutboxService {
       almacenId: () => Promise<number>;
       /** Fecha de la última prueba de escritura superada (o null). */
       pruebaVigente: () => Promise<Date | null>;
+      /** Fecha de la última prueba que además comprobó la salida (−1). Sin ella no se envía ninguna retirada. */
+      pruebaSalidaVigente?: () => Promise<Date | null>;
       /** `coste_proveedor_base` de `config/rules/precios.v2.yaml` (decisión D-15: `precio_coste`). */
       costeProveedorBase?: 'precio_coste' | 'precio_neto';
       /** `SIWEB_PRODUCT_DATA_WRITE` (por defecto, sí): apagado, los códigos de barras van a tareas manuales. */
@@ -215,6 +272,60 @@ export class OutboxService {
       })
       .where(eq(recepcion.id, recepcionId));
     return { encoladas, pendientesAlta, escrituraDesactivada: false };
+  }
+
+  /**
+   * Encola la salida de cada línea marcada de una retirada recién confirmada (dentro de su transacción), solo con
+   * `entries_and_withdrawals`. Una línea cuyo código nacional no tiene exactamente una variante enlazada no se
+   * encola: la persona da la salida a mano y la conciliación la vincula por código nacional, lote y unidades.
+   */
+  async encolarRetirada(tx: DbOrTx, retiradaId: string): Promise<ResultadoEncoladoRetirada> {
+    const lineas = (
+      await tx
+        .select()
+        .from(retiradaLinea)
+        .where(eq(retiradaLinea.retiradaId, retiradaId))
+        .orderBy(asc(retiradaLinea.numero))
+    ).filter((l) => l.actualizarStock);
+    if (this.cfg.modo !== 'entries_and_withdrawals')
+      return { encoladas: 0, noEncoladas: lineas.map((l) => l.id), escrituraDesactivada: true };
+    const almacen = await this.cfg.almacenId();
+    const noEncoladas: string[] = [];
+    let encoladas = 0;
+    for (const l of lineas) {
+      const variantes = await tx
+        .select({ variantId: siwebVariantMap.variantId })
+        .from(siwebVariantMap)
+        .where(eq(siwebVariantMap.cn, l.cn));
+      if (variantes.length !== 1) {
+        noEncoladas.push(l.id);
+        continue;
+      }
+      const key = claveRetirada(retiradaId, l.numero);
+      const payload: AdjustmentRequest = {
+        variant_id: variantes[0]!.variantId,
+        warehouse_id: almacen,
+        quantity: -l.unidades,
+        mode: 'delta',
+        reason: reasonSiweb(l.motivo as MotivoRetirada),
+        batch_number: l.lote,
+        expiry_date: l.caducidad,
+        notes: key,
+      };
+      exigirSalidaRetirada(payload, this.cfg.modo);
+      await tx
+        .insert(outbox)
+        .values({
+          operation: OPERACION_RETIRADA,
+          payload: payload as never,
+          idempotencyKey: key,
+          entidad: 'retirada_linea',
+          entidadId: l.id,
+        })
+        .onConflictDoNothing({ target: outbox.idempotencyKey });
+      encoladas++;
+    }
+    return { encoladas, noEncoladas, escrituraDesactivada: false };
   }
 
   private async encolarLinea(tx: DbOrTx, l: typeof recepcionLinea.$inferSelect, almacen: number) {
@@ -467,10 +578,20 @@ export class OutboxService {
       await this.registrar(f, 'needs_reconciliation', f.lastError, null, false);
       cuenta.needs_reconciliation++;
     }
+    // Las retiradas solo salen con su modo y una prueba que comprobó la salida; si no, esperan en `pending`.
+    const salidasOk =
+      this.cfg.modo === 'entries_and_withdrawals' &&
+      esPruebaVigente((await this.cfg.pruebaSalidaVigente?.()) ?? null, this.now());
     const filas = await this.db
       .select()
       .from(outbox)
-      .where(and(eq(outbox.status, 'pending'), isNull(outbox.lockedAt)))
+      .where(
+        and(
+          eq(outbox.status, 'pending'),
+          isNull(outbox.lockedAt),
+          ...(salidasOk ? [] : [sql`${outbox.operation} <> ${OPERACION_RETIRADA}`]),
+        ),
+      )
       .orderBy(
         asc(outbox.createdAt),
         // Las filas de una finalización comparten la hora de la transacción: a igualdad, por clave y con el número de
@@ -500,9 +621,9 @@ export class OutboxService {
     let error: string | null = null;
     let response: unknown = null;
     try {
-      if (f.operation === OPERACION_ENTRADA) {
+      if (f.operation === OPERACION_ENTRADA || f.operation === OPERACION_RETIRADA) {
         const payload = f.payload as AdjustmentRequest;
-        exigirEntrada(payload);
+        exigirOperacion(f.operation, payload, this.cfg.modo);
         const r = await this.client.ajustarStock(payload);
         status = 'sent';
         response = r.raw;
@@ -858,7 +979,7 @@ export class OutboxService {
       .where(
         and(
           eq(outbox.status, 'needs_reconciliation'),
-          eq(outbox.operation, OPERACION_ENTRADA),
+          inArray(outbox.operation, [OPERACION_ENTRADA, OPERACION_RETIRADA]),
           lte(outbox.nextAttemptAt, ahora),
         ),
       )
@@ -871,7 +992,7 @@ export class OutboxService {
         movs = await this.client.movements({
           variant_id: p.variant_id,
           warehouse_id: p.warehouse_id,
-          reason: 'purchase_receipt',
+          reason: p.reason ?? 'purchase_receipt',
           date_from: diaMadrid(f.createdAt),
         });
       } catch {
@@ -976,7 +1097,9 @@ export class OutboxService {
   /**
    * Cierre de un envío en revisión o fallido por cualquier usuario de la app (specs/011, FR-008):
    *  - `revisado`: la persona comprueba en Siweb360 que el stock está bien → sent.
-   *  - `resuelto_a_mano`: lo ha dado de alta a mano en Siweb360 → resolved_manually.
+   *  - `resuelto_a_mano`: lo ha dado de alta (o de baja, en una retirada) a mano en Siweb360 → resolved_manually.
+   * Una salida de retirada queda siempre en resolved_manually: no se sabe si la dio la app o una persona, y así la
+   * conciliación admite las dos. También se cierra, solo como `resuelto_a_mano`, la que sigue en cola sin enviarse.
    * Reenviar y descartar siguen siendo de administración (`resolver`).
    */
   async cerrar(
@@ -987,10 +1110,12 @@ export class OutboxService {
   ): Promise<void> {
     await this.db.transaction(async (tx) => {
       const [f] = await tx.select().from(outbox).where(eq(outbox.id, id)).for('update');
-      if (!f || (f.status !== 'needs_reconciliation' && f.status !== 'failed')) {
+      const esRetirada = f?.operation === OPERACION_RETIRADA;
+      const enCola = esRetirada && f.status === 'pending' && !f.lockedAt && accion === 'resuelto_a_mano';
+      if (!f || (f.status !== 'needs_reconciliation' && f.status !== 'failed' && !enCola)) {
         throw new DomainError('CONFLICTO', 'Solo se cierran operaciones en revisión o fallidas');
       }
-      const status = accion === 'revisado' ? 'sent' : 'resolved_manually';
+      const status = accion === 'revisado' && !esRetirada ? 'sent' : 'resolved_manually';
       await tx
         .update(outbox)
         .set({
@@ -1023,7 +1148,7 @@ export class OutboxService {
   /**
    * Resolución humana de una operación `needs_reconciliation` (bandeja de administración, con el stock
    * actual de la variante a la vista):
-   *  - `confirmar_aplicada`: la persona comprueba en Siweb360 que el ajuste SÍ se aplicó → sent.
+   *  - `confirmar_aplicada`: la persona comprueba en Siweb360 que el ajuste SÍ se aplicó → sent (retirada: resolved_manually).
    *  - `reenviar`: comprueba que NO se aplicó y decide reenviar → pending.
    *  - `descartar`: no se enviará (p. ej. se dio de alta a mano) → failed.
    */
@@ -1038,7 +1163,24 @@ export class OutboxService {
       if (!f || (f.status !== 'needs_reconciliation' && f.status !== 'failed')) {
         throw new DomainError('CONFLICTO', 'Solo se resuelven operaciones en reconciliación o fallidas');
       }
-      const status = accion === 'confirmar_aplicada' ? 'sent' : accion === 'reenviar' ? 'pending' : 'failed';
+      if (accion === 'reenviar' && f.operation === OPERACION_RETIRADA && f.entidadId) {
+        const [anulada] = await tx
+          .select({ id: retiradaAnulacion.id })
+          .from(retiradaAnulacion)
+          .innerJoin(retiradaLinea, eq(retiradaLinea.retiradaId, retiradaAnulacion.retiradaId))
+          .where(eq(retiradaLinea.id, f.entidadId));
+        if (anulada)
+          throw new DomainError('CONFLICTO', 'La retirada está anulada: su salida ya no se puede enviar');
+        if ((await unidadesVinculadas(tx, [f.entidadId])).size)
+          throw new DomainError(
+            'CONFLICTO',
+            'Estas unidades ya salieron en Siweb360: no se pueden volver a enviar',
+          );
+      }
+      // Como en `cerrar`: la salida de una retirada la pudo dar una persona, y `sent` solo se vincula por la clave.
+      const aplicada = f.operation === OPERACION_RETIRADA ? 'resolved_manually' : 'sent';
+      const status =
+        accion === 'confirmar_aplicada' ? aplicada : accion === 'reenviar' ? 'pending' : 'failed';
       await tx
         .update(outbox)
         .set({

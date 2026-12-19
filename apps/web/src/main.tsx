@@ -23,6 +23,8 @@ import { PaginaMovil } from './paginas/movil';
 import { Ayuda } from './paginas/ayuda';
 import { AsistenteHistorico } from './paginas/asistente-historico';
 import { Vademecum } from './paginas/vademecum';
+import { NuevaRetirada, Retiradas } from './paginas/retiradas';
+import { RetiradaAlbaran } from './paginas/retirada-albaran';
 
 const raiz = createRootRoute({ component: Layout });
 const r0 = createRoute({ getParentRoute: () => raiz, path: '/', component: Inicio });
@@ -109,6 +111,20 @@ const rVademecum = createRoute({
   path: '/vademecum',
   component: Vademecum,
 });
+// Retiradas de medicamentos con albarán (specs/018). `original=1`: la apertura que sigue a confirmar (sin «Copia»).
+const rRetiradas = createRoute({ getParentRoute: () => raiz, path: '/retiradas', component: Retiradas });
+const rRetiradaNueva = createRoute({
+  getParentRoute: () => raiz,
+  path: '/retiradas/nueva',
+  component: NuevaRetirada,
+});
+const rRetirada = createRoute({
+  getParentRoute: () => raiz,
+  path: '/retiradas/$id',
+  component: RetiradaAlbaran,
+  validateSearch: (s: Record<string, unknown>): { original?: '1' } =>
+    String(s.original) === '1' ? { original: '1' } : {},
+});
 const rutas = [
   r0,
   r1,
@@ -127,6 +143,9 @@ const rutas = [
   rAyuda,
   rAsistente,
   rVademecum,
+  rRetiradas,
+  rRetiradaNueva,
+  rRetirada,
 ];
 const router = createRouter({ routeTree: raiz.addChildren(rutas) });
 declare module '@tanstack/react-router' {

@@ -1,6 +1,6 @@
 # Data Model: Non-medicine products in a receipt update stock and cost in Siweb360
 
-Migration: `packages/db/migrations/0025_producto_siweb.sql` (additive; no change to finalized rows).
+Migration: `packages/db/migrations/0026_producto_siweb.sql` (additive; no change to finalized rows).
 
 The migration also redefines `mmx_recepcion_linea_guard()` (last version in `0004_purga_retencion.sql`) to add
 `iva_origen` and `iva_revisar` to the columns that cannot change once the receipt is finalized. `siweb_variant_id`,
