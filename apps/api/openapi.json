@@ -3564,7 +3564,16 @@
                   "ivaPct": {
                     "default": null,
                     "type": "number",
+                    "minimum": 0,
+                    "maximum": 100,
                     "nullable": true
+                  },
+                  "ivaOrigen": {
+                    "type": "string",
+                    "enum": [
+                      "documento",
+                      "manual"
+                    ]
                   },
                   "precioBruto": {
                     "type": "string",
@@ -3633,6 +3642,11 @@
                     "maxLength": 300,
                     "nullable": true
                   },
+                  "gtin": {
+                    "type": "string",
+                    "pattern": "^\\d{8,14}$",
+                    "nullable": true
+                  },
                   "lote": {
                     "type": "string",
                     "maxLength": 40,
@@ -3656,7 +3670,16 @@
                   },
                   "ivaPct": {
                     "type": "number",
+                    "minimum": 0,
+                    "maximum": 100,
                     "nullable": true
+                  },
+                  "ivaOrigen": {
+                    "type": "string",
+                    "enum": [
+                      "documento",
+                      "manual"
+                    ]
                   },
                   "precioBruto": {
                     "type": "string",
@@ -3719,6 +3742,61 @@
         "tags": [
           "recepciones"
         ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "lineaId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/recepciones/{id}/lineas/{lineaId}/sku": {
+      "put": {
+        "summary": "Enlaza un «otro producto» con su SKU de Siweb360 (recepción abierta, o línea pendiente de alta ya finalizada)",
+        "tags": [
+          "recepciones"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sku": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "sku"
+                ]
+              }
+            }
+          }
+        },
         "parameters": [
           {
             "schema": {
@@ -6078,6 +6156,19 @@
         }
       }
     },
+    "/api/admin/productos-sin-sku": {
+      "get": {
+        "summary": "«Otros productos» ya recibidos que esperan su SKU de Siweb360 para enviar el stock o el coste (specs/019)",
+        "tags": [
+          "admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/api/reportes": {
       "get": {
         "tags": [
@@ -6291,6 +6382,11 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 512
+                  },
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   }
                 },
                 "required": [

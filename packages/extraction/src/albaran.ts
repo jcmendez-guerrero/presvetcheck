@@ -20,6 +20,8 @@ export interface LineaAlbaran {
   precioUnitario: string | null;
   /** Descuento de la línea en % si el importe es menor que cantidad × precio (p. ej. "12.88"). */
   descuentoPct: string | null;
+  /** IVA de la línea en % ("21"), si el documento lo trae por línea. */
+  ivaPct: string | null;
   lote: string | null;
   caducidad: string | null;
 }
@@ -58,6 +60,12 @@ export function importeDeTexto(s: string | null | undefined): string | null {
   return /^\d+(\.\d+)?$/.test(normal)
     ? new Decimal(normal).toFixed(Math.min(4, Math.max(2, normal.split('.')[1]?.length ?? 2)))
     : null;
+}
+
+/** "21%" / "21,00 %" → "21". */
+export function porcentajeDeTexto(s: string | null | undefined): string | null {
+  const n = /^\s*(\d{1,2}(?:[.,]\d{1,2})?)\s*%?\s*$/.exec(s ?? '')?.[1];
+  return n ? new Decimal(n.replace(',', '.')).toString() : null;
 }
 
 /**
@@ -185,6 +193,7 @@ export function albaranDesdeFactura(r: AnalyzeResult): LecturaAlbaran {
       cantidad: cantidad !== null && Number.isFinite(cantidad) ? cantidad : null,
       precioUnitario: precio,
       descuentoPct,
+      ivaPct: porcentajeDeTexto(texto(o.TaxRate)),
       // «:» opcional dentro de un grupo con sus espacios: dos `\s*` seguidos tenían coste cuadrático (ver ADR-16).
       lote: /\blote?\s*(?::\s*)?([A-Z0-9][A-Z0-9-/.]{1,30})/i.exec(fila)?.[1] ?? enTabla?.lote ?? null,
       caducidad:

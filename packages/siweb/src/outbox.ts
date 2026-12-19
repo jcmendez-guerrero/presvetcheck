@@ -15,14 +15,17 @@ import { DomainError, diaMadrid } from '@mmx/shared';
 import { HttpError } from '@mmx/shared/node';
 import type { SiwebClient } from './client';
 import { SiwebValidationError } from './client';
-import type { AdjustmentRequest } from './schemas';
+import type { AdjustmentRequest, BarcodeRequest } from './schemas';
 import { esPruebaVigente } from './prueba-escritura';
+import { eanDeGtin } from './mapeo';
 import { resolverProveedor, type MotivoProveedor } from './proveedor';
+import { crearTareaProducto } from './tareas';
 
 /**
  * Outbox de escrituras en Siweb360 (ADR-08, SPEC §5.2.4–5.2.5).
  * - Solo ENTRADAS (`purchase_receipt`, cantidad positiva, modo delta) y ACTUALIZACIÓN DE PRECIOS/COSTES.
  *   Nunca salidas: las descuenta el TPV.
+ * - Código de barras que le falta a un producto que ya existe (specs/019).
  * - Respeta `SIWEB_STOCK_WRITE_MODE` (por defecto `off`: no se encola ni se envía nada).
  * - La clave de idempotencia `MMX-REC-{id}-L{n}` viaja en `notes`. Ante timeout o respuesta ambigua la
  *   operación pasa a `needs_reconciliation` y NO se reintenta sola; un 4xx determinista → `failed`.
@@ -36,6 +39,8 @@ export const OPERACION_ENTRADA = 'stock_adjustment_entry';
 export const OPERACION_ACTUALIZAR_PRECIO = 'siweb_actualizar_precio';
 /** Coste de compra del proveedor de la recepción para el producto (specs/016). Siempre, sin depender de la casilla. */
 export const OPERACION_ACTUALIZAR_COSTE_PROVEEDOR = 'siweb_actualizar_coste_proveedor';
+/** Añadir a un producto de Siweb360 el código de barras escaneado que le falta (specs/019). */
+export const OPERACION_ANADIR_CODIGO_BARRAS = 'siweb_anadir_codigo_barras';
 /**
  * Estado de una fila del outbox cuyo proveedor de Siweb360 no se ha podido identificar (specs/016): no se ha enviado
  * nada y se reintenta sola al vincular el proveedor o en el siguiente barrido. No es un `ResultadoEnvio`.
@@ -71,6 +76,20 @@ export function clavePrecio(recepcionId: string, numeroLinea: number): string {
   return `MMX-PRC-${recepcionId}-L${numeroLinea}`;
 }
 
+export function claveCodigoBarras(lineaId: string): string {
+  return `MMX-EAN-${lineaId}`;
+}
+
+/** Código de barras que le falta a un producto enlazado con una línea de recepción. */
+export interface CodigoBarrasPendiente {
+  lineaId: string;
+  variantId: number;
+  sku: string | null;
+  gtin: string;
+  /** La variante no tenía ninguno. Null: no se ha podido comprobar en Siweb360 → siempre tarea manual. */
+  sinCodigos: boolean | null;
+}
+
 /** Garantía: el outbox solo admite entradas de stock. */
 export function exigirEntrada(p: AdjustmentRequest): void {
   if (!(p.quantity > 0) || (p.mode ?? 'delta') !== 'delta' || p.reason !== 'purchase_receipt') {
@@ -91,6 +110,8 @@ export type ResultadoEnvio = 'sent' | 'failed' | 'needs_reconciliation';
 
 /** Error guardado cuando la variante tiene stock ilimitado (409): código estable que traduce la UI. */
 export const ERROR_STOCK_ILIMITADO = 'SIWEB_STOCK_ILIMITADO';
+/** 409 al añadir un código de barras: ya es de otro producto. */
+export const ERROR_EAN_DE_OTRA_VARIANTE = 'SIWEB_EAN_DE_OTRA_VARIANTE';
 /** Primera comprobación de un envío dudoso, intervalo y número máximo (24 h). */
 const PRIMERA_VERIFICACION_MS = 10 * 60_000;
 const INTERVALO_VERIFICACION_MS = 15 * 60_000;
@@ -111,8 +132,10 @@ export class OutboxService {
       almacenId: () => Promise<number>;
       /** Fecha de la última prueba de escritura superada (o null). */
       pruebaVigente: () => Promise<Date | null>;
-      /** `coste_proveedor_base` de `config/rules/precios.v1.yaml` (decisión D-15: `precio_coste`). */
+      /** `coste_proveedor_base` de `config/rules/precios.v2.yaml` (decisión D-15: `precio_coste`). */
       costeProveedorBase?: 'precio_coste' | 'precio_neto';
+      /** `SIWEB_PRODUCT_DATA_WRITE` (por defecto, sí): apagado, los códigos de barras van a tareas manuales. */
+      datosProducto?: boolean;
     },
     private readonly opts: { now?: () => Date; log?: (m: string, d?: Record<string, unknown>) => void } = {},
   ) {}
@@ -135,7 +158,6 @@ export class OutboxService {
       .from(recepcionLinea)
       .where(eq(recepcionLinea.recepcionId, recepcionId))
       .orderBy(asc(recepcionLinea.numero));
-    const meds = lineas.filter((l) => l.tipo === 'medicamento');
     if (this.cfg.modo === 'off') {
       await tx
         .update(recepcion)
@@ -148,12 +170,14 @@ export class OutboxService {
     if (!o.sinPrecios)
       await tx.update(recepcion).set({ costeProveedor: true }).where(eq(recepcion.id, recepcionId));
     const [rec] = await tx
-      .select({ distribuidorId: recepcion.distribuidorId })
+      .select({ distribuidorId: recepcion.distribuidorId, productosSiweb: recepcion.productosSiweb })
       .from(recepcion)
       .where(eq(recepcion.id, recepcionId));
+    // Los «otros productos» de recepciones anteriores a specs/019 ya se dieron de alta a mano: nunca se envían.
+    const enviables = lineas.filter((l) => l.tipo === 'medicamento' || rec?.productosSiweb);
     let encoladas = 0;
     let pendientesAlta = 0;
-    for (const l of meds) {
+    for (const l of enviables) {
       // Coste del proveedor: siempre, esté o no marcada «actualizar precio» (specs/016).
       if (!o.sinPrecios && l.siwebVariantId !== null && rec)
         await this.encolarCosteProveedor(tx, l, rec.distribuidorId);
@@ -308,19 +332,114 @@ export class OutboxService {
         if (l.estado === 'SIN_ACTUALIZAR_STOCK' && !rec?.costeProveedor) continue;
         enlazadas++;
         await tx.update(recepcionLinea).set({ siwebVariantId: variantId }).where(eq(recepcionLinea.id, l.id));
-        if (l.estado === 'PENDIENTE_ALTA_SIWEB') {
-          await this.encolarLinea(tx, { ...l, siwebVariantId: variantId }, almacen);
-          if (l.actualizarPrecio && (l.precioCoste || l.precioNetoCompra)) {
-            await this.encolarActualizarPrecio(tx, { ...l, siwebVariantId: variantId });
-          }
-        }
-        // Coste del proveedor: no en recepciones anteriores a specs/016 ni en las enviadas a mano con la escritura
-        // apagada (un precio antiguo podría pisar uno más reciente).
-        if (rec?.costeProveedor)
-          await this.encolarCosteProveedor(tx, { ...l, siwebVariantId: variantId }, rec.distribuidorId);
+        await this.encolarEnlazada(tx, { ...l, siwebVariantId: variantId }, almacen, rec);
       }
       return enlazadas;
     });
+  }
+
+  /** Entrada y costes pendientes de una línea ya finalizada que se acaba de enlazar con su variante. */
+  private async encolarEnlazada(
+    tx: DbOrTx,
+    l: typeof recepcionLinea.$inferSelect,
+    almacen: number,
+    rec: { distribuidorId: string; costeProveedor: boolean } | undefined,
+  ) {
+    if (l.estado === 'PENDIENTE_ALTA_SIWEB') {
+      await this.encolarLinea(tx, l, almacen);
+      if (l.actualizarPrecio && (l.precioCoste || l.precioNetoCompra))
+        await this.encolarActualizarPrecio(tx, l);
+    }
+    // Coste del proveedor: no en recepciones anteriores a specs/016 ni en las enviadas a mano con la escritura
+    // apagada (un precio antiguo podría pisar uno más reciente).
+    if (rec?.costeProveedor) await this.encolarCosteProveedor(tx, l, rec.distribuidorId);
+  }
+
+  /**
+   * Enlaza un «otro producto» que quedó pendiente de alta al finalizar y encola su entrada y sus costes (specs/019).
+   * Una sola vez: si la línea ya no está pendiente, es un conflicto. Solo cambian datos de sincronización.
+   */
+  async reencolarLinea(tx: DbOrTx, lineaId: string, variantId: number, sku: string | null): Promise<void> {
+    if (this.cfg.modo === 'off') throw new DomainError('SIWEB_ESCRITURA_DESACTIVADA');
+    const almacen = await this.cfg.almacenId();
+    const [l] = await tx
+      .select()
+      .from(recepcionLinea)
+      .where(
+        and(
+          eq(recepcionLinea.id, lineaId),
+          isNull(recepcionLinea.siwebVariantId),
+          inArray(recepcionLinea.estado, ['PENDIENTE_ALTA_SIWEB', 'SIN_ACTUALIZAR_STOCK']),
+        ),
+      )
+      .for('update');
+    const [rec] = l ? await tx.select().from(recepcion).where(eq(recepcion.id, l.recepcionId)) : [];
+    if (!l || l.tipo !== 'producto' || !rec?.productosSiweb) throw new DomainError('RECEPCION_NO_EDITABLE');
+    // Sin entrada de stock solo se enlaza para enviar el coste del proveedor.
+    if (l.estado === 'SIN_ACTUALIZAR_STOCK' && !rec.costeProveedor)
+      throw new DomainError('RECEPCION_NO_EDITABLE');
+    await tx
+      .update(recepcionLinea)
+      .set({ siwebVariantId: variantId, siwebSku: sku })
+      .where(eq(recepcionLinea.id, l.id));
+    await this.encolarEnlazada(tx, { ...l, siwebVariantId: variantId }, almacen, rec);
+  }
+
+  /**
+   * Código de barras que le falta a un producto: se encola si se pueden escribir datos de producto y, si no, se crea
+   * una tarea manual. No se repite si ya hay un envío del mismo código a la misma variante.
+   */
+  async anadirCodigoBarras(tx: DbOrTx, p: CodigoBarrasPendiente, actor: string): Promise<void> {
+    const ean = eanDeGtin(p.gtin);
+    if (this.cfg.modo === 'off' || this.cfg.datosProducto === false || p.sinCodigos === null) {
+      await crearTareaProducto(tx, {
+        tipo: 'codigo_barras',
+        variantId: p.variantId,
+        propuesta: { sku: p.sku, ean },
+        lineaId: p.lineaId,
+        actor,
+      });
+      return;
+    }
+    const [previo] = await tx
+      .select({ id: outbox.id })
+      .from(outbox)
+      .where(
+        and(
+          eq(outbox.operation, OPERACION_ANADIR_CODIGO_BARRAS),
+          inArray(outbox.status, ['pending', 'sent', 'needs_reconciliation']),
+          sql`${outbox.payload}->>'variant_id' = ${String(p.variantId)}`,
+          sql`${outbox.payload}->>'barcode' = ${ean}`,
+        ),
+      )
+      .limit(1);
+    if (previo) return;
+    const payload: BarcodeRequest & { variant_id: number; sku: string | null } = {
+      variant_id: p.variantId,
+      sku: p.sku,
+      barcode: ean,
+      ...(ean.length === 13 ? { code_type: 'EAN13' } : {}),
+      is_primary: p.sinCodigos,
+    };
+    const [fila] = await tx
+      .insert(outbox)
+      .values({
+        operation: OPERACION_ANADIR_CODIGO_BARRAS,
+        payload: payload as never,
+        idempotencyKey: claveCodigoBarras(p.lineaId),
+        entidad: 'recepcion_linea',
+        entidadId: p.lineaId,
+      })
+      .onConflictDoNothing({ target: outbox.idempotencyKey })
+      .returning({ id: outbox.id });
+    if (fila)
+      await appendAudit(tx, {
+        actor,
+        accion: 'siweb_codigo_barras_encolado',
+        entidad: 'recepcion_linea',
+        entidadId: p.lineaId,
+        despues: { variantId: p.variantId, sku: p.sku, ean },
+      });
   }
 
   /** Envía las operaciones pendientes (job `outbox-dispatcher`, y disparo tras finalizar una recepción). */
@@ -400,6 +519,16 @@ export class OutboxService {
         if (r.noEnviado) return r.noEnviado;
         status = 'sent';
         response = r.response;
+      } else if (f.operation === OPERACION_ANADIR_CODIGO_BARRAS) {
+        const { variant_id, barcode, code_type, is_primary } = f.payload as BarcodeRequest & {
+          variant_id: number;
+        };
+        response = await this.client.anadirCodigoBarras(variant_id, {
+          barcode,
+          ...(code_type ? { code_type } : {}),
+          is_primary: is_primary ?? false,
+        });
+        status = 'sent';
       } else {
         throw new DomainError('SIWEB_SALIDAS_PROHIBIDAS', `Operación no admitida: ${f.operation}`);
       }
@@ -414,7 +543,9 @@ export class OutboxService {
         status = 'failed';
         error =
           e.status === 409
-            ? ERROR_STOCK_ILIMITADO
+            ? f.operation === OPERACION_ANADIR_CODIGO_BARRAS
+              ? ERROR_EAN_DE_OTRA_VARIANTE
+              : ERROR_STOCK_ILIMITADO
             : `HTTP ${e.status}: ${JSON.stringify(e.body ?? null).slice(0, 500)}`;
       } else if (e instanceof DomainError) {
         status = 'failed';
@@ -692,16 +823,21 @@ export class OutboxService {
       .returning({ recepcionId: recepcionLinea.recepcionId });
     if (!l) return;
     const lineas = await tx
-      .select({ estado: recepcionLinea.estado, tipo: recepcionLinea.tipo })
+      .select({
+        estado: recepcionLinea.estado,
+        tipo: recepcionLinea.tipo,
+        productosSiweb: recepcion.productosSiweb,
+      })
       .from(recepcionLinea)
+      .innerJoin(recepcion, eq(recepcion.id, recepcionLinea.recepcionId))
       .where(eq(recepcionLinea.recepcionId, l.recepcionId));
-    const meds = lineas.filter((x) => x.tipo === 'medicamento');
-    if (meds.some((x) => x.estado === 'ERROR')) {
+    const enviables = lineas.filter((x) => x.tipo === 'medicamento' || x.productosSiweb);
+    if (enviables.some((x) => x.estado === 'ERROR')) {
       await tx
         .update(recepcion)
         .set({ estado: 'ERROR_SINCRONIZACION', syncEstado: 'ERROR' })
         .where(eq(recepcion.id, l.recepcionId));
-    } else if (meds.every((x) => x.estado === 'SINCRONIZADA')) {
+    } else if (enviables.every((x) => x.estado === 'SINCRONIZADA' || x.estado === 'SIN_ACTUALIZAR_STOCK')) {
       await tx
         .update(recepcion)
         .set({ estado: 'SINCRONIZADA', syncEstado: 'SINCRONIZADA' })
@@ -914,7 +1050,13 @@ export class OutboxService {
           nextAttemptAt: null,
         })
         .where(eq(outbox.id, id));
-      if (accion === 'confirmar_aplicada' && f.entidad === 'recepcion_linea' && f.entidadId)
+      // Solo la entrada de stock cambia el estado de la línea: un coste o un código de barras, no.
+      if (
+        accion === 'confirmar_aplicada' &&
+        f.entidad === 'recepcion_linea' &&
+        f.entidadId &&
+        f.operation === OPERACION_ENTRADA
+      )
         await this.actualizarRecepcion(tx, f.entidadId, 'resuelta');
       await appendAudit(tx, {
         actor,

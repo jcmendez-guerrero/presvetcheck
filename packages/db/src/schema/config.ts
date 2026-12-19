@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { boolean, integer, jsonb, pgTable, text, timestamp, uniqueIndex, index } from 'drizzle-orm/pg-core';
 import { createdBy, pk, timestamps } from './common';
 
@@ -103,8 +104,10 @@ export const siwebTarea = pgTable(
   'siweb_tarea',
   {
     id: pk(),
-    tipo: text().notNull(), // crear | renombrar
-    cn: text().notNull(),
+    tipo: text().notNull(), // crear | renombrar | codigo_barras | iva
+    /** Nulo en las tareas de «otros productos» (codigo_barras, iva), que se identifican por su variante. */
+    cn: text(),
+    variantId: integer(),
     nregistro: text(),
     propuesta: jsonb().notNull(),
     /** Prefijo y correlativo reservados (D-04c), para calcular el siguiente. */
@@ -119,7 +122,13 @@ export const siwebTarea = pgTable(
     resueltaAt: timestamp({ withTimezone: true }),
     ...timestamps,
   },
-  (t) => [index().on(t.estado), index().on(t.prefijo)],
+  (t) => [
+    index().on(t.estado),
+    index().on(t.prefijo),
+    uniqueIndex('siweb_tarea_producto_pendiente_idx')
+      .on(t.tipo, t.variantId, sql`(coalesce(${t.propuesta}->>'ean', ''))`)
+      .where(sql`${t.estado} = 'pendiente' and ${t.tipo} in ('codigo_barras', 'iva')`),
+  ],
 );
 
 export const laboratorioSkuPrefijo = pgTable('laboratorio_sku_prefijo', {

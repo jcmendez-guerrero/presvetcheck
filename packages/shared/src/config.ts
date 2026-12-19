@@ -63,6 +63,8 @@ export const envSchema = z
     SIWEB_TICKET_CN_REGEX: z.string().default('CN\\s?(\\d{6,7})'),
     // TODO(decision D-04b): alta/edición de productos por API. Por defecto tareas manuales.
     SIWEB_CATALOG_WRITE: bool(false),
+    /** Añadir a un producto de Siweb360 el código de barras que le falta (specs/019). Apagado: tarea manual. */
+    SIWEB_PRODUCT_DATA_WRITE: bool(true),
     SIWEB_PRICE_WRITE: bool(false),
     SIWEB_WAREHOUSE_NAME: z.string().default('Farmacia'),
     SIWEB_WAREHOUSE_ID: optStr.pipe(z.string().regex(/^\d+$/).transform(Number).optional()),

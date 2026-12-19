@@ -22,6 +22,7 @@ import {
   SustitucionAccionParams,
   SustitucionCrearDto,
   EditarLineaEntradaDto,
+  LineaSkuDto,
   EditarRecepcionDto,
   CorregirRecepcionDto,
   ListarRecepcionesQuery,
@@ -305,6 +306,20 @@ export async function rutasOperativa(app: App, d: AppDeps) {
       },
     },
     async (req) => rec.editarLinea(req.params.id, req.params.lineaId, req.body, ctx(req)),
+  );
+  app.put(
+    '/api/recepciones/:id/lineas/:lineaId/sku',
+    {
+      preHandler: pre,
+      schema: {
+        tags: ['recepciones'],
+        summary:
+          'Enlaza un «otro producto» con su SKU de Siweb360 (recepción abierta, o línea pendiente de alta ya finalizada)',
+        params: z.object({ id: z.uuid(), lineaId: z.uuid() }),
+        body: LineaSkuDto,
+      },
+    },
+    async (req) => rec.vincularSku(req.params.id, req.params.lineaId, req.body.sku, ctx(req)),
   );
   app.delete(
     '/api/recepciones/:id/lineas/:lineaId',

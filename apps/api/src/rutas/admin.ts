@@ -1,10 +1,12 @@
 import { z } from 'zod';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import {
   appendAudit,
   outbox,
   distribuidor,
   plataformaRecetaElectronica,
+  recepcion,
+  recepcionLinea,
   reglaVersion,
   siwebTarea,
   siwebVariantMap,
@@ -16,6 +18,7 @@ import {
   ejecutarSpike,
   esPruebaVigente,
   OPERACION_ACTUALIZAR_COSTE_PROVEEDOR,
+  OPERACION_ANADIR_CODIGO_BARRAS,
   movimientosSinJustificar,
   ultimaPruebaEscritura,
   vincularProveedorSiweb,
@@ -411,7 +414,7 @@ export async function rutasAdmin(app: App, d: AppDeps) {
       const s = siweb();
       const [t] = await d.db.select().from(siwebTarea).where(eq(siwebTarea.id, req.params.id));
       const r = await s.bandeja.marcarHecha(req.params.id, c.usuario.id);
-      const reencoladas = t ? await s.outbox.reencolarPendientesAlta(t.cn, r.variantId) : 0;
+      const reencoladas = t?.cn ? await s.outbox.reencolarPendientesAlta(t.cn, r.variantId) : 0;
       return { ...r, reencoladas };
     },
   );
@@ -449,7 +452,9 @@ export async function rutasAdmin(app: App, d: AppDeps) {
           ...f,
           // Para decidir una reconciliación, la persona ve el stock actual de la variante.
           stockActual:
-            f.status === 'needs_reconciliation' && f.operation !== OPERACION_ACTUALIZAR_COSTE_PROVEEDOR
+            f.status === 'needs_reconciliation' &&
+            f.operation !== OPERACION_ACTUALIZAR_COSTE_PROVEEDOR &&
+            f.operation !== OPERACION_ANADIR_CODIGO_BARRAS
               ? await s.stockActual((f.payload as { variant_id: number }).variant_id).catch(() => null)
               : null,
           distribuidor:
@@ -656,5 +661,45 @@ export async function rutasAdmin(app: App, d: AppDeps) {
         .from(siwebTarea)
         .where(and(eq(siwebTarea.estado, 'pendiente')))
         .orderBy(asc(siwebTarea.createdAt)),
+  );
+
+  app.get(
+    '/api/admin/productos-sin-sku',
+    {
+      preHandler: requiereRol(...ROLES.operativa, 'admin'),
+      schema: {
+        tags: ['admin'],
+        summary:
+          '«Otros productos» ya recibidos que esperan su SKU de Siweb360 para enviar el stock o el coste (specs/019)',
+      },
+    },
+    async () =>
+      d.db
+        .select({
+          id: recepcionLinea.id,
+          nombre: recepcionLinea.nombreFarmaco,
+          unidades: recepcionLinea.unidades,
+          recepcionId: recepcion.id,
+          albaran: recepcion.albaran,
+          fechaCompra: recepcion.fechaCompra,
+        })
+        .from(recepcionLinea)
+        .innerJoin(recepcion, eq(recepcion.id, recepcionLinea.recepcionId))
+        .where(
+          and(
+            eq(recepcionLinea.tipo, 'producto'),
+            eq(recepcion.productosSiweb, true),
+            isNull(recepcionLinea.siwebVariantId),
+            or(
+              eq(recepcionLinea.estado, 'PENDIENTE_ALTA_SIWEB'),
+              and(
+                eq(recepcionLinea.estado, 'SIN_ACTUALIZAR_STOCK'),
+                eq(recepcion.costeProveedor, true),
+                isNotNull(recepcionLinea.precioNetoCompra),
+              ),
+            ),
+          ),
+        )
+        .orderBy(asc(recepcion.fechaCompra), asc(recepcionLinea.numero)),
   );
 }

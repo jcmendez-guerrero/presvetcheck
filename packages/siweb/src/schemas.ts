@@ -71,6 +71,12 @@ export const VariantSchema = z.looseObject({
   is_infinite_stock: z.boolean().nullish(),
   status: z.string().nullish(),
   is_active: z.boolean().nullish(),
+  /** Código de barras principal y todos los de la variante. */
+  barcode: z.string().nullish(),
+  barcodes: z.array(z.string()).nullish(),
+  /** Solo en `GET inventory/variants/{id}`: IVA de compra y de venta, en %. */
+  cost_tax_rate: numN,
+  price_tax_rate: numN,
   /** Solo en `GET inventory/variants/{id}`. */
   stock_levels: z.array(LevelSchema).nullish(),
 });
@@ -170,6 +176,21 @@ export const VariantPricingResponseSchema = z.looseObject({
   cost_cents: z.number().nullish(),
 });
 export type VariantPricingResponse = z.infer<typeof VariantPricingResponseSchema>;
+
+/** Código de barras de una variante (`GET`/`POST inventory/variants/{id}/barcodes`, specs/019). */
+export const BarcodeSchema = z.looseObject({
+  id: numN,
+  variant_id: numN,
+  barcode: z.string(),
+  code_type: z.string().nullish(),
+  is_primary: z.boolean().nullish(),
+});
+export type Barcode = z.infer<typeof BarcodeSchema>;
+export interface BarcodeRequest {
+  barcode: string;
+  code_type?: string;
+  is_primary?: boolean;
+}
 
 // Solo en las notas de la app (MMX-…): en las demás el token dice qué integración hizo el movimiento.
 const SUFIJO_NOTA_API = /^(MMX-\S+) — \[API pública, token #\d+\]$/;
