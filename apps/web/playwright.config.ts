@@ -35,6 +35,8 @@ export default defineConfig({
         ASSISTANT: 'fake',
         // Alta manual de recetas activada para su prueba (specs/011); por defecto está desactivada.
         MANUAL_PRESCRIPTION_ENTRY: 'enabled',
+        // Modo formación activado para la prueba del lote propuesto (specs/021); por defecto está desactivado.
+        RETROSPECTIVE_DISPENSATION_MODE: 'enabled',
         PORT: '3101',
         LOG_LEVEL: 'warn',
         NODE_ENV: 'development',

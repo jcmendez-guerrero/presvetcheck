@@ -159,6 +159,11 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
             ' (DataMatrix, código QR o código de barras), con el lector o con el móvil, o escribe el código a mano. La app comprueba que es el medicamento correcto y toma lote y caducidad.',
           ],
           [
+            'En ',
+            { b: 'modo formación' },
+            ', con la fecha original, la app propone el lote que consta en las ventas de ese día. Compruébalo y pulsa «Confirmar este lote»; si hubo varios, elige el que se entregó. Si fue otro, escanéalo o escríbelo. En ventas antiguas puede no constar el lote.',
+          ],
+          [
             'Según el caso aparecen: dispensación parcial o fraccionada, cambio de formato, nota de administración para el tutor, identidad de quien retira un psicótropo y la etiqueta para el dorso de la receta.',
           ],
           [
