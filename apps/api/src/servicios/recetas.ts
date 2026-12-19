@@ -66,6 +66,15 @@ export function exigirAltaManual(d: AppDeps, u: Usuario) {
     );
 }
 
+/**
+ * Fecha original de una entrega pasada (alta manual o modo formación, specs/011 y specs/017): ni posterior a hoy ni
+ * anterior a la emisión de la receta. Sin esta comprobación, una fecha anterior a la emisión haría pasar por válida una
+ * receta caducada (bloqueo duro).
+ */
+export function fechaOriginalValida(fecha: string | null, fechaEmision: string | null, hoy: string): boolean {
+  return fecha !== null && fecha <= hoy && (fechaEmision === null || fecha >= fechaEmision);
+}
+
 export interface ContextoPeticion {
   usuario: Usuario;
   ip: string | null;
@@ -281,7 +290,7 @@ export class RecetasService {
       throw new DomainError('ESPECIE_NO_SELECCIONADA');
     // Fecha de entrega: entre la emisión y hoy (la validez se calcula en esa fecha).
     const f = input.fechaOriginal;
-    if (estricto && (!f || f > hoyDe(this.d) || (input.fechaEmision !== null && f < input.fechaEmision)))
+    if (estricto && !fechaOriginalValida(f, input.fechaEmision, hoyDe(this.d)))
       throw new DomainError('FECHA_ORIGINAL_INVALIDA');
     const lineas = [];
     for (const l of input.lineas) {
@@ -323,6 +332,34 @@ export class RecetasService {
   }
 
   /**
+   * Entrega pasada (specs/017): alta manual, o modo formación con `RETROSPECTIVE_DISPENSATION_MODE=enabled`. La
+   * entrega ya ocurrió y el TPV ya descontó el stock: no cuenta el almacén de hoy y la receta se valora en la fecha
+   * original. `retrospectivo` es el modo que indica la petición; si no lo indica (pantallas de revisión y resultado),
+   * cuenta el de la confirmación. La dispensación siempre lo indica: confirmada en formación y dispensada en vivo, se
+   * valora hoy.
+   */
+  private entregaPasada(
+    origen: string | null,
+    modo: string | null | undefined,
+    retrospectivo?: boolean,
+  ): boolean {
+    if (origen === 'manual') return true;
+    return (
+      (retrospectivo ?? modo === 'retrospectivo') &&
+      this.d.config.RETROSPECTIVE_DISPENSATION_MODE === 'enabled'
+    );
+  }
+
+  /**
+   * Modo formación: la fecha original indicada debe estar entre la emisión y hoy (specs/017, FR-012). Sin fecha no se
+   * comprueba: la validez se calcula entonces con la fecha de hoy, así que no se esquiva ningún bloqueo.
+   */
+  private exigirFechaOriginal(fecha: string | null, fechaEmision: string | null) {
+    if (fecha !== null && !fechaOriginalValida(fecha, fechaEmision, hoyDe(this.d)))
+      throw new DomainError('FECHA_ORIGINAL_INVALIDA');
+  }
+
+  /**
    * Validez de la receta con los datos del formulario (aviso inmediato en la revisión, SPEC §4.1.3). Las
    * mismas reglas del dominio que la evaluación; la fecha de referencia es la de la 1.ª dispensación si la hay.
    */
@@ -334,6 +371,8 @@ export class RecetasService {
     if (!r) throw new DomainError('NO_ENCONTRADO');
     const conf = RecetaConfirmada.parse(borrador);
     if (!conf.fechaEmision) return null;
+    if (r.origen !== 'manual' && this.entregaPasada(r.origen, conf.modo))
+      this.exigirFechaOriginal(conf.fechaOriginal, conf.fechaEmision);
     const reglas = this.d.rules.bundle;
     const lineas = [];
     for (const l of conf.lineas) {
@@ -356,9 +395,10 @@ export class RecetasService {
       rules: reglas.validez,
       lineas,
     });
+    // Entrega pasada (alta manual o modo formación): la validez se calcula en la fecha de la entrega.
     const primera = r.primera
       ? new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' }).format(r.primera)
-      : r.origen === 'manual'
+      : this.entregaPasada(r.origen, conf.modo)
         ? conf.fechaOriginal
         : null;
     const referencia = fechaReferenciaValidez(primera, hoyDe(this.d));
@@ -730,11 +770,18 @@ export class RecetasService {
    * `fechaReferencia`: en recetas de alta manual, fecha en que se entregó (validez en esa fecha, no hoy) mientras
    * no conste ninguna dispensación; después manda la primera dispensación guardada (specs/011).
    */
-  private async evaluacionDocumental(id: string, fechaReferencia: string | null = null) {
+  private async evaluacionDocumental(
+    id: string,
+    fechaReferencia: string | null = null,
+    retrospectivo?: boolean,
+  ) {
     const [r] = await this.d.db.select().from(receta).where(eq(receta.id, id));
     if (!r) throw new DomainError('NO_ENCONTRADO');
     const conf = this.descifrarConfirmacion(r.confirmacion);
     if (!conf) throw new DomainError('VALIDACION', 'La receta no tiene datos confirmados');
+    const pasada = this.entregaPasada(r.origen, conf.modo, retrospectivo);
+    if (pasada && r.origen !== 'manual')
+      this.exigirFechaOriginal(fechaReferencia ?? conf.fechaOriginal, conf.fechaEmision);
     const pol = politica(this.d);
     const especieId = conf.especie.especieId ?? (await this.med.especiePorTexto(conf.especie.texto));
     const receta2 = { ...conf, especie: { ...conf.especie, especieId } };
@@ -807,9 +854,10 @@ export class RecetasService {
         : [];
       plataforma = p ? { nombre: p.nombre, reconocidaMapa: p.reconocidaMapa } : 'desconocida';
     }
+    // Entrega pasada (alta manual o modo formación): la validez se calcula en la fecha de la entrega.
     const primera = r.primeraDispensacionAt
       ? new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' }).format(r.primeraDispensacionAt)
-      : r.origen === 'manual'
+      : pasada
         ? (fechaReferencia ?? conf.fechaOriginal)
         : null;
     const ev0 = evaluarReceta({
@@ -850,12 +898,14 @@ export class RecetasService {
     forzados: Record<number, SolicitudForzado> = {},
     persistir = true,
     fechaReferencia: string | null = null,
+    retrospectivo?: boolean,
   ): Promise<EvaluacionReceta> {
     const { r, conf, pol, especieId, receta2, lineas, ev } = await this.evaluacionDocumental(
       id,
       fechaReferencia,
+      retrospectivo,
     );
-    const manual = r.origen === 'manual';
+    const pasada = this.entregaPasada(r.origen, conf.modo, retrospectivo);
 
     const resultado: LineaEvaluada[] = [];
     const idsLinea = new Map(
@@ -879,8 +929,8 @@ export class RecetasService {
       let res: ResultadoDecision;
       if (ctxL.medicamento && ctxL.presentacion) {
         const candidatos = await this.med.candidatos(ctxL.medicamento.nregistro, ctxL.presentacion.cn);
-        // Alta manual: la entrega ya ocurrió y el TPV ya descontó el stock; el stock de hoy no cuenta.
-        const stock = manual
+        // Entrega pasada (alta manual o modo formación): el TPV ya descontó el stock; el de hoy no cuenta.
+        const stock = pasada
           ? {
               stock: {
                 [ctxL.presentacion.cn]: [

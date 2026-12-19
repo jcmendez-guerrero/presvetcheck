@@ -396,6 +396,16 @@ export function Revision() {
                       : `Válida hasta el ${fechaEs(validez.data.validez.validaHasta)} (plazo máximo ${validez.data.validez.plazoMaximo})`}
                   </p>
                 )}
+                {/* Modo formación: la API rechaza una fecha original fuera de la emisión y hoy (specs/017, FR-012). */}
+                {validez.error instanceof ApiError && (
+                  <p
+                    data-testid="error-validez"
+                    role="alert"
+                    className="rounded-lg bg-red-100 px-2 py-1 text-sm font-semibold text-red-800"
+                  >
+                    {validez.error.message}
+                  </p>
+                )}
               </div>
               <label className="flex flex-col gap-1 text-sm">
                 <Etiqueta

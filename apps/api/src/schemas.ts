@@ -17,6 +17,8 @@ export const EvaluarBody = z
     forzados: z.record(z.string().regex(/^\d+$/), SolicitudForzadoDto).optional(),
     /** Alta manual (specs/011): fecha de entrega prevista para calcular la validez en esa fecha. */
     fechaReferencia: IsoDate.nullable().optional(),
+    /** Modo formación (specs/017): la entrega ya ocurrió; no cuenta el stock de hoy y la validez es la de esa fecha. */
+    retrospectivo: z.boolean().optional(),
   })
   .default({});
 

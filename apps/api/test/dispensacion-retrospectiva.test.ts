@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { api, confirmar, crearReceta, entorno, recetaCorrecta } from './entorno';
-import { dispensacion, evidenciaStockRetrospectiva, siwebVariantMap } from '@mmx/db';
+import {
+  conciliacion,
+  dispensacion,
+  evidenciaStockRetrospectiva,
+  receta,
+  siwebVariantMap,
+  ticketDemo,
+} from '@mmx/db';
 import { eq } from 'drizzle-orm';
+import type { RecetaConfirmadaInput } from '@mmx/shared';
 
 describe('Dispensación en modo retrospectivo (formación)', () => {
   it('permite consultar movimientos retrospectivos y registrar dispensación con evidencia', async () => {
@@ -45,7 +53,8 @@ describe('Dispensación en modo retrospectivo (formación)', () => {
         },
       ],
       modo: 'retrospectivo',
-      fechaOriginal: '2026-09-15',
+      // Entre la emisión (13/10, «ayer» en la receta de prueba) y hoy (14/10): specs/017, FR-012.
+      fechaOriginal: '2026-10-13',
     };
     const sinForzar = await api(app, 'dev-empleado', 'POST', '/api/dispensaciones', cuerpo);
     expect(sinForzar.status).toBe(422);
@@ -70,7 +79,7 @@ describe('Dispensación en modo retrospectivo (formación)', () => {
     const [dRow] = await h.db.select().from(dispensacion).where(eq(dispensacion.id, dispId));
     expect(dRow).toBeDefined();
     expect(dRow!.modo).toBe('retrospectivo');
-    expect(dRow!.fechaOriginal).toBe('2026-09-15');
+    expect(dRow!.fechaOriginal).toBe('2026-10-13');
 
     // 5. Comprobar que se guardó la evidencia retrospectiva
     const [evRow] = await h.db
@@ -79,7 +88,7 @@ describe('Dispensación en modo retrospectivo (formación)', () => {
       .where(eq(evidenciaStockRetrospectiva.dispensacionId, dispId));
     expect(evRow).toBeDefined();
     expect(evRow!.cn).toBe('570016');
-    expect(evRow!.fechaOriginal).toBe('2026-09-15');
+    expect(evRow!.fechaOriginal).toBe('2026-10-13');
     // La evidencia es la comprobación real, no un «OK» fijo.
     expect(evRow).toMatchObject({
       unidadesRequeridas: 1,
@@ -182,5 +191,468 @@ describe('Registro de salidas con entregas pasadas (specs/011, T043)', () => {
     expect(enOriginal).toBeDefined();
     expect(enOriginal).toContain('15/09/2026');
     expect(await filas('2026-10-14')).toHaveLength(0);
+  });
+});
+
+// ── specs/017: el modo formación valora la entrega en su fecha original ──
+// Reloj de pruebas: hoy es el 14/10/2026. La receta de prueba (`recetaCorrecta`) se emite el 13/10.
+const FORMACION = { config: { RETROSPECTIVE_DISPENSATION_MODE: 'enabled' } } as const;
+const FORZAR_SIN_VENTA = {
+  codigos: ['SIN_MOVIMIENTO_STOCK_RETROSPECTIVO'],
+  motivo: 'Venta de formación sin ticket en Siweb360',
+  aceptaRiesgos: true,
+};
+const envase = (cambios: Record<string, unknown> = {}) => ({
+  lote: 'CLV-2611',
+  caducidad: '2026-11-30',
+  unidades: 1,
+  metodoCaptura: 'manual',
+  cnEscaneado: '570016',
+  ...cambios,
+});
+/** Entrega en modo formación de la línea 1 (CLAVUBAY). Sin Siweb360 en los tests no hay venta: se fuerza el aviso. */
+const entregaFormacion = (
+  recetaId: string,
+  fechaOriginal: string,
+  cambios: Record<string, unknown> = {},
+) => ({
+  conReceta: true,
+  recetaId,
+  lineaOrden: 1,
+  cn: '570016',
+  envases: [envase()],
+  modo: 'retrospectivo',
+  fechaOriginal,
+  forzado: FORZAR_SIN_VENTA,
+  ...cambios,
+});
+const codigoError = (r: { json: unknown }) => (r.json as { error: { code: string } }).error.code;
+
+describe('specs/017 – fecha original en modo formación (FR-012)', () => {
+  it('rechaza una fecha original anterior a la emisión, también forzando', async () => {
+    const { app } = await entorno(FORMACION);
+    const id = await crearReceta(app);
+    await confirmar(app, id, recetaCorrecta());
+    const r = await api(
+      app,
+      'dev-empleado',
+      'POST',
+      '/api/dispensaciones',
+      entregaFormacion(id, '2026-10-10'),
+    );
+    expect(r.status).toBe(422);
+    expect(codigoError(r)).toBe('FECHA_ORIGINAL_INVALIDA');
+    await app.close();
+  });
+
+  it('rechaza una fecha original posterior a hoy', async () => {
+    const { app } = await entorno(FORMACION);
+    const id = await crearReceta(app);
+    await confirmar(app, id, recetaCorrecta());
+    const r = await api(
+      app,
+      'dev-empleado',
+      'POST',
+      '/api/dispensaciones',
+      entregaFormacion(id, '2026-10-20'),
+    );
+    expect(r.status).toBe(422);
+    expect(codigoError(r)).toBe('FECHA_ORIGINAL_INVALIDA');
+    await app.close();
+  });
+
+  it('la evaluación en modo formación rechaza una fecha original anterior a la emisión', async () => {
+    const { app } = await entorno(FORMACION);
+    const id = await crearReceta(app);
+    await confirmar(app, id, (b) => ({
+      ...recetaCorrecta()(b),
+      modo: 'retrospectivo',
+      fechaOriginal: '2026-10-10',
+    }));
+    const r = await api(app, 'dev-empleado', 'POST', `/api/recetas/${id}/evaluar`, {});
+    expect(r.status).toBe(422);
+    expect(codigoError(r)).toBe('FECHA_ORIGINAL_INVALIDA');
+    const r2 = await api(app, 'dev-empleado', 'POST', `/api/recetas/${id}/evaluar`, {
+      retrospectivo: true,
+      fechaReferencia: '2026-10-12',
+    });
+    expect(codigoError(r2)).toBe('FECHA_ORIGINAL_INVALIDA');
+    await app.close();
+  });
+
+  it('una venta sin receta en modo formación no admite una fecha futura', async () => {
+    const { app } = await entorno(FORMACION);
+    const r = await api(app, 'dev-empleado', 'POST', '/api/dispensaciones', {
+      conReceta: false,
+      canal: 'presencial',
+      cn: '570016',
+      envases: [envase()],
+      modo: 'retrospectivo',
+      fechaOriginal: '2026-10-20',
+    });
+    expect(r.status).toBe(422);
+    expect(codigoError(r)).toBe('FECHA_ORIGINAL_INVALIDA');
+    await app.close();
+  });
+});
+
+/** Decisión de la línea 1 tras evaluar. */
+const decisionLinea1 = (r: { json: unknown }) =>
+  (r.json as { lineas: { orden: number; resultado: { decision: string } }[] }).lineas.find(
+    (l) => l.orden === 1,
+  )!.resultado.decision;
+const SIN_STOCK_HOY = { stock: { '570016': [] } };
+
+describe('specs/017 – US1: modo formación sin stock actual', () => {
+  it('con la receta en modo formación, el stock de hoy no decide la línea', async () => {
+    const { app } = await entorno({ ...FORMACION, ...SIN_STOCK_HOY });
+    const id = await crearReceta(app);
+    await confirmar(app, id, (b) => ({
+      ...recetaCorrecta()(b),
+      modo: 'retrospectivo',
+      fechaOriginal: '2026-10-13',
+    }));
+    const r = await api(app, 'dev-empleado', 'POST', `/api/recetas/${id}/evaluar`, {});
+    expect(r.status).toBe(200);
+    expect(decisionLinea1(r)).toBe('DISPENSAR');
+    await app.close();
+  });
+
+  it('también si el modo formación se marca al dispensar (retrospectivo: true)', async () => {
+    const { app } = await entorno({ ...FORMACION, ...SIN_STOCK_HOY });
+    const id = await crearReceta(app);
+    await confirmar(app, id, recetaCorrecta());
+    const r = await api(app, 'dev-empleado', 'POST', `/api/recetas/${id}/evaluar`, {
+      retrospectivo: true,
+      fechaReferencia: '2026-10-13',
+    });
+    expect(decisionLinea1(r)).toBe('DISPENSAR');
+    await app.close();
+  });
+
+  it('en vivo, sin stock hoy, la línea no se puede dispensar (sin cambios)', async () => {
+    const { app } = await entorno({ ...FORMACION, ...SIN_STOCK_HOY });
+    const id = await crearReceta(app);
+    await confirmar(app, id, recetaCorrecta());
+    const r = await api(app, 'dev-empleado', 'POST', `/api/recetas/${id}/evaluar`, {});
+    expect(decisionLinea1(r)).not.toBe('DISPENSAR');
+    await app.close();
+  });
+
+  it('con el modo formación apagado, pedir retrospectivo no salta el stock', async () => {
+    const { app } = await entorno({
+      config: { RETROSPECTIVE_DISPENSATION_MODE: 'disabled' },
+      ...SIN_STOCK_HOY,
+    });
+    const id = await crearReceta(app);
+    await confirmar(app, id, recetaCorrecta());
+    const r = await api(app, 'dev-empleado', 'POST', `/api/recetas/${id}/evaluar`, { retrospectivo: true });
+    expect(decisionLinea1(r)).not.toBe('DISPENSAR');
+    await app.close();
+  });
+
+  it('la vista previa en modo formación no cambia la evaluación guardada de la receta', async () => {
+    const { app, h } = await entorno({ ...FORMACION, ...SIN_STOCK_HOY });
+    const id = await crearReceta(app);
+    await confirmar(app, id, recetaCorrecta());
+    await api(app, 'dev-empleado', 'POST', `/api/recetas/${id}/evaluar`, {});
+    const [antes] = await h.db
+      .select({ evaluacion: receta.evaluacion })
+      .from(receta)
+      .where(eq(receta.id, id));
+    const r = await api(app, 'dev-empleado', 'POST', `/api/recetas/${id}/evaluar`, {
+      retrospectivo: true,
+      fechaReferencia: '2026-10-13',
+    });
+    expect(decisionLinea1(r)).toBe('DISPENSAR');
+    const [despues] = await h.db
+      .select({ evaluacion: receta.evaluacion })
+      .from(receta)
+      .where(eq(receta.id, id));
+    expect(despues!.evaluacion).toEqual(antes!.evaluacion);
+    await app.close();
+  });
+
+  it('se dispensa sin stock hoy y se concilia con el ticket de la fecha original (FR-006)', async () => {
+    // Día propio (14/10): la base de datos es compartida y otros casos dejan entregas del 13/10 sin conciliar.
+    const { app, h } = await entorno({ ...FORMACION, ...SIN_STOCK_HOY });
+    await h.db.insert(ticketDemo).values({
+      numero: 'TKT-FORMACION-1',
+      cn: '570016',
+      unidades: 1,
+      fecha: new Date('2026-10-14T08:00:00Z'),
+      creadoPor: 'dev-empleado',
+    });
+    const id = await crearReceta(app);
+    await confirmar(app, id, recetaCorrecta());
+    const d = await api(
+      app,
+      'dev-empleado',
+      'POST',
+      '/api/dispensaciones',
+      entregaFormacion(id, '2026-10-14'),
+    );
+    expect(d.status).toBe(201);
+    const dispId = (d.json as { dispensaciones: string[] }).dispensaciones[0]!;
+    const [fila] = await h.db.select().from(dispensacion).where(eq(dispensacion.id, dispId));
+    expect(fila).toMatchObject({ modo: 'retrospectivo', fechaOriginal: '2026-10-14' });
+    const c = await api(app, 'dev-empleado', 'POST', '/api/conciliacion', { fecha: '2026-10-14' });
+    expect(c.status).toBe(200);
+    const [enlace] = await h.db.select().from(conciliacion).where(eq(conciliacion.dispensacionId, dispId));
+    expect(enlace).toBeDefined();
+    await app.close();
+  });
+});
+
+describe('specs/017 – US2: lote entregado sin lote recomendado', () => {
+  const HAY_STOCK_HOY = { stock: { '570016': [{ lote: 'L-HOY' }] } };
+
+  it('registra un lote que hoy no está en el almacén sin pedir motivo', async () => {
+    const { app, h } = await entorno({ ...FORMACION, ...HAY_STOCK_HOY });
+    const id = await crearReceta(app);
+    await confirmar(app, id, recetaCorrecta());
+    const d = await api(
+      app,
+      'dev-empleado',
+      'POST',
+      '/api/dispensaciones',
+      entregaFormacion(id, '2026-10-13', { envases: [envase({ lote: 'L-PASADO' })] }),
+    );
+    expect(d.status).toBe(201);
+    const dispId = (d.json as { dispensaciones: string[] }).dispensaciones[0]!;
+    const [fila] = await h.db.select().from(dispensacion).where(eq(dispensacion.id, dispId));
+    expect(fila).toMatchObject({ lote: 'L-PASADO', loteFefoRecomendado: null, motivoLoteDistinto: null });
+    await app.close();
+  });
+
+  it('valora la caducidad del envase en la fecha original, no hoy', async () => {
+    const { app } = await entorno({ ...FORMACION, ...HAY_STOCK_HOY });
+    const id = await crearReceta(app);
+    await confirmar(app, id, recetaCorrecta());
+    // Caducó el 13/10: válido el día de la entrega (13/10), caducado hoy (14/10).
+    const d = await api(
+      app,
+      'dev-empleado',
+      'POST',
+      '/api/dispensaciones',
+      entregaFormacion(id, '2026-10-13', { envases: [envase({ caducidad: '2026-10-13' })] }),
+    );
+    expect(d.status).toBe(201);
+    await app.close();
+  });
+
+  it('admite un envase sin caducidad, igual que en vivo', async () => {
+    const { app } = await entorno({ ...FORMACION, ...HAY_STOCK_HOY });
+    const id = await crearReceta(app);
+    await confirmar(app, id, recetaCorrecta());
+    const d = await api(
+      app,
+      'dev-empleado',
+      'POST',
+      '/api/dispensaciones',
+      entregaFormacion(id, '2026-10-13', { envases: [envase({ caducidad: null })] }),
+    );
+    expect(d.status).toBe(201);
+    await app.close();
+  });
+
+  it('en vivo, un lote distinto del recomendado sigue pidiendo motivo (sin cambios)', async () => {
+    const { app } = await entorno({ ...FORMACION, ...HAY_STOCK_HOY });
+    const id = await crearReceta(app);
+    await confirmar(app, id, recetaCorrecta());
+    const d = await api(app, 'dev-empleado', 'POST', '/api/dispensaciones', {
+      conReceta: true,
+      recetaId: id,
+      lineaOrden: 1,
+      cn: '570016',
+      envases: [envase({ lote: 'L-PASADO' })],
+    });
+    expect(d.status).toBe(422);
+    expect(codigoError(d)).toBe('MOTIVO_LOTE_OBLIGATORIO');
+    await app.close();
+  });
+});
+
+describe('specs/017 – US4: validez de la receta en la fecha original', () => {
+  /** Antimicrobiano emitido el 01/10 (plazo de 5 días): válido el 04/10, caducado el 08/10 y hoy (14/10). */
+  const antimicrobiano =
+    (cambios: Partial<RecetaConfirmadaInput> = {}) =>
+    (b: RecetaConfirmadaInput): RecetaConfirmadaInput => {
+      const r = recetaCorrecta()(b);
+      return {
+        ...r,
+        fechaEmision: '2026-10-01',
+        lineas: (r.lineas ?? []).map((l) => ({
+          ...l,
+          declaracionAntimicrobiano: { declarada: true, finalidad: 'tratamiento' },
+        })),
+        ...cambios,
+      } as RecetaConfirmadaInput;
+    };
+  const caducada = (r: { json: unknown }) => JSON.stringify(r.json).includes('RECETA_CADUCADA');
+
+  it('confirmada en formación pero dispensada en vivo: la validez es la de hoy, no la de la fecha original', async () => {
+    const { app } = await entorno(FORMACION);
+    const id = await crearReceta(app);
+    await confirmar(app, id, antimicrobiano({ modo: 'retrospectivo', fechaOriginal: '2026-10-04' }));
+    const d = await api(app, 'dev-empleado', 'POST', '/api/dispensaciones', {
+      conReceta: true,
+      recetaId: id,
+      lineaOrden: 1,
+      cn: '570016',
+      envases: [envase()],
+      motivoLoteDistinto: 'Otro lote',
+      modo: 'en_vivo',
+    });
+    expect(codigoError(d)).toBe('DISPENSACION_BLOQUEADA');
+    expect(caducada(d)).toBe(true);
+    await app.close();
+  });
+
+  // La evaluación sin indicar el modo usa el de la confirmación (pantallas de revisión y resultado).
+  it('en plazo el día de la entrega: se evalúa y se dispensa aunque hoy esté caducada', async () => {
+    const { app, h } = await entorno(FORMACION);
+    const id = await crearReceta(app);
+    await confirmar(app, id, antimicrobiano({ modo: 'retrospectivo', fechaOriginal: '2026-10-04' }));
+    const ev = await api(app, 'dev-empleado', 'POST', `/api/recetas/${id}/evaluar`, {});
+    expect(ev.status).toBe(200);
+    expect(caducada(ev)).toBe(false);
+    const d = await api(
+      app,
+      'dev-empleado',
+      'POST',
+      '/api/dispensaciones',
+      entregaFormacion(id, '2026-10-04'),
+    );
+    expect(d.status).toBe(201);
+    // La primera dispensación queda en la fecha original: lo que se evalúe después cuenta desde ese día.
+    const [r] = await h.db.select().from(receta).where(eq(receta.id, id));
+    const dia = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' }).format(
+      r!.primeraDispensacionAt!,
+    );
+    expect(dia).toBe('2026-10-04');
+    const despues = await api(app, 'dev-empleado', 'POST', `/api/recetas/${id}/evaluar`, {});
+    expect(caducada(despues)).toBe(false);
+    await app.close();
+  });
+
+  it('fuera de plazo el día de la entrega: bloquea como en vivo y solo pasa forzándolo con motivo', async () => {
+    const { app, h } = await entorno(FORMACION);
+    const id = await crearReceta(app);
+    await confirmar(app, id, antimicrobiano({ modo: 'retrospectivo', fechaOriginal: '2026-10-08' }));
+    const ev = await api(app, 'dev-empleado', 'POST', `/api/recetas/${id}/evaluar`, {});
+    expect(caducada(ev)).toBe(true);
+    // «Receta caducada» es un defecto de forma: sin forzarlo, no se dispensa.
+    const sin = await api(
+      app,
+      'dev-empleado',
+      'POST',
+      '/api/dispensaciones',
+      entregaFormacion(id, '2026-10-08', { forzado: null }),
+    );
+    expect(sin.status).toBe(422);
+    expect(codigoError(sin)).toBe('DISPENSACION_BLOQUEADA');
+    const con = await api(
+      app,
+      'dev-empleado',
+      'POST',
+      '/api/dispensaciones',
+      entregaFormacion(id, '2026-10-08', {
+        forzado: { ...FORZAR_SIN_VENTA, codigos: ['SIN_MOVIMIENTO_STOCK_RETROSPECTIVO', 'RECETA_CADUCADA'] },
+      }),
+    );
+    expect(con.status).toBe(201);
+    const [d] = await h.db.select().from(dispensacion).where(eq(dispensacion.recetaId, id));
+    expect(d!.defectosForzados).toContain('RECETA_CADUCADA');
+    await app.close();
+  });
+
+  it('en vivo, la misma receta sale caducada hoy (sin cambios)', async () => {
+    const { app } = await entorno(FORMACION);
+    const id = await crearReceta(app);
+    await confirmar(app, id, antimicrobiano());
+    const ev = await api(app, 'dev-empleado', 'POST', `/api/recetas/${id}/evaluar`, {});
+    expect(caducada(ev)).toBe(true);
+    await app.close();
+  });
+
+  it('el aviso de validez de la revisión usa la fecha original', async () => {
+    const { app } = await entorno(FORMACION);
+    const id = await crearReceta(app);
+    const base = (await api(app, 'dev-empleado', 'GET', `/api/recetas/${id}`)).json
+      .confirmacion as RecetaConfirmadaInput;
+    const r = await api(
+      app,
+      'dev-empleado',
+      'POST',
+      `/api/recetas/${id}/validez`,
+      antimicrobiano({ modo: 'retrospectivo', fechaOriginal: '2026-10-04' })(base),
+    );
+    expect(r.status).toBe(200);
+    expect(r.json.validez).toMatchObject({ caducada: false, fechaReferencia: '2026-10-04' });
+    await app.close();
+  });
+});
+
+describe('specs/017 – US3: sustitución y venta sin receta en modo formación', () => {
+  it('una sustitución aprobada se registra en modo formación aunque hoy no quede el sustituto', async () => {
+    const e = await entorno({
+      ...FORMACION,
+      stock: { '999901': [{ lote: 'GEN-1', caducidad: '2027-09-30', disponible: 3 }] },
+    });
+    const { app, h } = e;
+    const id = await crearReceta(app);
+    await confirmar(app, id, recetaCorrecta());
+    const ev = await api(app, 'dev-empleado', 'POST', `/api/recetas/${id}/evaluar`, {});
+    expect(decisionLinea1(ev)).toBe('SUSTITUIR');
+    const sid = (
+      await api(app, 'dev-empleado', 'POST', '/api/sustituciones', {
+        recetaId: id,
+        lineaOrden: 1,
+        cn: '999901',
+      })
+    ).json.id as string;
+    await api(app, 'dev-empleado', 'POST', `/api/sustituciones/${sid}/consentimiento`, {
+      consiente: true,
+      medio: 'presencial',
+    });
+    await api(app, 'dev-empleado', 'POST', `/api/sustituciones/${sid}/aviso-veterinario`, {
+      medio: 'teléfono',
+      resultado: 'conforme',
+    });
+    e.stock.datos = {}; // Hoy ya no queda el sustituto.
+    const d = await api(
+      app,
+      'dev-empleado',
+      'POST',
+      '/api/dispensaciones',
+      entregaFormacion(id, '2026-10-14', {
+        cn: '999901',
+        sustitucionId: sid,
+        envases: [envase({ lote: 'GEN-PASADO', cnEscaneado: '999901' })],
+      }),
+    );
+    expect(d.status).toBe(201);
+    const [fila] = await h.db.select().from(dispensacion).where(eq(dispensacion.recetaId, id));
+    expect(fila).toMatchObject({ cn: '999901', lote: 'GEN-PASADO', loteFefoRecomendado: null });
+    await app.close();
+  });
+
+  it('una venta sin receta se registra con un lote que hoy no está y sin motivo', async () => {
+    const { app, h } = await entorno({ ...FORMACION, stock: { '570025': [{ lote: 'L-HOY' }] } });
+    const d = await api(app, 'dev-empleado', 'POST', '/api/dispensaciones', {
+      conReceta: false,
+      canal: 'presencial',
+      cn: '570025',
+      envases: [envase({ lote: 'L-PASADO', cnEscaneado: '570025' })],
+      modo: 'retrospectivo',
+      fechaOriginal: '2026-10-14',
+      forzado: FORZAR_SIN_VENTA,
+    });
+    expect(d.status).toBe(201);
+    const dispId = (d.json as { dispensaciones: string[] }).dispensaciones[0]!;
+    const [fila] = await h.db.select().from(dispensacion).where(eq(dispensacion.id, dispId));
+    expect(fila).toMatchObject({ lote: 'L-PASADO', loteFefoRecomendado: null, motivoLoteDistinto: null });
+    await app.close();
   });
 });

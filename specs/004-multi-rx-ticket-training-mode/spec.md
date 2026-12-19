@@ -30,6 +30,10 @@ A pharmacy operator dispenses products from two or more prescriptions for the sa
 
 ### User Story 2 - Retrospective Dispensation for Training (Priority: P1)
 
+> **Updated by `specs/017-training-mode-skip-stock`**: in training mode current stock and lots are no longer read
+> (no recommended lot, no reason for a different lot), prescription validity and pack expiry are judged on the
+> original date, and that date must lie between the prescription's issue date and today.
+
 A trainee uses the app with a prescription for a product that was already dispensed and sold days or weeks ago. Instead of checking current stock (which would fail because the product has already left the warehouse), the system checks the Siweb360 stock movement history for the relevant date to verify the product was indeed sold. The trainee then confirms the original POS ticket.
 
 **Why this priority**: The pharmacy is actively training staff. Without this mode, trainees cannot practise the complete dispensation flow with real historical transactions, severely limiting training effectiveness.
