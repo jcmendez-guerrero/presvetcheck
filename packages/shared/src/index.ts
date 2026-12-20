@@ -15,6 +15,7 @@ export * from './schemas/conciliacion';
 export * from './schemas/stock-siweb';
 export * from './schemas/retirada';
 export * from './schemas/movil';
+export * from './schemas/registros';
 export * from './ayuda/preguntas-ejemplo';
 export * from './ayuda/secciones';
 export * from './recepciones';
