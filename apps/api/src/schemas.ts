@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import { Canal, CodigoIncidencia, IsoDate, MetodoCaptura, PlantillaSalidas } from '@mmx/shared';
+import {
+  Canal,
+  CodigoIncidencia,
+  IsoDate,
+  MetodoCaptura,
+  PlantillaSalidas,
+  TipoDocumento,
+} from '@mmx/shared';
 
 /** DTOs de la API (validación de entrada con zod; OpenAPI generado a partir de ellos). */
 
@@ -41,7 +48,13 @@ export const EnvaseDto = z.object({
 });
 
 const texto = z.string().trim().max(300).nullable().default(null);
-export const PropietarioDto = z.object({ nombre: texto, movil: texto, direccion: texto, dni: texto });
+export const PropietarioDto = z.object({
+  nombre: texto,
+  movil: texto,
+  direccion: texto,
+  dni: texto,
+  tipoDocumento: TipoDocumento.nullable().default(null),
+});
 
 export const DispensacionConRecetaDto = z.object({
   conReceta: z.literal(true),
@@ -60,8 +73,10 @@ export const DispensacionConRecetaDto = z.object({
     .object({ unidadesForma: z.number().int().positive().max(10000) })
     .nullable()
     .default(null),
-  /** Psicótropos: DNI/NIE de quien retira el medicamento (identidad comprobada por el empleado). */
-  dniRetira: z.string().trim().max(20).nullable().default(null),
+  /** Psicótropos: documento de quien retira el medicamento (identidad comprobada por el empleado). */
+  dniRetira: z.string().trim().max(30).nullable().default(null),
+  /** Sin indicar: DNI o NIE. */
+  tipoDocumentoRetira: TipoDocumento.nullable().default(null),
   propietario: PropietarioDto.nullable().default(null),
   pendientes: z
     .object({

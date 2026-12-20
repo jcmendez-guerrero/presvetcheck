@@ -33,7 +33,8 @@ export const AYUDA = {
   titularNombre: 'Nombre y apellidos del propietario o responsable del animal.',
   titularTelefono: 'Teléfono del propietario, para avisarle si hay que pedir el medicamento o sustituirlo.',
   titularDireccion: 'Dirección del propietario. Opcional.',
-  titularDni: 'DNI o NIE del propietario. Opcional; si lo escribes se comprueba la letra.',
+  titularDni:
+    'DNI, NIE, pasaporte u otro documento del propietario. Opcional; en el DNI y el NIE se comprueba la letra.',
   especie:
     'Especie del animal. Se compara con las especies para las que está autorizado el medicamento en CIMAVet.',
   produccion:

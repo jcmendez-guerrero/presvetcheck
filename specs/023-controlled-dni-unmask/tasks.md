@@ -142,11 +142,18 @@ DNI.
 - [X] T041 [P] Añadir «Consulta de DNI» a docs/glosario.md y actualizar la mención a la exportación con DNI completo en infra/README.md
 - [ ] T042 [P] Actualizar packages/shared/src/ayuda/secciones.ts: secciones de registros, reporte semanal y datos del titular (hecha la de datos del titular; el resto, con la pantalla de T024, T033 y T038)
 - [X] T043 Regenerar apps/api/openapi.json con `pnpm --filter @mmx/api openapi`
-- [ ] T044 Ejecutar `pnpm lint && pnpm typecheck && pnpm test`, `pnpm test:int` y la prueba Playwright apps/web/e2e/consulta-dni.spec.ts, y recorrer los nueve escenarios de specs/023-controlled-dni-unmask/quickstart.md
+- [ ] T044 Ejecutar `pnpm lint && pnpm typecheck && pnpm test`, `pnpm test:int` y la prueba Playwright apps/web/e2e/consulta-dni.spec.ts, y recorrer los diez escenarios de specs/023-controlled-dni-unmask/quickstart.md, cronometrando el 1 (menos de 1 minuto, SC-001) y el 4 con los psicótropos de un mes (menos de 10 minutos, SC-005)
+
+### Revisión del 2026-12-20 (`/speckit-analyze`)
+
+- [X] T046 Ampliar los patrones de packages/domain/src/dni.ts (DNI pegado a una palabra y separadores poco habituales) y ocultar en la ficha el documento conocido con cualquier separador; casos en packages/domain/test/dni.test.ts y apps/api/test/receta-dni-enmascarado.test.ts (FR-005, FR-013)
+- [X] T047 Tapar los DNI en los textos libres de `appendAudit` (packages/db/src/audit.ts) y en todas las líneas de log de apps/api/src/app.ts y apps/worker/src/contexto.ts; probar que un apunte no se puede cambiar ni borrar (FR-017, FR-020)
+- [X] T048 Comprobar el permiso antes de validar el cuerpo en apps/api/src/rutas/consulta-dni.ts y explicar el plazo de 5 años en el 404 (FR-016)
+- [X] T049 Añadir `TipoDocumento` y `documentoValido`, y el componente apps/web/src/componentes/campo-documento.tsx en la venta y en los psicótropos, con su prueba apps/web/e2e/documento-identidad.spec.ts (FR-005a)
 
 ### Antes de producción (lo hacen personas, no bloquea el código)
 
-- [ ] T045 Quien lleva la protección de datos valida los motivos de config/rules/motivos-dni.v1.yaml y añade la finalidad al Registro de Actividades de Tratamiento
+- [ ] T045 Quien lleva la protección de datos valida los motivos de config/rules/motivos-dni.v1.yaml, decide si los apuntes necesitan un plazo de conservación (research.md R1), valida que se admitan otros documentos (R13) y añade la finalidad al Registro de Actividades de Tratamiento
 
 ---
 

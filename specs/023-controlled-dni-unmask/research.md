@@ -7,7 +7,11 @@ Comprobado en el código el 2026-12-19, sobre `8891572`.
 - **Decisión**: en `audit_event`, con `appendAudit`. Tres acciones nuevas: `dni_consulta`, `dni_exportacion` y
   `dni_denegado`. Sin tabla ni migración nuevas.
 - **Motivo**: ya es de solo inserción (triggers y permisos revocados), va encadenada con hashes que el job semanal
-  verifica, no guarda datos personales y no se purga. Es lo que piden FR-014, FR-015 y FR-017.
+  verifica y no se purga. Es lo que piden FR-014, FR-015 y FR-017.
+- **Textos libres**: `appendAudit` tapa los DNI y NIE de `motivo`, `nota`, `explicacion`, `referencia` y `destinatario`
+  antes de calcular el hash. No toca lotes, albaranes ni identificadores, porque dañaría la trazabilidad.
+- **Pendiente**: un nombre escrito a mano no se detecta y el apunte no caduca, mientras que la constitución pide borrar los
+  datos personales a los 5 años. Lo decide quien lleva la protección de datos (T045).
 - **Alternativa descartada**: tabla `consulta_dni`. Repetiría las mismas garantías con otra migración y otros triggers.
 - **Nota**: los apuntes antiguos `exportar_dni_completo` también se enseñan en la lista, como «sin motivo registrado».
 
@@ -29,7 +33,8 @@ Comprobado en el código el 2026-12-19, sobre `8891572`.
 
 ## R4. Permisos e intentos denegados
 
-- **Decisión**: una función `exigirConsultaDni(req)` comprueba rol `admin` y doble factor dentro de cada ruta. Si falla,
+- **Decisión**: `ConsultaDniService.exigirPermiso` comprueba rol `admin` y doble factor antes de validar el cuerpo
+  (`preValidation`). Si falla,
   guarda `dni_denegado` y lanza `PROHIBIDO`.
 - **Motivo**: `requiereRol` como `preHandler` corta antes de poder dejar rastro (FR-016).
 - Si el propio apunte de la denegación falla, la petición se deniega igualmente.
@@ -45,10 +50,10 @@ Comprobado en el código el 2026-12-19, sobre `8891572`.
 ## R6. DNI en los textos del formulario
 
 - **Decisión**: `contieneDni(texto)` en `packages/domain/src/dni.ts`: forma de DNI o NIE **con letra**, con separadores
-  opcionales y sin exigir que la letra sea correcta. Los dos patrones se mueven desde `packages/assistant/src/pii.ts`,
+  opcionales, también pegado a una palabra, y sin exigir que la letra sea correcta. Los dos patrones se mueven desde `packages/assistant/src/pii.ts`,
   que pasa a importarlos.
 - **Motivo**: un número de ocho cifras sin letra puede ser un expediente y no debe rechazarse.
-- **Límite**: no detecta nombres; por eso el formulario pide no escribirlos.
+- **Límite**: `1234-5678-Z` no cuenta, porque es también la forma de un expediente. No detecta nombres ni pasaportes; por eso el formulario pide no escribirlos.
 
 ## R7. Ficha de la receta: todos los sitios por los que sale el DNI
 
@@ -65,7 +70,8 @@ Comprobado en el código el 2026-12-19, sobre `8891572`.
 
 ## R8. No perder el DNI al guardar una ficha enmascarada
 
-- **Decisión**: función pura `resolverDni(recibido, guardado)`: si `recibido` es la máscara de `guardado`, conserva
+- **Decisión**: función pura `resolverDni(recibido, guardado, mascara)`, solo tras la primera dispensación: si `recibido`
+  es `mascara`, conserva
   `guardado`; si contiene `*` y no coincide, error `DNI_INVALIDO`; en otro caso, usa `recibido`. Se aplica en
   `completarRegistro` **y en `confirmar`**.
 - **Motivo**: `confirmar` solo rechaza `DISPENSADA`, así que una receta `DISPENSADA_PARCIAL` se puede volver a confirmar y
@@ -97,3 +103,17 @@ Comprobado en el código el 2026-12-19, sobre `8891572`.
   hacer antes.
 - **Motivo**: 020 sustituye la tabla de `registros.tsx` por `<TablaRegistro/>`, con una columna de acciones donde encaja
   «Ver DNI completo».
+
+## R13. Otros documentos de identidad
+
+- **Decisión**: `documentoValido(valor, tipo)` en el dominio, con tipo `DNI`, `NIE` u `OTRO`. La API lo recibe en
+  `propietario.tipoDocumento` y `tipoDocumentoRetira`; sin tipo, admite DNI o NIE como antes. No se guarda el tipo: no hay
+  migración, y un DNI o NIE se reconoce por su forma.
+- **Motivo**: sin esto, una persona con pasaporte no podía comprar online ni retirar un psicótropo.
+- **Límite**: de un pasaporte no se puede comprobar si es correcto. La máscara nunca enseña más de la mitad del número.
+
+## R14. Registros técnicos
+
+- **Decisión**: cada línea del log de la API (`hooks.streamWrite` de pino) y de los jobs pasa por `taparDnis`, además de las
+  claves ya redactadas.
+- **Motivo**: la redacción por clave no ve un DNI dentro de un mensaje o de una dirección.

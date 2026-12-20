@@ -84,7 +84,8 @@ packages/
 │   ├── schemas/consulta-dni.ts         # NUEVO: justificación, filtros y respuestas
 │   ├── errors.ts, i18n/                # + DNI_NO_CONSTA, DNI_ILEGIBLE
 │   └── ayuda/secciones.ts              # sección «registros» y datos del titular
-├── domain/src/dni.ts                   # + patrones, contieneDni, resolverDni
+├── domain/src/dni.ts                   # + patrones, contieneDni, taparDnis, ocultarDnis, resolverDni, documentoValido
+├── db/src/audit.ts                     # tapa DNI en los textos libres; db pasa a depender de domain
 ├── assistant/src/pii.ts                # importa los patrones del dominio
 └── reports/src/
     ├── datos.ts                        # Salida + dniRetira y tieneDni; búsqueda de una salida por id
@@ -93,22 +94,24 @@ packages/
     └── semanal.ts                      # hoja «9 Consultas de DNI»
 
 apps/api/
-├── src/rutas/consulta-dni.ts           # NUEVO: las 5 rutas y exigirConsultaDni
-├── src/servicios/consulta-dni.ts       # NUEVO: consultar, exportar, listar
+├── src/rutas/consulta-dni.ts           # NUEVO: las 5 rutas; permiso antes de validar el cuerpo
+├── src/servicios/consulta-dni.ts       # NUEVO: exigirPermiso, consultar, exportar, listar
 ├── src/rutas/registros.ts              # quita dniCompleto; salidasConDni para administración
 ├── src/rutas/recetas.ts                # enmascararFicha en GET /api/recetas/:id
 ├── src/servicios/recetas.ts            # resolverDni en confirmar y completarRegistro
 ├── src/schemas.ts, src/app.ts, src/plugins/errores.ts
 ├── openapi.json                        # regenerado
-└── test/consulta-dni.test.ts           # NUEVO; flujos.test.ts ajustado
+└── test/consulta-dni.test.ts, test/receta-dni-enmascarado.test.ts   # NUEVOS; flujos.test.ts ajustado
 
 apps/web/
 ├── src/componentes/consulta-dni.tsx    # NUEVO: diálogo, exportación y lista
+├── src/componentes/campo-documento.tsx # NUEVO: tipo y número de documento
 ├── src/componentes/tabla-registro.tsx  # acción de fila (viene de specs/020)
 ├── src/paginas/registros.tsx, src/paginas/revision.tsx
 ├── src/lib/api.ts                      # descargar admite POST con cuerpo
 └── e2e/consulta-dni.spec.ts            # NUEVO
 
+packages/domain/test/dni.test.ts, apps/web/src/paginas/revision-dni.test.tsx  # NUEVOS
 SPEC.md (§4.7, §7, §9.1, §9.2), docs/glosario.md, infra/README.md
 ```
 
@@ -121,7 +124,7 @@ completo se pueda revisar en un solo sitio.
    enmascarado de la ficha, nunca después: por separado se perderían DNI.
 2. **Pantalla de Registros**: cuando `020-registries-table-navigation` esté en `main` (R12).
 
-Antes de producción: validar los motivos y actualizar el Registro de Actividades de Tratamiento.
+Antes de producción: validar los motivos, decidir la conservación del rastro (R1) y actualizar el Registro de Actividades de Tratamiento.
 
 ## Complexity Tracking
 

@@ -13,13 +13,19 @@ const html = (dni: string | null) =>
   );
 const OCULTO = 'Oculto porque la receta ya se ha dispensado';
 const LETRA = 'revisa la letra';
+const OTRO = 'se guarda como pasaporte u otro documento';
 
 it.each([
-  ['****5678Z', true, false],
-  ['12345678A', false, true],
-  ['12345678Z', false, false],
-  [null, false, false],
-])('DNI del titular %s: ayuda «oculto» %s, aviso de letra %s (specs/023)', (dni, oculto, letra) => {
-  expect(html(dni).includes(OCULTO)).toBe(oculto);
-  expect(html(dni).includes(LETRA)).toBe(letra);
-});
+  ['****5678Z', true, false, false],
+  ['12345678A', false, true, false],
+  ['12345678Z', false, false, false],
+  ['AB123456', false, false, true],
+  [null, false, false, false],
+])(
+  'DNI del titular %s: ayuda «oculto» %s, aviso de letra %s, otro documento %s (specs/023)',
+  (dni, oculto, letra, otro) => {
+    expect(html(dni).includes(OCULTO)).toBe(oculto);
+    expect(html(dni).includes(LETRA)).toBe(letra);
+    expect(html(dni).includes(OTRO)).toBe(otro);
+  },
+);

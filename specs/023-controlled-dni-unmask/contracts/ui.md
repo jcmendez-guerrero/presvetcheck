@@ -25,8 +25,13 @@ Administración ve las dos partes; la veterinaria responsable, solo la lista; el
 ## Datos del titular (revisión y «Completar el registro»)
 
 - Con la receta ya dispensada, el campo enseña `****5678Z` y la ayuda «Oculto porque la receta ya se ha dispensado. Para
-  cambiarlo, escribe el DNI entero.»
+  cambiarlo, escribe el documento entero.»
 - La máscara sin tocar no da aviso de letra incorrecta.
+- Si no es DNI ni NIE: «No es un DNI ni un NIE: se guarda como pasaporte u otro documento.»
+
+## Tipo de documento (venta y psicótropos)
+
+Lista «DNI», «NIE» o «Pasaporte u otro documento» junto al número. El error sale junto al campo.
 
 ## Reporte semanal
 

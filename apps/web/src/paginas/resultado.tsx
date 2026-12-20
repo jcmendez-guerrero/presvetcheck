@@ -123,7 +123,7 @@ function TarjetaLinea({
       <AvisoSuministro motivos={l.resultado.motivos.map((m) => m.code)} />
       {ev.psicotropo && (
         <p className="mb-2 font-semibold text-psicotropo">
-          Psicótropo: un envase por receta, DNI de quien lo retira y receta apartada.
+          Psicótropo: un envase por receta, documento de quien lo retira y receta apartada.
         </p>
       )}
       <ListaMotivos motivos={l.resultado.motivos} />

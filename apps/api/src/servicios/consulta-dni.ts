@@ -67,7 +67,11 @@ export class ConsultaDniService {
   async consultar(p: PeticionConsultaDni, c: ContextoPeticion): Promise<RespuestaConsultaDni> {
     const justificacion = this.validarJustificacion(p);
     const dni = await this.reg.dniDeSalida(p.salidaId);
-    if (!dni) throw new DomainError('NO_ENCONTRADO');
+    if (!dni)
+      throw new DomainError(
+        'NO_ENCONTRADO',
+        'Esta salida no está en el registro. Si tenía más de 5 años, sus datos ya no se conservan.',
+      );
     const numDni = [dni.propietario, dni.retira].filter(Boolean).length;
     if (numDni === 0) throw new DomainError('DNI_NO_CONSTA');
     await this.apuntar(c, ACCIONES_DNI.consulta, 'salida', p.salidaId, { ...justificacion, numDni });

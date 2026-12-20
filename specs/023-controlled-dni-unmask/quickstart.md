@@ -30,6 +30,7 @@ prueba, como el DNI `12345678Z`.
 | 7 | En una receta dispensada, completa el registro sin tocar el DNI y consúltalo después por la vía controlada | El DNI sigue entero |
 | 8 | Dispensa en parte una receta de dos líneas, vuelve a confirmarla y dispensa el resto | El DNI sigue entero |
 | 9 | Como veterinaria responsable, abre «Consultas de DNI» | Aparecen las anteriores, sin ningún DNI |
+| 10 | Vende online con un pasaporte, y luego escribe `12345678A` como «otro documento» | El pasaporte se acepta; el DNI con la letra mal, no |
 
 ## Comprobación automática
 
@@ -41,5 +42,5 @@ pnpm lint && pnpm typecheck && pnpm test
 pnpm test:int
 ```
 
-La prueba decisiva para SC-004 busca el DNI de prueba en **todo** `audit_event` y en el reporte semanal, y no lo
-encuentra. Para FR-014, una prueba hace fallar el apunte y comprueba que la respuesta no contiene el DNI.
+La prueba decisiva para SC-004 busca el DNI de prueba en **todo** `audit_event`, en la lista de consultas y en los
+registros técnicos, y no lo encuentra. El reporte semanal solo lleva recuentos. Para FR-014, una prueba hace fallar el apunte y comprueba que la respuesta no contiene el DNI.

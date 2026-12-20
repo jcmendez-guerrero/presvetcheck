@@ -2388,7 +2388,17 @@
                       "dniRetira": {
                         "default": null,
                         "type": "string",
-                        "maxLength": 20,
+                        "maxLength": 30,
+                        "nullable": true
+                      },
+                      "tipoDocumentoRetira": {
+                        "default": null,
+                        "type": "string",
+                        "enum": [
+                          "DNI",
+                          "NIE",
+                          "OTRO"
+                        ],
                         "nullable": true
                       },
                       "propietario": {
@@ -2417,6 +2427,16 @@
                             "default": null,
                             "type": "string",
                             "maxLength": 300,
+                            "nullable": true
+                          },
+                          "tipoDocumento": {
+                            "default": null,
+                            "type": "string",
+                            "enum": [
+                              "DNI",
+                              "NIE",
+                              "OTRO"
+                            ],
                             "nullable": true
                           }
                         },
@@ -2690,6 +2710,16 @@
                             "default": null,
                             "type": "string",
                             "maxLength": 300,
+                            "nullable": true
+                          },
+                          "tipoDocumento": {
+                            "default": null,
+                            "type": "string",
+                            "enum": [
+                              "DNI",
+                              "NIE",
+                              "OTRO"
+                            ],
                             "nullable": true
                           }
                         },

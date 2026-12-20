@@ -12,7 +12,7 @@ Errores con el formato de siempre: `{ error: { code, mensaje, detalles } }`. Tod
 | `GET /api/registros/dni/consultas` | administración y veterinaria responsable |
 
 En las tres rutas `POST`, la falta de rol o de doble factor responde 403 `PROHIBIDO` y deja un apunte `dni_denegado`. El
-mensaje distingue los dos casos.
+mensaje distingue los dos casos. Se comprueba antes que el cuerpo: un cuerpo mal formado sin permiso también es 403.
 
 ## `GET /api/registros/dni/motivos`
 
@@ -29,7 +29,7 @@ salida importada.
 | --- | --- |
 | Falta o sobra longitud en un campo, motivo desconocido, explicación que falta | 400 `VALIDACION` con el campo |
 | Un texto contiene un DNI o NIE | 400 `VALIDACION` con el campo; el mensaje no repite el texto |
-| La salida no existe o se eliminó por el plazo de 5 años | 404 `NO_ENCONTRADO` |
+| La salida no existe o se eliminó por el plazo de 5 años | 404 `NO_ENCONTRADO`, con un mensaje que explica el plazo |
 | La salida no tiene DNI | 422 `DNI_NO_CONSTA` |
 | El dato guardado no se puede descifrar | 422 `DNI_ILEGIBLE` |
 
@@ -65,3 +65,5 @@ alcance, numDni }] }`, de la más reciente a la más antigua.
 - `GET /api/recetas/:id`: DNI enmascarado desde la primera dispensación en `confirmacion`, `extraido` y `extraccion`.
 - `PUT /api/recetas/:id/confirmacion` y `/registro`: aceptan la máscara sin tocar y conservan el DNI guardado; otra cosa
   con `*` es 422 `DNI_INVALIDO`.
+- `POST /api/dispensaciones`: `propietario.tipoDocumento` y `tipoDocumentoRetira` opcionales (`DNI`, `NIE`, `OTRO`). Sin
+  indicar, se exige un DNI o NIE válido.

@@ -1,3 +1,4 @@
+import type { FastifyRequest } from 'fastify';
 import {
   PeriodoConsultasDni,
   PeticionConsultaDni,
@@ -13,9 +14,16 @@ import { ROLES, requiereRol } from '../plugins/auth';
 import { ConsultaDniService } from '../servicios/consulta-dni';
 import { ctx, enviarFichero, type App } from './comun';
 
-/** DNI completo por obligación legal (specs/023). El permiso va dentro de cada POST para apuntar los denegados. */
+/** DNI completo por obligación legal (specs/023). El permiso de los POST no usa `requiereRol` porque apunta los denegados. */
 export async function rutasConsultaDni(app: App, d: AppDeps) {
   const svc = new ConsultaDniService(d);
+  // Antes de validar el cuerpo: un intento sin permiso se apunta aunque el formulario esté mal.
+  const permiso = (entidad: 'salida' | 'registro_salidas') => async (req: FastifyRequest) => {
+    const id = PeticionConsultaDni.shape.salidaId.safeParse(
+      (req.body as { salidaId?: unknown } | null)?.salidaId,
+    );
+    await svc.exigirPermiso(ctx(req), entidad, entidad === 'salida' && id.success ? id.data : null, req.log);
+  };
 
   app.get(
     '/api/registros/dni/motivos',
@@ -33,6 +41,7 @@ export async function rutasConsultaDni(app: App, d: AppDeps) {
   app.post(
     '/api/registros/dni/consulta',
     {
+      preValidation: permiso('salida'),
       schema: {
         tags: ['registros'],
         summary: 'DNI completo de una salida (administración con MFA, justificado y auditado)',
@@ -41,7 +50,6 @@ export async function rutasConsultaDni(app: App, d: AppDeps) {
       },
     },
     async (req, reply) => {
-      await svc.exigirPermiso(ctx(req), 'salida', req.body.salidaId, req.log);
       const dni = await svc.consultar(req.body, ctx(req));
       return reply.header('Cache-Control', 'no-store').send(dni);
     },
@@ -50,6 +58,7 @@ export async function rutasConsultaDni(app: App, d: AppDeps) {
   app.post(
     '/api/registros/dni/exportacion/vista-previa',
     {
+      preValidation: permiso('registro_salidas'),
       schema: {
         tags: ['registros'],
         summary: 'Cuántas salidas y DNI llevaría la exportación (sin datos personales)',
@@ -58,7 +67,6 @@ export async function rutasConsultaDni(app: App, d: AppDeps) {
       },
     },
     async (req) => {
-      await svc.exigirPermiso(ctx(req), 'registro_salidas', null, req.log);
       return svc.vistaPrevia(req.body);
     },
   );
@@ -66,6 +74,7 @@ export async function rutasConsultaDni(app: App, d: AppDeps) {
   app.post(
     '/api/registros/dni/exportacion',
     {
+      preValidation: permiso('registro_salidas'),
       schema: {
         tags: ['registros'],
         summary: 'Exporta salidas con el DNI completo (administración con MFA, justificado y auditado)',
@@ -73,7 +82,6 @@ export async function rutasConsultaDni(app: App, d: AppDeps) {
       },
     },
     async (req, reply) => {
-      await svc.exigirPermiso(ctx(req), 'registro_salidas', null, req.log);
       const { formato, desde, hasta } = req.body;
       const fichero = await svc.exportar(req.body, ctx(req));
       return enviarFichero(

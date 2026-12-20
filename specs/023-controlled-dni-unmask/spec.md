@@ -1,10 +1,10 @@
 # Feature Specification: Consulta justificada del DNI completo
 
-**Feature Branch**: `023-controlled-dni-unmask`
+**Feature Branch**: `claude/youthful-boyd-6721e8`
 
 **Created**: 2026-12-19
 
-**Status**: Draft
+**Status**: En desarrollo (servidor hecho; la pantalla de Registros espera a `specs/020`)
 
 **Input**: User description: "There should be a controlled way to be able to unmask the DNI if there is a legal
 requirement for that"
@@ -30,6 +30,14 @@ y referencia obligatorios, limitada a lo que se necesita y con un rastro que se 
 - Q: ¿Qué se hace con el DNI completo que hoy ve cualquier empleado en la ficha de una receta guardada? → A: Se enmascara
   en cuanto la receta se ha dispensado. Antes se puede escribir y corregir; después, solo se ve completo por la vía
   controlada.
+
+### Session 2026-12-20
+
+- Q: ¿Qué pasa si un DNI acaba en un texto del rastro o en un registro técnico? → A: Se tapa siempre, además de
+  rechazarse en el formulario.
+- Q: ¿Qué documentos se admiten? → A: DNI y NIE, con su letra comprobada, u otro (pasaporte o documento de otro país).
+
+En esta especificación, «DNI» incluye el NIE y cualquier otro documento de identidad guardado en su lugar.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -59,7 +67,6 @@ referencia; comprobar que se ve completo, que vuelve a enmascararse solo y que q
    se le explica que debe entrar con doble factor.
 6. **Given** un DNI visible, **When** pasan 2 minutos o la persona cierra o cambia de pantalla, **Then** vuelve a estar
    enmascarado y para verlo otra vez hace falta una consulta nueva.
-
 7. **Given** una receta ya dispensada con DNI del titular, **When** cualquier persona abre su ficha, **Then** lo ve
    enmascarado; si la receta aún no se ha dispensado, lo ve completo y puede corregirlo.
 8. **Given** una receta ya dispensada, **When** alguien completa otros datos del registro y guarda sin tocar el DNI,
@@ -140,7 +147,11 @@ ningún DNI.
 - **FR-004**: La lista de motivos MUST mantenerse con las reglas versionadas del proyecto, y cada apunte MUST conservar
   la versión con la que se hizo.
 - **FR-005**: Los textos del formulario MUST rechazarse si contienen un DNI o NIE, y el formulario MUST pedir que no se
-  escriban nombres ni otros datos personales.
+  escriban nombres ni otros datos personales. Se reconocen también pegados a una palabra o con separadores poco
+  habituales (`DNI12345678Z`, `1234 5678 Z`). Un pasaporte o un nombre no se pueden reconocer.
+- **FR-005a**: Al vender online o entregar un psicótropo MUST poder indicarse si el documento es DNI, NIE u otro. DNI y
+  NIE MUST tener la letra correcta; de otro documento solo se comprueba la forma (5 a 20 letras y cifras, con alguna
+  cifra). Un DNI o NIE con la letra mal MUST NOT aceptarse como otro documento.
 
 **Qué se enseña**
 
@@ -167,12 +178,14 @@ ningún DNI.
 - **FR-014**: El apunte MUST guardarse antes de entregar el dato. Si no se puede guardar, MUST NOT entregarse nada.
 - **FR-015**: El apunte MUST recoger persona, fecha y hora, motivo, referencia, destinatario, explicación si la hay,
   alcance (salida, o periodo y filtros) y número de DNI. MUST NOT contener ningún DNI, ni completo ni enmascarado.
-- **FR-016**: Los intentos denegados por rol o por falta de doble factor MUST quedar también en el rastro.
-- **FR-017**: Los apuntes MUST NOT poder modificarse ni borrarse.
+- **FR-016**: Los intentos denegados por rol o por falta de doble factor MUST quedar también en el rastro, aunque el
+  formulario esté mal rellenado. Se refiere a ver o exportar, no a abrir la lista de motivos o de consultas.
+- **FR-017**: Los apuntes MUST NOT poder modificarse ni borrarse. Por eso, cualquier DNI o NIE reconocible en sus textos
+  libres MUST taparse antes de guardarlos, en este rastro y en el resto de la auditoría.
 - **FR-018**: Administración y la veterinaria responsable MUST poder ver la lista de consultas y filtrarla por fechas.
 - **FR-019**: El reporte semanal MUST indicar cuántas consultas y exportaciones con DNI completo hubo.
 - **FR-020**: El DNI completo MUST NOT aparecer en registros técnicos, mensajes de error, telemetría ni direcciones de
-  página.
+  página. Los registros técnicos MUST tapar cualquier DNI o NIE reconocible antes de escribirse.
 
 ### Key Entities
 
@@ -195,7 +208,8 @@ ningún DNI.
 - **SC-005**: Se puede responder a un requerimiento sobre los psicótropos dispensados en un mes sin ayuda técnica y en
   menos de 10 minutos.
 - **SC-006**: Las exportaciones normales de Registros dan el mismo resultado que antes del cambio.
-- **SC-007**: En ninguna ficha de receta ya dispensada se puede obtener el DNI completo del titular, con ningún rol.
+- **SC-007**: En ninguna ficha de receta ya dispensada se puede obtener el DNI completo del titular, con ningún rol,
+  salvo en la imagen original (ver «Fuera de alcance»).
 
 ## Assumptions
 
@@ -206,6 +220,9 @@ ningún DNI.
 - **La app no valora si el requerimiento es válido**: lo comprueba la persona antes de consultar. La app exige y guarda
   la justificación, pero no es asesoramiento jurídico.
 - **Los motivos son una propuesta**: debe validarlos quien lleva la protección de datos antes de usarlos en producción.
+- **Conservación del rastro**: los apuntes no se borran a los 5 años. No llevan ningún DNI, pero un nombre escrito a mano
+  no se detecta: quien lleva la protección de datos debe decidir si es aceptable o si necesitan un plazo.
+- **El tipo de documento no se guarda**: solo sirve para comprobarlo al escribirlo.
 - **Los 2 minutos** son un valor propuesto, suficiente para copiar un número.
 - **El fichero descargado** queda bajo la responsabilidad de quien lo descarga; la app no puede controlarlo después.
 

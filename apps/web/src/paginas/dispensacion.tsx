@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Printer, Trash2 } from 'lucide-react';
-import { textoDefecto, type CodigoIncidencia } from '@mmx/shared';
+import { textoDefecto, type CodigoIncidencia, type TipoDocumento } from '@mmx/shared';
 import { ApiError, get, post } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { leerForzado } from '../lib/flujo';
@@ -11,6 +11,7 @@ import { CN, fecha } from '../lib/textos';
 import type { Evaluacion } from '../lib/tipos';
 import { BandaPsicotropo, BandaSustitucion, RecordatorioTpv } from '../componentes/bandas';
 import { BotonPreguntarLinea } from '../componentes/asistente';
+import { CampoDocumento } from '../componentes/campo-documento';
 import { CampoEscaneo } from '../componentes/escaner';
 import { TrasDispensar } from '../componentes/tras-dispensar';
 import { ConReceta } from '../componentes/visor-receta';
@@ -233,6 +234,7 @@ export function Dispensacion() {
   const [conf, setConf] = useState({ formato: false, nota: false, dosis: false });
   const [fraccion, setFraccion] = useState<number | null>(null);
   const [dniRetira, setDniRetira] = useState('');
+  const [tipoDocumentoRetira, setTipoDocumentoRetira] = useState<TipoDocumento>('DNI');
   const [dejarPendientes, setDejarPendientes] = useState(false);
   const [contacto, setContacto] = useState('');
   const [modal, setModal] = useState<CodigoIncidencia[] | null>(null);
@@ -309,6 +311,7 @@ export function Dispensacion() {
         confirmaDosisNoAjustable: conf.dosis,
         fraccion: fraccion !== null ? { unidadesForma: fraccion } : null,
         dniRetira: evd.psicotropo ? dniRetira.trim() || null : null,
+        tipoDocumentoRetira: evd.psicotropo && dniRetira.trim() ? tipoDocumentoRetira : null,
         pendientes:
           dejarPendientes && pendientes.length
             ? { lineas: pendientes, contactoTutor: contacto || null }
@@ -496,14 +499,17 @@ export function Dispensacion() {
           {evd.psicotropo && (
             <Tarjeta titulo="Psicótropo: identidad de quien lo retira">
               <p>
-                Comprueba el documento de identidad de la persona que retira el medicamento y anota su DNI o
-                NIE.
+                Comprueba el documento de identidad de la persona que retira el medicamento y anota su DNI, su
+                NIE o, si no tiene, otro documento.
               </p>
-              <Campo
-                etiqueta="DNI / NIE de quien retira (obligatorio)"
-                autoComplete="off"
-                value={dniRetira}
-                onChange={(e) => setDniRetira(e.target.value)}
+              <CampoDocumento
+                etiqueta="Documento de quien retira (obligatorio)"
+                tipo={tipoDocumentoRetira}
+                valor={dniRetira}
+                onChange={(tipo, valor) => {
+                  setTipoDocumentoRetira(tipo);
+                  setDniRetira(valor);
+                }}
               />
             </Tarjeta>
           )}

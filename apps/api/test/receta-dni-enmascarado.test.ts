@@ -45,7 +45,7 @@ beforeAll(async () => {
     evidencia: { texto: `DNI: ${DNI}`, pagina: 1, region: null },
     fuente: 'ocr',
   };
-  ext.extraccion.ocrTexto = `Titular\n${DNI} (sin letra: 12345678, 12.345.678)`;
+  ext.extraccion.ocrTexto = `Titular\n${DNI} (sin letra: 12345678, 12.345.678) DNI12345678Z 12-345-678-Z 1234 5678 Z`;
   ext.borrador.titular.dni = DNI;
   await E.h.db
     .update(receta)
@@ -79,7 +79,7 @@ it('completo hasta dispensar; después enmascarado para todos, y guardar la más
     expect(r.json.confirmacion.titular.dni).toBe('****5678Z');
     expect(r.json.extraido.titular.dni).toBe('****5678Z');
     expect(r.res.body).not.toContain('12345678');
-    expect(r.res.body).not.toContain('12.345.678');
+    for (const x of ['12.345.678', '12-345-678', '1234 5678']) expect(r.res.body).not.toContain(x);
   }
 
   // Receta a medias: se puede volver a confirmar y completar con la máscara sin tocar.

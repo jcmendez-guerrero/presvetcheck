@@ -382,8 +382,19 @@ describe('psicótropos (guía: identidad de quien retira)', () => {
       metodoCaptura: 'camara',
       cnEscaneado: '570681',
     };
-    for (const dniRetira of [null, '12345678A']) {
-      const r = await dispensar('dev-empleado', { recetaId: id, cn: '570681', envases: [env], dniRetira });
+    for (const [dniRetira, tipoDocumentoRetira] of [
+      [null, null],
+      ['12345678A', null],
+      ['12345678A', 'OTRO'],
+      ['AB123456', 'DNI'],
+    ]) {
+      const r = await dispensar('dev-empleado', {
+        recetaId: id,
+        cn: '570681',
+        envases: [env],
+        dniRetira,
+        tipoDocumentoRetira,
+      });
       expect(r.status).toBe(422);
       expect(r.json.error.code).toBe('DNI_RETIRA_OBLIGATORIO');
       expect(JSON.stringify(r.json)).not.toContain('12345678A');

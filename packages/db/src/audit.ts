@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { asc, desc, sql } from 'drizzle-orm';
+import { taparDnis } from '@mmx/domain';
 import type { Db, DbOrTx } from './client';
 import { auditEvent } from './schema';
 
@@ -55,6 +56,18 @@ export function computeAuditHash(
   return createHash('sha256').update(hashPrev).update('\n').update(payload).digest('hex');
 }
 
+/** Lo que escribe una persona. El resto (lotes, albaranes, identificadores) no se toca: es la trazabilidad. */
+const TEXTO_LIBRE = new Set(['motivo', 'nota', 'explicacion', 'referencia', 'destinatario']);
+
+/** El apunte no se puede corregir ni borrar: los DNI y NIE de los textos libres se tapan antes de guardarlo. */
+function sinDocumentos(v: unknown, clave = ''): unknown {
+  if (typeof v === 'string') return TEXTO_LIBRE.has(clave) ? taparDnis(v) : v;
+  if (Array.isArray(v)) return v.map((x) => sinDocumentos(x, clave));
+  if (v !== null && typeof v === 'object' && !(v instanceof Date))
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sinDocumentos(x, k)]));
+  return v;
+}
+
 /**
  * Añade un evento de auditoría encadenado (SPEC §9.4). Debe llamarse dentro de una
  * transacción: el bloqueo consultivo serializa la cadena.
@@ -75,8 +88,8 @@ export async function appendAudit(tx: DbOrTx, input: AuditInput): Promise<{ hash
     accion: input.accion,
     entidad: input.entidad,
     entidadId: input.entidadId ?? null,
-    antes: (input.antes ?? null) as unknown,
-    despues: (input.despues ?? null) as unknown,
+    antes: sinDocumentos(input.antes ?? null),
+    despues: sinDocumentos(input.despues ?? null),
   };
   const hash = computeAuditHash(hashPrev, row);
   await tx.insert(auditEvent).values({

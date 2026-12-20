@@ -11,7 +11,8 @@ Sin tablas, columnas ni migraciones nuevas.
 | `entidad_id` | id de la salida | nulo | id de la salida o nulo |
 | `despues` | justificación, `numDni` | justificación, filtros, `formato`, `numSalidas`, `numDni` | `causa`: `rol` o `mfa` |
 
-`at`, `ip`, `user_agent` y los hashes los pone `appendAudit` como siempre. **Nunca** se guarda un DNI, ni enmascarado.
+`at`, `ip`, `user_agent` y los hashes los pone `appendAudit` como siempre. **Nunca** se guarda un DNI, ni enmascarado:
+los formularios lo rechazan y `appendAudit` tapa con `****` el que aparezca en un texto libre.
 
 ### Justificación
 

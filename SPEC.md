@@ -420,7 +420,7 @@ Algoritmo (`packages/domain/fefo.ts`):
 ### 4.7 Venta sin receta y pedidos online
 
 - **Presencial sin receta:** escaneo → resolución CN → comprobación en CIMAVet de que **no** está sujeto a prescripción (`receta=false`; si es `true` → bloqueo y redirección al flujo de receta) → lote FEFO → registro de salida con las columnas de la sección 4.8 (bloque sin receta).
-- **Online:** solo medicamentos no sujetos a prescripción. Además de las columnas sin receta, **datos del propietario obligatorios**: nombre, móvil, dirección de entrega. **DNI/NIE obligatorio** (D-07, resuelta), validado con letra de control (DNI y NIE) y almacenado cifrado; en pantalla y
+- **Online:** solo medicamentos no sujetos a prescripción. Además de las columnas sin receta, **datos del propietario obligatorios**: nombre, móvil, dirección de entrega. **Documento de identidad obligatorio** (D-07, resuelta): DNI o NIE, validados con letra de control, u otro (pasaporte o documento de otro país; specs/023), y almacenado cifrado; en pantalla y
   exportaciones se muestra siempre enmascarado (`****1234X`); el completo solo se ve o exporta por la consulta justificada de §9.2. Campo `referencia_pedido` del canal (web).
 - **Presencial con receta:** datos del propietario opcionales (nombre, móvil, DNI, dirección). En la ficha de la receta el DNI se ve completo para revisarlo hasta la primera dispensación; desde entonces, enmascarado (specs/023).
 
@@ -891,7 +891,7 @@ Comparativa: AKS Free tier no cobra el plano de control, pero el _system node po
 - Plazo declarado de 6 meses en tratamiento agudo → validez de 1 mes + AVISO.
 - Duplicado (mismo nº receta y colegiado ya dispensado, papel) → `NO_CONFORME`.
 - Pedido online con medicamento sujeto a receta → bloqueo.
-- Pedido online sin DNI o con letra de control incorrecta → no se puede confirmar.
+- Pedido online sin documento de identidad o con un DNI/NIE de letra incorrecta → no se puede confirmar.
 - Psicótropo con 2 envases prescritos → `BLOQUEANTE_DURO`; con 1 envase y receta de 20 días en tratamiento crónico → válida; de 35 días → caducada.
 - Estupefaciente → `NO_CONFORME` no forzable.
 - Escaneo con CN distinto al seleccionado → bloqueo; lote distinto al FEFO → AVISO con motivo.

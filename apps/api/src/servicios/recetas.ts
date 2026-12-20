@@ -37,6 +37,7 @@ import {
   type StockPorCn,
   parseFraccion,
   ocultarDnis,
+  taparDnis,
   resolverDni,
 } from '@mmx/domain';
 import { borradorDesdeExtraccion } from '@mmx/extraction';
@@ -90,12 +91,12 @@ function conservarDni(
   return { ...entrada, titular: { ...entrada.titular, dni } };
 }
 
-/** Textos de la extracción sin DNI: el leído por el OCR (aunque tenga erratas) y cualquier otro que aparezca. */
-function sinDnis<T>(v: T, leido: string | null): T {
-  if (typeof v === 'string') return ocultarDnis(leido ? v.replaceAll(leido, '****') : v) as T;
-  if (Array.isArray(v)) return v.map((x) => sinDnis(x, leido)) as T;
+/** Textos de la extracción sin documentos: los conocidos (leído o confirmado) y cualquier DNI o NIE que aparezca. */
+function sinDnis<T>(v: T, conocidos: (string | null)[]): T {
+  if (typeof v === 'string') return ocultarDnis(v, conocidos) as T;
+  if (Array.isArray(v)) return v.map((x) => sinDnis(x, conocidos)) as T;
   if (v !== null && typeof v === 'object')
-    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sinDnis(x, leido)])) as T;
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sinDnis(x, conocidos)])) as T;
   return v;
 }
 
@@ -107,12 +108,13 @@ export function enmascararFicha(f: Awaited<ReturnType<RecetasService['obtener']>
   if (!f.primeraDispensacionAt) return f;
   const titularSinDni = (c: RecetaConfirmada | null) =>
     c && { ...c, titular: { ...c.titular, dni: maskDni(c.titular.dni) } };
-  const leido = String(f.extraccion?.receta.titularDni?.valor ?? '').trim();
+  const leido = String(f.extraccion?.receta.titularDni?.valor ?? '');
+  const conocidos = [leido, f.confirmacion?.titular.dni ?? null, f.extraido?.titular.dni ?? null];
   return {
     ...f,
     confirmacion: titularSinDni(f.confirmacion),
     extraido: titularSinDni(f.extraido),
-    extraccion: sinDnis(f.extraccion, leido.length >= 5 ? leido : null),
+    extraccion: sinDnis(f.extraccion, conocidos),
   };
 }
 
@@ -235,7 +237,7 @@ export class RecetasService {
           msg: 'extraccion_fallida',
           receta: id,
           aviso,
-          error: (e as Error).message.slice(0, 200),
+          error: taparDnis((e as Error).message).slice(0, 200),
         }),
       );
       await this.d.db.transaction((tx) =>

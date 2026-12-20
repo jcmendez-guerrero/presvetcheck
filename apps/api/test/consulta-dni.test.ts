@@ -1,8 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { desc, eq, sql } from 'drizzle-orm';
 import ExcelJS from 'exceljs';
-import { appendAudit, auditEvent, dispensacion, importacion, salidaImportada } from '@mmx/db';
+import {
+  appendAudit,
+  auditEvent,
+  dispensacion,
+  importacion,
+  salidaImportada,
+  verifyAuditChain,
+} from '@mmx/db';
 import { RegistrosService } from '@mmx/reports';
+import { buildApp } from '../src/app';
 import { api, confirmar, crearReceta, entorno, recetaCorrecta, type Entorno } from './entorno';
 
 /** Consulta justificada del DNI completo (specs/023). DNI sintéticos. */
@@ -159,12 +167,19 @@ describe('ver el DNI completo de una salida', () => {
     expect(a).toMatchObject({ actor: u, accion: 'dni_denegado', entidadId: psico, despues: { causa } });
   });
 
+  it('sin permiso y con el formulario mal → 403 y apunte, sin guardar un id que no lo es', async () => {
+    const r = await api(E.app, 'dev-empleado', 'POST', '/api/registros/dni/consulta', { salidaId: TITULAR });
+    expect(r.status).toBe(403);
+    expect((await apuntes())[0]).toMatchObject({ accion: 'dni_denegado', entidadId: null });
+  });
+
   it.each([
     ['sin motivo', { motivo: undefined }],
     ['motivo desconocido', { motivo: 'CURIOSIDAD' }],
     ['sin referencia', { referencia: '  ' }],
     ['sin destinatario', { destinatario: undefined }],
     ['explicación obligatoria que falta', { motivo: 'OTRA_OBLIGACION' }],
+    ['DNI pegado a una palabra', { referencia: `Oficio DNI${TITULAR}` }],
     ['DNI en la referencia', { referencia: `Oficio sobre ${TITULAR}` }],
     ['DNI en el destinatario', { destinatario: `Titular ${TITULAR}` }],
     ['NIE en la explicación', { explicacion: `Lo pide ${RETIRA}` }],
@@ -180,7 +195,9 @@ describe('ver el DNI completo de una salida', () => {
 
   it('salida inexistente → 404; sin DNI → DNI_NO_CONSTA; cifrado dañado → DNI_ILEGIBLE', async () => {
     const antes = (await apuntes()).length;
-    expect((await consulta('00000000-0000-4000-8000-000000000000')).status).toBe(404);
+    const falta = await consulta('00000000-0000-4000-8000-000000000000');
+    expect(falta.status).toBe(404);
+    expect(falta.json.error.mensaje).toContain('ya no se conservan');
     const no = await consulta(sinDni);
     expect([no.status, no.json.error.code]).toEqual([422, 'DNI_NO_CONSTA']);
     const [bien] = await E.h.db.select().from(salidaImportada).where(eq(salidaImportada.id, importada));
@@ -353,5 +370,81 @@ describe('rastro de consultas', () => {
     const todo = JSON.stringify(await apuntes()) + (await listar()).res.body;
     for (const dni of [TITULAR, RETIRA, IMPORTADO, '5678Z', '4567L', '4321X'])
       expect(todo).not.toContain(dni);
+  });
+});
+
+describe('otro documento, auditoría y registros técnicos', () => {
+  const PASAPORTE = 'AB123456';
+  const venta = (dni: string, tipoDocumento: string | null) =>
+    api(E.app, 'dev-empleado', 'POST', '/api/dispensaciones', {
+      conReceta: false,
+      canal: 'online',
+      cn: '570025',
+      envases: [
+        {
+          lote: 'ONL-1',
+          caducidad: '2027-04-30',
+          unidades: 1,
+          metodoCaptura: 'manual',
+          cnEscaneado: '570025',
+        },
+      ],
+      propietario: { nombre: 'Cliente', movil: '600111222', direccion: 'Calle 1', dni, tipoDocumento },
+    });
+
+  it('venta online con pasaporte: se guarda, sale enmascarado y se ve por la vía controlada', async () => {
+    E.stock.datos['570025'] = [{ lote: 'ONL-1', caducidad: '2027-04-30', disponible: 5 }];
+    expect((await venta(PASAPORTE, null)).json.error.code).toBe('DNI_INVALIDO');
+    expect((await venta('12345678A', 'OTRO')).json.error.code).toBe('DNI_INVALIDO');
+    const r = await venta(PASAPORTE, 'OTRO');
+    expect(r.status, r.res.body).toBe(201);
+    const id = r.json.dispensaciones[0] as string;
+    const reg = new RegistrosService(E.deps);
+    const de = async (dniCompleto: boolean) =>
+      (await reg.salidas(PERIODO.desde, PERIODO.hasta, { incluirPropietario: true, dniCompleto })).find(
+        (s) => s.id === id,
+      );
+    expect(await de(false)).toMatchObject({
+      tieneDni: true,
+      dniRetira: null,
+      propietario: { dni: '****3456' },
+    });
+    expect(await de(true)).toMatchObject({ tieneDni: true, propietario: { dni: PASAPORTE } });
+    expect((await consulta(id)).json).toEqual({ propietario: PASAPORTE, retira: null });
+  });
+
+  it('la auditoría tapa los DNI de los textos libres, respeta los lotes y no se puede cambiar ni borrar', async () => {
+    await E.h.db.transaction((tx) =>
+      appendAudit(tx, {
+        actor: 'x',
+        accion: 'prueba',
+        entidad: 'prueba',
+        despues: { motivo: `Lo pidió DNI${TITULAR}`, lineas: [{ lote: '12345678A', nota: RETIRA }] },
+      }),
+    );
+    const [a] = await apuntes();
+    expect(a!.despues).toEqual({ motivo: 'Lo pidió DNI****', lineas: [{ lote: '12345678A', nota: '****' }] });
+    expect((await verifyAuditChain(E.h.db)).ok).toBe(true);
+    await expect(
+      E.h.db.update(auditEvent).set({ actor: 'y' }).where(eq(auditEvent.id, a!.id)),
+    ).rejects.toThrow();
+    await expect(E.h.db.delete(auditEvent).where(eq(auditEvent.id, a!.id))).rejects.toThrow();
+  });
+
+  it('los registros técnicos nunca llevan un DNI: dirección, consulta, rechazo y error interno', async () => {
+    const lineas: string[] = [];
+    const app = await buildApp({ deps: E.deps, logger: { write: (l) => void lineas.push(l) } });
+    const pedir = (url: string, body: object) => api(app, 'dev-admin', 'POST', url, body, { mfa: true });
+    const ruta = '/api/registros/dni/consulta';
+    await api(app, 'dev-admin', 'GET', `/api/registros/dni/consultas?q=DNI${TITULAR}`);
+    expect((await pedir(ruta, { salidaId: psico, ...JUSTIFICACION })).json.propietario).toBe(TITULAR);
+    await pedir(ruta, { salidaId: psico, ...JUSTIFICACION, referencia: TITULAR });
+    await sinAuditoria(() => pedir(ruta, { salidaId: psico, ...JUSTIFICACION }));
+    app.log.info({ otro: { dato: RETIRA } }, `aviso con ${TITULAR}`);
+    await app.close();
+    const todo = lineas.join('');
+    expect(todo).toContain('error no controlado');
+    expect(todo).toContain('aviso con ****');
+    for (const x of ['12345678', '1234567L', '5678Z']) expect(todo).not.toContain(x);
   });
 });
