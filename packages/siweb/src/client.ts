@@ -2,6 +2,9 @@ import type { z } from 'zod';
 import { HttpClient, HttpError, type HttpOptions } from '@mmx/shared/node';
 import {
   AdjustmentResultSchema,
+  BarcodeSchema,
+  type Barcode,
+  type BarcodeRequest,
   Envelope,
   LotSchema,
   ProductSchema,
@@ -231,6 +234,20 @@ export class SiwebClient {
       false,
     );
     return this.parse(VariantPricingResponseSchema, json, `inventory/variants/${variantId}/pricing`);
+  }
+
+  /**
+   * `POST inventory/variants/{id}/barcodes` (specs/019): añade un código sin tocar los que ya tenía. Sin reintentos.
+   * Nunca `PUT …/barcode`, que sustituye el principal.
+   */
+  async anadirCodigoBarras(variantId: number, body: BarcodeRequest): Promise<Barcode> {
+    const path = `inventory/variants/${Number(variantId)}/barcodes`;
+    const { json } = await this.http.request(
+      this.url(path),
+      { method: 'POST', headers: await this.headers(), body: JSON.stringify(body) },
+      false,
+    );
+    return this.parse(BarcodeSchema, json, path);
   }
 
   /** `GET inventory/products/{id}/suppliers`: proveedores vinculados al producto (común a sus variantes). */

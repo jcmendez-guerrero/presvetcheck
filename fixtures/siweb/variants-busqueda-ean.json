@@ -1,0 +1,36 @@
+{
+  "success": true,
+  "data": [
+    {
+      "id": 9101,
+      "product_id": 9501,
+      "sku": "PIENSO-TEST-5KG",
+      "name": "Pienso de prueba 5 kg",
+      "product_name": "Pienso de prueba 5 kg",
+      "status": "active",
+      "is_active": true,
+      "barcode": "8412345678905",
+      "barcodes": [
+        "8412345678905",
+        "7777777777770"
+      ]
+    },
+    {
+      "id": 9102,
+      "product_id": 9502,
+      "sku": "COLLAR-TEST-8412345678905-B",
+      "name": "Collar de prueba",
+      "product_name": "Collar de prueba",
+      "status": "active",
+      "is_active": true,
+      "barcode": null,
+      "barcodes": []
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 200,
+    "total": 2,
+    "pages": 1
+  }
+}
