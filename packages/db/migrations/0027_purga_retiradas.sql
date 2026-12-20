@@ -42,7 +42,7 @@ BEGIN
   ), vivo (retirada_id, movimiento_id) AS (
     -- Las importadas llevan número del año en que se importan: hasta que acabe, borrarlas permitiría repetirlo.
     SELECT r.id, NULL::bigint FROM retirada r
-     WHERE (r.fecha + 1)::timestamptz >= v_lim
+      WHERE (r.fecha + 1)::timestamptz >= v_lim
         OR r.anio >= extract(year FROM now() AT TIME ZONE 'Europe/Madrid')
         OR EXISTS (SELECT 1 FROM retirada_anulacion a WHERE a.retirada_id = r.id AND a.at >= v_lim)
         -- Su salida aún se puede enviar (en cola, dudosa o fallida): sin la retirada, nada explicaría ese envío.
@@ -51,19 +51,19 @@ BEGIN
                       AND o.status IN ('pending', 'needs_reconciliation', 'failed'))
     UNION
     SELECT NULL::uuid, m.id FROM siweb_movimiento m
-     WHERE m.id IN (SELECT movimiento_id FROM enlace)
-       AND (m.created_at_siweb >= v_lim
+      WHERE m.id IN (SELECT movimiento_id FROM enlace)
+        AND (m.created_at_siweb >= v_lim
         OR EXISTS (SELECT 1 FROM movimiento_justificacion j WHERE j.movimiento_id = m.id AND j.at >= v_lim))
     UNION
     SELECT CASE WHEN v.retirada_id IS NULL THEN e.retirada_id END,
-           CASE WHEN v.movimiento_id IS NULL THEN e.movimiento_id END
+            CASE WHEN v.movimiento_id IS NULL THEN e.movimiento_id END
       FROM vivo v JOIN enlace e ON e.retirada_id = v.retirada_id OR e.movimiento_id = v.movimiento_id
   )
   SELECT coalesce(array_agg(r.id), '{}') INTO v_ret FROM retirada r
-   WHERE NOT EXISTS (SELECT 1 FROM vivo v WHERE v.retirada_id = r.id);
+    WHERE NOT EXISTS (SELECT 1 FROM vivo v WHERE v.retirada_id = r.id);
   SELECT coalesce(array_agg(DISTINCT j.movimiento_id), '{}') INTO v_mov
     FROM movimiento_justificacion j JOIN retirada_linea l ON l.id = j.retirada_linea_id
-   WHERE l.retirada_id = ANY (v_ret);
+    WHERE l.retirada_id = ANY (v_ret);
   DELETE FROM movimiento_justificacion WHERE movimiento_id = ANY (v_mov);
   DELETE FROM siweb_movimiento WHERE id = ANY (v_mov);
   DELETE FROM retirada_anulacion WHERE retirada_id = ANY (v_ret);
@@ -73,7 +73,7 @@ BEGIN
 END;
 $$;
 --> statement-breakpoint
-REVOKE ALL ON FUNCTION mmx_purgar_retiradas(timestamptz) FROM PUBLIC;
+REVOKE ALL ON FUNCTION mmx_purgar_retiradas(timestamptz) FROM public;
 --> statement-breakpoint
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mmx_app') THEN
