@@ -1,16 +1,12 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, descargar, get, post } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import type { Tabla } from '../lib/registros-tabla';
 import { hoyIso } from '../lib/textos';
 import { Pagina } from '../componentes/layout';
+import { TablaRegistro } from '../componentes/tabla-registro';
 import { Boton, Campo, Etiqueta, Mensaje, Tarjeta } from '../componentes/ui';
-
-interface Tabla {
-  nombre: string;
-  columnas: string[];
-  filas: Array<Array<string | number>>;
-}
 
 /** Registros y exportación de salidas A/B/C, entradas y psicótropos (SPEC §4.8, §8.10). */
 export function Registros() {
@@ -22,16 +18,24 @@ export function Registros() {
     incluirPropietario: false,
     soloAltaManual: false,
   });
-  const [tabla, setTabla] = useState<Tabla | null>(null);
+  // El periodo con el que se cargó la tabla: el del formulario puede cambiar después sin volver a cargarla.
+  const [vista, setVista] = useState<{ tabla: Tabla; desde: string; hasta: string; carga: number } | null>(
+    null,
+  );
+  const ultimaCarga = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const qs = (formato: string, tipo = 'salidas') =>
     `/api/registros/${tipo}?desde=${f.desde}&hasta=${f.hasta}&plantilla=${f.plantilla}&formato=${formato}&incluirPropietario=${f.incluirPropietario ? 1 : 0}${tipo === 'salidas' && f.soloAltaManual ? '&origen=manual' : ''}`;
   const ver = async (tipo: string) => {
+    const carga = ++ultimaCarga.current;
+    const { desde, hasta } = f;
     setError(null);
     try {
-      setTabla((await get<{ tablas: Tabla[] }>(qs('json', tipo))).tablas[0] ?? null);
+      const tabla = (await get<{ tablas: Tabla[] }>(qs('json', tipo))).tablas[0];
+      // Si mientras tanto se ha pedido otro registro, manda el último.
+      if (carga === ultimaCarga.current) setVista(tabla ? { tabla, desde, hasta, carga } : null);
     } catch (e) {
-      setError((e as Error).message);
+      if (carga === ultimaCarga.current) setError((e as Error).message);
     }
   };
   return (
@@ -146,33 +150,8 @@ export function Registros() {
         </div>
       </Tarjeta>
       {error && <Mensaje tipo="error">{error}</Mensaje>}
-      {tabla && (
-        <Tarjeta titulo={`${tabla.nombre} (${tabla.filas.length})`}>
-          <div className="max-h-[60vh] overflow-auto">
-            <table className="text-xs">
-              <thead className="sticky top-0 bg-superficie border-b border-borde text-texto">
-                <tr>
-                  {tabla.columnas.map((c) => (
-                    <th key={c} className="whitespace-nowrap p-1 text-left">
-                      {c}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {tabla.filas.map((fila, i) => (
-                  <tr key={i} className="border-t">
-                    {fila.map((v, j) => (
-                      <td key={j} className="whitespace-nowrap p-1">
-                        {v}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Tarjeta>
+      {vista && (
+        <TablaRegistro key={vista.carga} tabla={vista.tabla} desde={vista.desde} hasta={vista.hasta} />
       )}
       <ImportarAnteriores />
     </Pagina>
