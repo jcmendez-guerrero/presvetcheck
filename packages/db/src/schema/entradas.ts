@@ -42,6 +42,8 @@ export const recepcion = pgTable(
     syncEstado: text(),
     /** Finalizada enviando el coste del proveedor (specs/016); las anteriores o «sin precios», no. */
     costeProveedor: boolean().notNull().default(false),
+    /** Finalizada enviando también los «otros productos» (specs/019); los de recepciones anteriores no se envían nunca. */
+    productosSiweb: boolean().notNull().default(false),
     ...timestamps,
   },
   (t) => [index().on(t.estado)],
@@ -72,10 +74,16 @@ export const recepcionLinea = pgTable(
     descuentoPct: numeric({ precision: 6, scale: 3 }),
     precioNetoCompra: numeric({ precision: 14, scale: 4 }),
     ivaPct: numeric({ precision: 5, scale: 2 }),
+    /** De dónde sale el IVA de un «otro producto»: documento | siweb | defecto | manual (specs/019). */
+    ivaOrigen: text(),
+    /** IVA del documento que no es un tipo configurado: hay que elegir uno válido. */
+    ivaRevisar: boolean().notNull().default(false),
     rePct: numeric({ precision: 5, scale: 2 }),
     precioCoste: numeric({ precision: 14, scale: 4 }),
     origenDatos: text().notNull(), // cimavet | manual
     siwebVariantId: integer(),
+    /** SKU de un «otro producto» al enlazarlo (los medicamentos lo leen de `siweb_variant_map`). */
+    siwebSku: text(),
     /** Al finalizar, dar entrada de stock en Siweb360 (si la escritura está activada). */
     actualizarStock: boolean().notNull().default(true),
     /** Este precio pasa a ser el coste de la variante en Siweb360 y el de referencia en la app (el coste del proveedor se envía siempre; specs/016). */

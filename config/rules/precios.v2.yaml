@@ -1,0 +1,16 @@
+# Precio de coste (SPEC §4.10, D-11): precio_coste = precio_neto_compra × (1 + RE%).
+# Recargo de equivalencia según el tipo de IVA del producto (editable).
+version: precios.v2
+iva_por_defecto_medicamento: 10
+# «Otro producto» sin IVA en el documento ni en Siweb360 (specs/019).
+iva_por_defecto_producto: 21
+recargo_equivalencia:
+  '10': 1.4
+  '21': 5.2
+  '4': 0.5
+decimales_almacen: 4
+decimales_pantalla: 2
+# Valor que se envía a Siweb360 como coste de compra del proveedor al recibir mercancía (specs/016):
+#   precio_coste = neto + recargo de equivalencia (igual que el coste de la variante); precio_neto = solo el neto.
+# Decisión D-15 (resuelta): precio_coste, con recargo de equivalencia como el coste de la variante.
+coste_proveedor_base: precio_coste

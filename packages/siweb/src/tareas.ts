@@ -1,8 +1,9 @@
-import { and, asc, eq, isNotNull } from 'drizzle-orm';
-import { appendAudit, laboratorioSkuPrefijo, siwebTarea, type Db } from '@mmx/db';
+import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { appendAudit, laboratorioSkuPrefijo, siwebTarea, type Db, type DbOrTx } from '@mmx/db';
 import { normalizarCn, proponerNombre, proponerSku, siguienteCorrelativo, sugerirPrefijo } from '@mmx/domain';
+import { DomainError } from '@mmx/shared';
 import type { SiwebClient } from './client';
-import type { VariantResolver } from './mapeo';
+import { ivaDeVariante, type VariantResolver } from './mapeo';
 import type { Variant } from './schemas';
 
 /**
@@ -32,8 +33,7 @@ export interface PropuestaRenombrado {
 }
 
 export type ResultadoPrefijo =
-  | { requierePrefijo: true; sugerido: string }
-  | { requierePrefijo: false; prefijo: string };
+  { requierePrefijo: true; sugerido: string } | { requierePrefijo: false; prefijo: string };
 
 /** Puerto de escritura de catálogo. v1: tareas manuales. TODO(decision D-04b) */
 export interface SiwebCatalogWriter {
@@ -221,6 +221,102 @@ export function crearCatalogWriter(
   return new ManualTaskCatalogWriter(db, reservas);
 }
 
+/** Corrección a mano de un producto que ya existe en Siweb360 (specs/019). */
+export type TareaProducto = { variantId: number; lineaId: string; actor: string } & (
+  | { tipo: 'codigo_barras'; propuesta: { sku: string | null; ean: string } }
+  // TODO(decision D-19a): la API de Siweb360 deja leer el IVA de un producto, pero no cambiarlo.
+  | {
+      tipo: 'iva';
+      propuesta: { sku: string | null; ivaPct: number; ivaSiweb: number | null };
+      reglaVersion: string;
+    }
+);
+
+/**
+ * Crea la tarea si no hay ya una igual pendiente. Con un IVA pendiente distinto, la tarea pasa al más reciente.
+ */
+export async function crearTareaProducto(tx: DbOrTx, t: TareaProducto): Promise<void> {
+  if (t.tipo === 'iva') {
+    const actualizadas = await tx
+      .update(siwebTarea)
+      .set({ propuesta: t.propuesta, origenId: t.lineaId })
+      .where(
+        and(
+          eq(siwebTarea.tipo, 'iva'),
+          eq(siwebTarea.variantId, t.variantId),
+          eq(siwebTarea.estado, 'pendiente'),
+        ),
+      )
+      .returning({ id: siwebTarea.id });
+    for (const a of actualizadas)
+      await appendAudit(tx, {
+        actor: t.actor,
+        accion: 'siweb_tarea_actualizar',
+        entidad: 'siweb_tarea',
+        entidadId: a.id,
+        despues: { tipo: t.tipo, variantId: t.variantId, ...t.propuesta, reglaVersion: t.reglaVersion },
+      });
+    if (actualizadas.length) return;
+  }
+  const [nueva] = await tx
+    .insert(siwebTarea)
+    .values({
+      tipo: t.tipo,
+      variantId: t.variantId,
+      propuesta: t.propuesta,
+      origen: 'recepcion_linea',
+      origenId: t.lineaId,
+      creadaPor: t.actor,
+    })
+    .onConflictDoNothing()
+    .returning({ id: siwebTarea.id });
+  if (!nueva) return;
+  await appendAudit(tx, {
+    actor: t.actor,
+    accion: 'siweb_tarea_crear',
+    entidad: 'siweb_tarea',
+    entidadId: nueva.id,
+    despues: {
+      tipo: t.tipo,
+      variantId: t.variantId,
+      ...t.propuesta,
+      ...(t.tipo === 'iva' ? { reglaVersion: t.reglaVersion } : {}),
+    },
+  });
+}
+
+/** Retira la tarea de IVA que pidieron esas líneas: el documento trae IVA distintos y no se sabe cuál es el bueno. */
+export async function descartarTareaIva(
+  tx: DbOrTx,
+  o: { variantId: number; lineaIds: string[]; reglaVersion: string; actor: string },
+): Promise<void> {
+  const descartadas = await tx
+    .update(siwebTarea)
+    .set({ estado: 'descartada', resueltaPor: o.actor, resueltaAt: new Date() })
+    .where(
+      and(
+        eq(siwebTarea.tipo, 'iva'),
+        eq(siwebTarea.variantId, o.variantId),
+        eq(siwebTarea.estado, 'pendiente'),
+        inArray(siwebTarea.origenId, o.lineaIds),
+      ),
+    )
+    .returning({ id: siwebTarea.id });
+  for (const d of descartadas)
+    await appendAudit(tx, {
+      actor: o.actor,
+      accion: 'siweb_tarea_descartar',
+      entidad: 'siweb_tarea',
+      entidadId: d.id,
+      despues: {
+        tipo: 'iva',
+        variantId: o.variantId,
+        motivo: 'IVA_DISTINTO_ENTRE_LINEAS',
+        reglaVersion: o.reglaVersion,
+      },
+    });
+}
+
 export interface ResultadoTareaHecha {
   variantId: number;
   skuReal: string | null;
@@ -251,6 +347,7 @@ export class BandejaSiweb {
   async marcarHecha(id: string, actor: string): Promise<ResultadoTareaHecha> {
     const [t] = await this.db.select().from(siwebTarea).where(eq(siwebTarea.id, id));
     if (!t || t.estado !== 'pendiente') throw new Error('Tarea no encontrada o ya resuelta');
+    if (t.cn === null) return this.marcarHechaProducto(t, actor);
     const p = t.propuesta as { sku?: string; skuNuevo?: string; variantId?: number };
     const skuPropuesto = (p.sku ?? p.skuNuevo ?? '').toUpperCase();
     let variante: Variant | undefined = (await this.client.variants({ search: skuPropuesto })).find(
@@ -279,6 +376,45 @@ export class BandejaSiweb {
       });
     });
     return { variantId: variante.id, skuReal: variante.sku ?? null, skuDistinto };
+  }
+
+  /** Tarea de un «otro producto»: se da por hecha si Siweb360 ya tiene el código de barras o el IVA. */
+  private async marcarHechaProducto(
+    t: typeof siwebTarea.$inferSelect,
+    actor: string,
+  ): Promise<ResultadoTareaHecha> {
+    const variantId = t.variantId as number;
+    const p = t.propuesta as { sku: string | null; ean?: string; ivaPct?: number };
+    if (t.tipo === 'codigo_barras') {
+      const r = await this.resolver.buscarPorEan(p.ean ?? '');
+      const variantes = r.estado === 'UNICA' ? [r.variante] : r.estado === 'VARIAS' ? r.variantes : [];
+      if (!variantes.some((v) => v.id === variantId))
+        throw new DomainError(
+          'CONFLICTO',
+          `El producto ${p.sku ?? ''} todavía no tiene el código de barras ${p.ean} en Siweb360.`,
+        );
+    } else {
+      const iva = ivaDeVariante(await this.client.variant(variantId));
+      if (iva !== null && iva !== p.ivaPct)
+        throw new DomainError(
+          'CONFLICTO',
+          `El producto ${p.sku ?? ''} tiene todavía un IVA del ${iva} % en Siweb360.`,
+        );
+    }
+    await this.db.transaction(async (tx) => {
+      await tx
+        .update(siwebTarea)
+        .set({ estado: 'hecha', resueltaPor: actor, resueltaAt: new Date(), skuReal: p.sku })
+        .where(eq(siwebTarea.id, t.id));
+      await appendAudit(tx, {
+        actor,
+        accion: 'siweb_tarea_hecha',
+        entidad: 'siweb_tarea',
+        entidadId: t.id,
+        despues: { tipo: t.tipo, variantId, ...p },
+      });
+    });
+    return { variantId, skuReal: p.sku, skuDistinto: false };
   }
 
   async descartar(id: string, actor: string, motivo: string): Promise<void> {

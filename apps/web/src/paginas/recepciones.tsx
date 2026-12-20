@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Camera, FileText, Loader2, Pencil, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 import { ApiError, api, get, post, put } from '../lib/api';
+import { textoError, type CodigoError } from '@mmx/shared';
 import { useAuth } from '../lib/auth';
 import { useBusquedaMedicamentos } from '../lib/busqueda';
 import { AYUDA_RECEPCION as AY } from '../lib/ayudas';
@@ -22,6 +23,7 @@ interface LineaRecepcion {
   numero: number;
   tipo: string;
   cn: string | null;
+  gtin: string | null;
   nombreFarmaco: string;
   principioActivoTxt: string | null;
   formaTxt: string | null;
@@ -32,12 +34,17 @@ interface LineaRecepcion {
   descuentoPct: string | null;
   precioNetoCompra: string | null;
   ivaPct: string | null;
+  /** Solo «otros productos»: documento | siweb | defecto | manual (specs/019). */
+  ivaOrigen: string | null;
+  ivaRevisar: boolean;
   rePct: string | null;
   precioCoste: string | null;
   actualizarStock: boolean;
   actualizarPrecio: boolean;
   siwebVariantId: number | null;
   siwebSku: string | null;
+  /** «Otro producto» finalizado sin SKU y con stock o coste por enviar (specs/019). */
+  esperaSku: boolean;
   estado: string;
   faltan: string[];
   avisos: Motivo[];
@@ -47,6 +54,7 @@ interface LineaLeida {
   cantidad: number | null;
   precioUnitario: string | null;
   descuentoPct?: string | null;
+  ivaPct?: string | null;
   cn: string | null;
   lote: string | null;
   caducidad: string | null;
@@ -112,8 +120,43 @@ const NOMBRES_FALTAN: Record<string, string> = {
   caducidad: 'caducidad',
   lote: 'lote',
   cn: 'código nacional',
+  iva: 'un IVA válido',
 };
 const IVAS = ['4', '10', '21'];
+const ORIGEN_IVA: Record<string, string> = {
+  documento: 'del documento',
+  siweb: 'de Siweb360',
+  defecto: 'por defecto',
+  manual: 'cambiado a mano',
+};
+const ivaNoValido = (iva: string) => `El IVA leído (${iva} %) no es válido: elige el correcto`;
+/** Avisos del código de barras al enlazar un «otro producto» con Siweb360 (specs/019). */
+interface AvisoEan {
+  code: CodigoError;
+  sku?: string | null;
+}
+const textoAvisoEan = (a: AvisoEan) =>
+  a.code === 'SIWEB_NO_DISPONIBLE'
+    ? 'Siweb360 no responde y la línea queda sin SKU: elígelo en la línea más tarde.'
+    : `${textoError(a.code)}${a.sku ? ` Lo tiene ${a.sku}.` : ''}`;
+
+const textoIvaEnConflicto = (skus: string[]) =>
+  `El documento trae IVA distintos para el mismo producto (${skus.join(', ')}): comprueba cuál debe tener en Siweb360.`;
+
+/** Opciones de IVA; si el leído del documento no es válido, se ve para poder corregirlo. */
+function OpcionesIva({ valor, automatico = false }: { valor: string; automatico?: boolean }) {
+  return (
+    <>
+      {automatico && <option value="">Automático</option>}
+      {valor && !IVAS.includes(valor) && <option value={valor}>{valor} % (no válido)</option>}
+      {IVAS.map((v) => (
+        <option key={v} value={v}>
+          {v} %
+        </option>
+      ))}
+    </>
+  );
+}
 /** "11.2000" → "11,20" (como mínimo 2 decimales, sin ceros sobrantes). */
 const importeLegible = (s: string | null) => (s ? s.replace(/(\.\d\d\d*?)0+$/, '$1').replace('.', ',') : '');
 const RE_IMPORTE = /^\d+([.,]\d{1,4})?$/;
@@ -513,6 +556,8 @@ const LINEA_VACIA = {
   precio: '',
   descuento: '',
   ivaPct: '10',
+  /** IVA leído del documento para un «otro producto» ('' si no lo trae). */
+  ivaDoc: '',
   tipo: 'medicamento',
   nombre: '',
   actualizarStock: true,
@@ -554,7 +599,7 @@ export function RecepcionDetalle() {
       return;
     }
     try {
-      await post(`/api/recepciones/${id}/lineas`, {
+      const { aviso } = await post<{ aviso?: AvisoEan }>(`/api/recepciones/${id}/lineas`, {
         tipo: l.tipo,
         cn: l.tipo === 'medicamento' ? (sel?.cn ?? null) : null,
         nombre: l.tipo === 'producto' ? l.nombre.trim() : null,
@@ -566,14 +611,28 @@ export function RecepcionDetalle() {
         cnEscaneado: l.cnEscaneado || null,
         precioBruto: l.precio.trim() || null,
         descuentoPct: numero(l.descuento),
-        ivaPct: Number(l.ivaPct),
+        ivaPct: l.ivaPct ? Number(l.ivaPct) : null,
+        // Corregir un IVA mal leído del documento sigue contando como del documento.
+        ...(l.tipo === 'producto' && l.ivaPct
+          ? {
+              ivaOrigen:
+                l.ivaDoc && (l.ivaPct === l.ivaDoc || !IVAS.includes(l.ivaDoc)) ? 'documento' : 'manual',
+            }
+          : {}),
         actualizarStock: l.actualizarStock,
         actualizarPrecio: l.actualizarPrecio,
       });
-      setL({ ...LINEA_VACIA, tipo: l.tipo, ivaPct: l.ivaPct, descuento: l.descuento });
+      setL({
+        ...LINEA_VACIA,
+        tipo: l.tipo,
+        ivaPct: l.tipo === 'producto' ? '' : l.ivaPct,
+        descuento: l.descuento,
+      });
       setSel(null);
       setBusqueda('');
-      setMsg({ t: 'ok', m: 'Línea añadida' });
+      setMsg(
+        aviso ? { t: 'aviso', m: `Línea añadida. ${textoAvisoEan(aviso)}` } : { t: 'ok', m: 'Línea añadida' },
+      );
       await refrescar();
     } catch (err) {
       const x = erroresDe(err);
@@ -588,6 +647,7 @@ export function RecepcionDetalle() {
 
   /** Propuesta leída del albarán → formulario, para revisarla y completarla (lote, caducidad) antes de añadir. */
   const usarLeida = (x: LineaLeida, i: number) => {
+    const ivaDoc = x.ivaPct ?? '';
     setL({
       ...LINEA_VACIA,
       tipo: x.candidato ? 'medicamento' : 'producto',
@@ -597,7 +657,8 @@ export function RecepcionDetalle() {
       unidades: x.cantidad && x.cantidad > 0 ? Math.round(x.cantidad) : 1,
       precio: x.precioUnitario?.replace('.', ',') ?? '',
       descuento: x.descuentoPct?.replace('.', ',') ?? '',
-      ivaPct: l.ivaPct,
+      ivaDoc,
+      ivaPct: x.candidato ? l.ivaPct || '10' : ivaDoc,
     });
     setSel(x.candidato);
     setBusqueda(x.candidato ? '' : (x.descripcion ?? ''));
@@ -609,6 +670,7 @@ export function RecepcionDetalle() {
     });
   };
 
+  const cambiarTipo = (tipo: string) => setL({ ...l, tipo, ivaPct: tipo === 'producto' ? l.ivaDoc : '10' });
   const sinResultados = l.tipo === 'medicamento' && !sel && cand.estado === 'vacio';
 
   return (
@@ -650,7 +712,7 @@ export function RecepcionDetalle() {
                   <input
                     type="radio"
                     checked={l.tipo === 'medicamento'}
-                    onChange={() => setL({ ...l, tipo: 'medicamento' })}
+                    onChange={() => cambiarTipo('medicamento')}
                   />{' '}
                   Medicamento <Info texto={AY.medicamento} />
                 </label>
@@ -658,7 +720,7 @@ export function RecepcionDetalle() {
                   <input
                     type="radio"
                     checked={l.tipo === 'producto'}
-                    onChange={() => setL({ ...l, tipo: 'producto' })}
+                    onChange={() => cambiarTipo('producto')}
                   />{' '}
                   Otro producto (sin CIMAVet) <Info texto={AY.producto} />
                 </label>
@@ -828,12 +890,11 @@ export function RecepcionDetalle() {
                     value={l.ivaPct}
                     onChange={(e) => setL({ ...l, ivaPct: e.target.value })}
                   >
-                    {IVAS.map((v) => (
-                      <option key={v} value={v}>
-                        {v} %
-                      </option>
-                    ))}
+                    <OpcionesIva valor={l.ivaPct} automatico={l.tipo === 'producto'} />
                   </select>
+                  {l.ivaPct && !IVAS.includes(l.ivaPct) && (
+                    <span className="text-xs text-noconforme">{ivaNoValido(l.ivaPct)}</span>
+                  )}
                 </label>
               </div>
               <Casillas
@@ -878,15 +939,25 @@ export function RecepcionDetalle() {
               </table>
             </div>
             <TotalesRecepcion r={r} />
+            {!abierta && msg && <Mensaje tipo={msg.t}>{msg.m}</Mensaje>}
             {abierta && (
               <Boton
                 className="mt-4"
                 disabled={!r.lineas.length || r.lineas.some((x) => x.faltan.length)}
                 onClick={async () => {
                   try {
-                    await post(`/api/recepciones/${id}/finalizar`);
+                    const { ivaEnConflicto = [] } = await post<{ ivaEnConflicto?: string[] }>(
+                      `/api/recepciones/${id}/finalizar`,
+                    );
                     await refrescar();
-                    setMsg({ t: 'ok', m: 'Recepción finalizada' });
+                    setMsg(
+                      ivaEnConflicto.length
+                        ? {
+                            t: 'aviso',
+                            m: `Recepción finalizada. ${textoIvaEnConflicto(ivaEnConflicto)}`,
+                          }
+                        : { t: 'ok', m: 'Recepción finalizada' },
+                    );
                   } catch (e) {
                     setMsg({ t: 'error', m: e instanceof ApiError ? e.message : 'Error' });
                   }
@@ -948,10 +1019,10 @@ function Casillas({
 }
 
 /**
- * SKU de Siweb360 de un medicamento de la línea: se ve el relacionado y se puede elegir otro escribiendo su SKU
- * (queda relacionado el código nacional con ese producto para las próximas veces).
+ * SKU de Siweb360 de la línea: se ve el relacionado y se puede elegir otro escribiéndolo. En un medicamento queda
+ * relacionado su código nacional para las próximas veces; en un «otro producto», solo esta línea (specs/019).
  */
-function SkuSiweb({
+export function SkuSiweb({
   x,
   recepcionId,
   editable,
@@ -965,17 +1036,33 @@ function SkuSiweb({
   const [abierto, setAbierto] = useState(false);
   const [sku, setSku] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
-  if (x.tipo !== 'medicamento' || !x.cn) return null;
+  const producto = x.tipo === 'producto';
+  if (!producto && !x.cn) return null;
+  const puede = editable || x.esperaSku;
   const relacionar = async () => {
     setOcupado(true);
     setError(null);
     try {
-      const r = await put<{ variante: { id: number; sku: string | null } }>('/api/admin/mapeo-siweb', {
-        cn: x.cn,
-        sku: sku.trim(),
-      });
-      await put(`/api/recepciones/${recepcionId}/lineas/${x.id}`, { siwebVariantId: r.variante.id });
+      if (producto) {
+        const r = await put<{ aviso: AvisoEan | null; ivaEnConflicto: string[] }>(
+          `/api/recepciones/${recepcionId}/lineas/${x.id}/sku`,
+          { sku: sku.trim() },
+        );
+        setAviso(
+          [
+            ...(r.aviso ? [textoAvisoEan(r.aviso)] : []),
+            ...(r.ivaEnConflicto.length ? [textoIvaEnConflicto(r.ivaEnConflicto)] : []),
+          ].join(' ') || null,
+        );
+      } else {
+        const r = await put<{ variante: { id: number; sku: string | null } }>('/api/admin/mapeo-siweb', {
+          cn: x.cn,
+          sku: sku.trim(),
+        });
+        await put(`/api/recepciones/${recepcionId}/lineas/${x.id}`, { siwebVariantId: r.variante.id });
+      }
       setAbierto(false);
       setSku('');
       onCambio();
@@ -994,11 +1081,12 @@ function SkuSiweb({
       ) : (
         <span className="text-sustituir">Sin SKU de Siweb360</span>
       )}
-      {editable && !abierto && (
+      {puede && !abierto && (
         <button type="button" className="ml-2 text-marca underline" onClick={() => setAbierto(true)}>
           {x.siwebSku ? 'Cambiar' : 'Elegir SKU'}
         </button>
       )}
+      {aviso && <span className="block text-sustituir">{aviso}</span>}
       {abierto && (
         <span className="mt-1 flex flex-wrap items-center gap-2">
           <input
@@ -1041,7 +1129,8 @@ function FilaLinea({
     // Líneas antiguas sin precio bruto: el neto hace de precio sin descuento.
     precio: importeLegible(x.precioBruto ?? x.precioNetoCompra),
     descuento: x.descuentoPct ? importeLegible(x.descuentoPct) : '',
-    ivaPct: x.ivaPct ? String(Number(x.ivaPct)) : '10',
+    ivaPct: x.ivaPct ? String(Number(x.ivaPct)) : x.tipo === 'producto' ? '21' : '10',
+    gtin: x.gtin ?? '',
   });
   const [v, setV] = useState(inicial);
   const [errores, setErrores] = useState<Record<string, string>>({});
@@ -1053,17 +1142,18 @@ function FilaLinea({
     setErrores(e);
     if (Object.keys(e).length) return;
     try {
-      await put(`/api/recepciones/${recepcionId}/lineas/${x.id}`, {
+      const { aviso } = await put<{ aviso?: AvisoEan }>(`/api/recepciones/${recepcionId}/lineas/${x.id}`, {
         lote: v.lote.trim() || null,
         caducidad: v.caducidad || null,
         unidades: v.unidades,
         precioBruto: v.precio.trim() || null,
         descuentoPct: numero(v.descuento),
         ivaPct: Number(v.ivaPct),
+        ...(x.tipo === 'producto' ? { gtin: v.gtin.trim() || null } : {}),
         ...extra,
       });
       setEditando(false);
-      setMsg(null);
+      setMsg(aviso ? textoAvisoEan(aviso) : null);
       onCambio();
     } catch (err) {
       const r = erroresDe(err);
@@ -1149,13 +1239,19 @@ function FilaLinea({
                 value={v.ivaPct}
                 onChange={(e) => setV({ ...v, ivaPct: e.target.value })}
               >
-                {IVAS.map((i) => (
-                  <option key={i} value={i}>
-                    {i} %
-                  </option>
-                ))}
+                <OpcionesIva valor={v.ivaPct} />
               </select>
             </label>
+            {x.tipo === 'producto' && (
+              <Campo
+                etiqueta="Código de barras"
+                info={AY.codigoBarras}
+                inputMode="numeric"
+                value={v.gtin}
+                error={errores.gtin}
+                onChange={(e) => setV({ ...v, gtin: e.target.value })}
+              />
+            )}
           </div>
           {msg && <Mensaje tipo="error">{msg}</Mensaje>}
           <div className="mt-2 flex gap-3">
@@ -1189,13 +1285,20 @@ function FilaLinea({
             Falta: {x.faltan.map((f) => NOMBRES_FALTAN[f] ?? f).join(', ')}
           </span>
         )}
+        {x.ivaRevisar && (
+          <span className="block text-xs text-noconforme">{ivaNoValido(String(Number(x.ivaPct)))}</span>
+        )}
         {x.avisos.map((a) => (
           <span key={a.code} className="block text-xs text-sustituir">
             {textoMotivo(a).titulo}
           </span>
         ))}
         {x.estado === 'PENDIENTE_ALTA_SIWEB' && (
-          <span className="block text-xs text-sustituir">Pendiente de alta en Siweb360</span>
+          <span className="block text-xs text-sustituir">
+            {x.tipo === 'producto'
+              ? 'Pendiente: elige su SKU de Siweb360 para dar entrada al stock'
+              : 'Pendiente de alta en Siweb360'}
+          </span>
         )}
         {x.estado === 'ENCOLADA' && (
           <span className="block text-xs text-texto-muted">Pendiente de envío a Siweb360</span>
@@ -1225,6 +1328,9 @@ function FilaLinea({
         {x.rePct && Number(x.rePct) > 0 ? (
           <span className="block">RE {importeLegible(x.rePct)} %</span>
         ) : null}
+        {x.ivaOrigen && (
+          <span className="block whitespace-normal text-texto-muted">{ORIGEN_IVA[x.ivaOrigen]}</span>
+        )}
       </td>
       <td className="whitespace-nowrap px-1 text-right font-semibold">{eur(total)}</td>
       <td className="px-2">
@@ -1381,7 +1487,8 @@ function CabeceraRecepcion({ r, onCambio }: { r: Recepcion; onCambio: () => void
     tiene('admin') &&
     r.syncEstado === 'ESCRITURA_DESACTIVADA' &&
     corregible &&
-    config?.escrituraStock === 'entries_only';
+    !!config &&
+    config.escrituraStock !== 'off';
   const enviarSiweb = async () => {
     const nota = window.prompt(
       'Se dará entrada en Siweb360 al stock de esta recepción. Comprueba antes que no se dio de alta a mano, o quedará duplicado. ¿Por qué se envía ahora?',
