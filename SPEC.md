@@ -421,8 +421,8 @@ Algoritmo (`packages/domain/fefo.ts`):
 
 - **Presencial sin receta:** escaneo → resolución CN → comprobación en CIMAVet de que **no** está sujeto a prescripción (`receta=false`; si es `true` → bloqueo y redirección al flujo de receta) → lote FEFO → registro de salida con las columnas de la sección 4.8 (bloque sin receta).
 - **Online:** solo medicamentos no sujetos a prescripción. Además de las columnas sin receta, **datos del propietario obligatorios**: nombre, móvil, dirección de entrega. **DNI/NIE obligatorio** (D-07, resuelta), validado con letra de control (DNI y NIE) y almacenado cifrado; en pantalla y
-  exportaciones internas se muestra enmascarado (`****1234X`) salvo para el rol garante. Campo `referencia_pedido` del canal (web).
-- **Presencial con receta:** datos del propietario opcionales (nombre, móvil, DNI, dirección).
+  exportaciones se muestra siempre enmascarado (`****1234X`); el completo solo se ve o exporta por la consulta justificada de §9.2. Campo `referencia_pedido` del canal (web).
+- **Presencial con receta:** datos del propietario opcionales (nombre, móvil, DNI, dirección). En la ficha de la receta el DNI se ve completo para revisarlo hasta la primera dispensación; desde entonces, enmascarado (specs/023).
 
 ### 4.8 Columnas del registro de salidas (exportación exacta)
 
@@ -736,6 +736,10 @@ Todas bajo `/api`, JSON, autenticación Entra, autorización por rol (sección 9
 | `POST /recepciones`, `POST /recepciones/:id/lineas`, `POST /recepciones/:id/finalizar`              | empleado                      | Entradas                                                 |
 | `GET /registros/salidas?desde=&hasta=&plantilla=A \| B \| C&formato=xlsx \| csv`                    | garante                       | Exportación                                              |
 | `GET /registros/entradas?...`                                                                       | garante                       | Exportación                                              |
+| `GET /registros/dni/motivos`                                                                        | admin                         | Motivos legales vigentes (specs/023)                     |
+| `POST /registros/dni/consulta`                                                                      | admin + MFA                   | DNI completo de una salida, con motivo y apunte          |
+| `POST /registros/dni/exportacion` (y `/vista-previa`)                                               | admin + MFA                   | Exportación con DNI completo; antes, recuento            |
+| `GET /registros/dni/consultas?desde=&hasta=`                                                        | admin, veterinaria            | Quién ha visto DNI completos y por qué                   |
 | `GET /reportes`, `POST /reportes/:tipo/generar`                                                     | garante                       | Reportes                                                 |
 | `GET /retiradas/lotes?cn=`, `POST /retiradas`, `POST /retiradas/:id/anular`                         | empleado                      | Retiradas con albarán (specs/018)                        |
 | `GET /retiradas?desde=&hasta=&motivo=&proveedor=&cn=&lote=`, `GET /retiradas/:id`                   | empleado / admin              | Consulta de retiradas y albarán                          |
@@ -774,13 +778,14 @@ Requisitos transversales: textos en español y comprensibles para personal no t�
 - `empleado`: captura, revisión, dispensación, recepciones.
 - `farmaceutico_garante`: autorizaciones de sustitución, bandeja de no conformes, anulaciones, exportaciones, aprobación de versiones de reglas.
 - `veterinaria_responsable`: lo mismo que empleado + lectura de registros e informes + **alta manual de recetas sin imagen** ya dispensadas fuera de la app, con `MANUAL_PRESCRIPTION_ENTRY=enabled` (por defecto `disabled`; `specs/011-manual-prescription-entry`). Solo ella abre, confirma, dispensa o anula esas recetas.
-- `admin`: configuración técnica, mapeos, outbox. No puede autorizar sustituciones.
+- `admin`: configuración técnica, mapeos, outbox y, con MFA, consulta justificada del DNI completo (§9.2). No puede autorizar sustituciones.
   MFA obligatorio para `farmaceutico_garante` y `admin` (acceso condicional o, si no hay licencia, _security defaults_).
 
 ### 9.2 Datos personales (RGPD/LOPDGDD)
 
 - Datos personales tratados: titular del animal (nombre, teléfono, DNI opcional, dirección) y veterinario prescriptor (datos profesionales). Las imágenes de recetas contienen ambos.
 - Base jurídica principal: cumplimiento de obligación legal (custodia de recetas y registros). Minimización: DNI opcional en venta presencial y obligatorio en pedidos online (D-07; documentar la finalidad en el RAT); las exportaciones por defecto **excluyen** los datos del propietario salvo que se pidan expresamente.
+- **DNI completo** (specs/023): solo `admin` con MFA, salida a salida o en una exportación acotada, con motivo legal (`config/rules/motivos-dni.v1.yaml`), referencia y destinatario. El apunte se guarda en `audit_event` antes de entregar el dato y nunca contiene un DNI; también quedan los intentos denegados. Los revisan `admin` y `veterinaria_responsable`, y el reporte semanal lleva el recuento. La finalidad debe constar en el RAT.
 - Cifrado en tránsito (TLS 1.2+) y en reposo (servicio) + cifrado de columnas del propietario a nivel de aplicación.
 - **Retención:** recetas (imagen y datos) y registros de entradas/salidas **5 años**; después, job de purga/anonimización (`retention-sweep`, mensual). Inmutabilidad de Blob con retención temporal acorde.
 - Encargados: Microsoft (Azure, incluidos Document Intelligence y el despliegue de chat de Azure OpenAI / Foundry del asistente de consultas, en la UE y sin uso de los datos para entrenamiento). Actualizar el Registro de Actividades de Tratamiento (RAT) con este tratamiento.

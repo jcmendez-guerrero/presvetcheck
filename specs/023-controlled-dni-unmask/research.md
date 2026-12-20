@@ -1,0 +1,99 @@
+# Research: Consulta justificada del DNI completo
+
+Comprobado en el código el 2026-12-19, sobre `8891572`.
+
+## R1. Dónde se guarda el rastro
+
+- **Decisión**: en `audit_event`, con `appendAudit`. Tres acciones nuevas: `dni_consulta`, `dni_exportacion` y
+  `dni_denegado`. Sin tabla ni migración nuevas.
+- **Motivo**: ya es de solo inserción (triggers y permisos revocados), va encadenada con hashes que el job semanal
+  verifica, no guarda datos personales y no se purga. Es lo que piden FR-014, FR-015 y FR-017.
+- **Alternativa descartada**: tabla `consulta_dni`. Repetiría las mismas garantías con otra migración y otros triggers.
+- **Nota**: los apuntes antiguos `exportar_dni_completo` también se enseñan en la lista, como «sin motivo registrado».
+
+## R2. Orden entre el apunte y la entrega
+
+- **Decisión**: preparar el dato en memoria, confirmar la transacción del apunte y solo entonces responder. Si el apunte
+  falla, la petición falla y no sale nada.
+- **Motivo**: así el número de DNI del apunte es el real y no hay apuntes de ficheros que no se pudieron generar. Un
+  corte durante la descarga deja el apunte, que es el error seguro.
+
+## R3. Forma de la API
+
+- **Decisión**: rutas nuevas bajo `/api/registros/dni`, con `POST` para consultar y exportar. Se elimina `dniCompleto` de
+  `GET /api/registros/salidas`.
+- **Motivo**: con `GET`, la referencia del requerimiento quedaría en direcciones e historiales. Al quitar el parámetro,
+  no queda ninguna forma de exportar sin motivo (FR-010). No lo usa ninguna pantalla. Quien aún lo mande recibe el DNI
+  enmascarado, porque el esquema ignora los parámetros desconocidos.
+- **Alternativa descartada**: añadir motivo y referencia al `GET` actual.
+
+## R4. Permisos e intentos denegados
+
+- **Decisión**: una función `exigirConsultaDni(req)` comprueba rol `admin` y doble factor dentro de cada ruta. Si falla,
+  guarda `dni_denegado` y lanza `PROHIBIDO`.
+- **Motivo**: `requiereRol` como `preHandler` corta antes de poder dejar rastro (FR-016).
+- Si el propio apunte de la denegación falla, la petición se deniega igualmente.
+
+## R5. Lista de motivos
+
+- **Decisión**: `config/rules/motivos-dni.v1.yaml`, añadido a `RULE_FILES` con su esquema zod. El apunte guarda el código
+  del motivo y la versión `motivos-dni.v1@hash`.
+- **Motivo**: la constitución pide las reglas legales en `config/rules`, versionadas y fuera de la interfaz (FR-004).
+- **Efecto**: cambia la versión compuesta de las reglas que se guarda en cada evaluación, como con cualquier fichero
+  nuevo. No cambia ninguna decisión de dispensación.
+
+## R6. DNI en los textos del formulario
+
+- **Decisión**: `contieneDni(texto)` en `packages/domain/src/dni.ts`: forma de DNI o NIE **con letra**, con separadores
+  opcionales y sin exigir que la letra sea correcta. Los dos patrones se mueven desde `packages/assistant/src/pii.ts`,
+  que pasa a importarlos.
+- **Motivo**: un número de ocho cifras sin letra puede ser un expediente y no debe rechazarse.
+- **Límite**: no detecta nombres; por eso el formulario pide no escribirlos.
+
+## R7. Ficha de la receta: todos los sitios por los que sale el DNI
+
+`GET /api/recetas/:id` devuelve hoy el DNI en cuatro sitios: `confirmacion.titular.dni`, `extraido.titular.dni`,
+`extraccion.receta.titularDni` (valor y evidencia) y `extraccion.ocrTexto`.
+
+- **Decisión**: la ruta, no `RecetasService.obtener`, aplica `enmascararFicha` cuando `primeraDispensacionAt` no es nulo.
+  Los campos de DNI pasan por `maskDni`. En la extracción, además, se enmascara en todos los textos cualquier DNI o NIE y
+  cualquier grupo aislado de ocho cifras, porque el OCR puede perder la letra.
+- **Motivo**: `DispensacionesService` llama a `obtener` por dentro y necesita el dato real. `primeraDispensacionAt` se
+  pone en la primera entrega y no se quita al anular, justo lo que pide la especificación.
+- **Efecto aceptado**: un número de ocho cifras que no sea un DNI también se verá enmascarado en el texto leído; sigue
+  en la imagen.
+
+## R8. No perder el DNI al guardar una ficha enmascarada
+
+- **Decisión**: función pura `resolverDni(recibido, guardado)`: si `recibido` es la máscara de `guardado`, conserva
+  `guardado`; si contiene `*` y no coincide, error `DNI_INVALIDO`; en otro caso, usa `recibido`. Se aplica en
+  `completarRegistro` **y en `confirmar`**.
+- **Motivo**: `confirmar` solo rechaza `DISPENSADA`, así que una receta `DISPENSADA_PARCIAL` se puede volver a confirmar y
+  guardaría `****5678Z` encima del DNI.
+- La web no debe avisar de «letra incorrecta» cuando el campo lleva la máscara sin tocar.
+
+## R9. Cómo sabe la pantalla qué filas tienen DNI
+
+- **Decisión**: `Tabla` gana un campo opcional `salidasConDni: (string | null)[]`, paralelo a `filas`, con el id de la
+  salida si tiene algún DNI. Solo se rellena en JSON, para administración, en «Ver salidas» y «Todas las salidas».
+- **Motivo**: las filas son matrices sin id. CSV y XLSX no leen el campo, así que no cambian (SC-006).
+- **Con `specs/020`**: su tabla filtra y ordena en el navegador, por lo que el id debe seguir a la fila original y no a
+  la posición en pantalla.
+
+## R10. DNI de quien retira un psicótropo
+
+- **Decisión**: `Salida` gana `dniRetira` y `tieneDni`. Solo la exportación nueva enseña la columna «DNI DE QUIEN RETIRA».
+- **Motivo**: el dato ya se guarda cifrado en `dispensacion.dni_retira_enc`; falta leerlo.
+
+## R11. Volver a enmascarar a los 2 minutos
+
+- **Decisión**: el DNI vive solo en el estado del diálogo, con un temporizador de 120 s; no pasa por la caché de consultas
+  de la web. Las respuestas llevan `Cache-Control: no-store`.
+- **Motivo**: cerrar el diálogo o cambiar de pantalla lo desmonta y borra el dato.
+
+## R12. Orden respecto a `specs/020`
+
+- **Decisión**: implementar sobre `main` cuando `020-registries-table-navigation` esté fusionada. El servidor se puede
+  hacer antes.
+- **Motivo**: 020 sustituye la tabla de `registros.tsx` por `<TablaRegistro/>`, con una columna de acciones donde encaja
+  «Ver DNI completo».

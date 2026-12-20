@@ -132,6 +132,22 @@ export const PreciosRulesSchema = z.object({
 });
 export type PreciosRules = z.infer<typeof PreciosRulesSchema>;
 
+/** Motivos legales para ver un DNI completo (specs/023). */
+export const MotivosDniRulesSchema = z.object({
+  version: z.string(),
+  motivos: z
+    .array(
+      z.object({
+        codigo: z.string().regex(/^[A-Z_]+$/),
+        texto: z.string().min(1),
+        exige_explicacion: z.boolean().default(false),
+      }),
+    )
+    .min(1)
+    .refine((m) => new Set(m.map((x) => x.codigo)).size === m.length, { message: 'Códigos repetidos' }),
+});
+export type MotivosDniRules = z.infer<typeof MotivosDniRulesSchema>;
+
 /** Conjunto de reglas activas, con la versión que se guarda en cada evaluación. */
 export interface RulesBundle {
   /** Identificador compuesto (`fichero@hash` de cada fichero) que se guarda con cada decisión. */
@@ -141,6 +157,7 @@ export interface RulesBundle {
   exclusiones: SustitucionExclusiones;
   equivalencia: EquivalenciaRules;
   precios: PreciosRules;
+  motivosDni: MotivosDniRules;
 }
 
 export const RULE_FILES = {
@@ -149,4 +166,5 @@ export const RULE_FILES = {
   exclusiones: { fichero: 'sustitucion-exclusiones.v1.yaml', schema: SustitucionExclusionesSchema },
   equivalencia: { fichero: 'equivalencia.v1.yaml', schema: EquivalenciaRulesSchema },
   precios: { fichero: 'precios.v1.yaml', schema: PreciosRulesSchema },
+  motivosDni: { fichero: 'motivos-dni.v1.yaml', schema: MotivosDniRulesSchema },
 } as const;

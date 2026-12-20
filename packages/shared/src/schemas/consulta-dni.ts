@@ -1,0 +1,87 @@
+import { z } from 'zod';
+import { IsoDate } from './receta';
+
+/** Acciones de `audit_event` que forman el rastro (specs/023). */
+export const ACCIONES_DNI = {
+  consulta: 'dni_consulta',
+  exportacion: 'dni_exportacion',
+  denegado: 'dni_denegado',
+  /** Exportaciones anteriores a specs/023, sin motivo registrado. */
+  exportacionAntigua: 'exportar_dni_completo',
+} as const;
+
+/** Consulta justificada del DNI completo (specs/023). */
+const JustificacionDni = z.object({
+  /** Código de `config/rules/motivos-dni.v1.yaml`. */
+  motivo: z.string().trim().min(1).max(50),
+  referencia: z.string().trim().min(3).max(100),
+  destinatario: z.string().trim().min(3).max(150),
+  explicacion: z.string().trim().max(500).nullable().default(null),
+});
+export type JustificacionDni = z.infer<typeof JustificacionDni>;
+
+const FiltrosDni = z.object({
+  desde: IsoDate,
+  hasta: IsoDate,
+  cn: z
+    .string()
+    .trim()
+    .regex(/^\d{6,7}$/, 'Código nacional de 6 o 7 cifras')
+    .nullable()
+    .default(null),
+  lote: z.string().trim().min(1).max(60).nullable().default(null),
+});
+export type FiltrosDni = z.infer<typeof FiltrosDni>;
+
+const periodoValido = (f: { desde: string; hasta: string }) => f.desde <= f.hasta;
+const PERIODO = { message: 'La fecha «desde» no puede ser posterior a «hasta»', path: ['hasta'] };
+
+export const PeticionConsultaDni = JustificacionDni.extend({ salidaId: z.uuid() });
+export type PeticionConsultaDni = z.infer<typeof PeticionConsultaDni>;
+
+export const PeticionVistaPreviaDni = FiltrosDni.refine(periodoValido, PERIODO);
+export const PeticionExportacionDni = FiltrosDni.extend({
+  ...JustificacionDni.shape,
+  formato: z.enum(['xlsx', 'csv']),
+}).refine(periodoValido, PERIODO);
+export type PeticionExportacionDni = z.infer<typeof PeticionExportacionDni>;
+
+export const PeriodoConsultasDni = z
+  .object({ desde: IsoDate, hasta: IsoDate })
+  .refine(periodoValido, PERIODO);
+
+export const RespuestaMotivosDni = z.object({
+  version: z.string(),
+  motivos: z.array(z.object({ codigo: z.string(), texto: z.string(), exigeExplicacion: z.boolean() })),
+});
+export const RespuestaConsultaDni = z.object({
+  propietario: z.string().nullable(),
+  retira: z.string().nullable(),
+});
+export type RespuestaConsultaDni = z.infer<typeof RespuestaConsultaDni>;
+export const RespuestaVistaPreviaDni = z.object({ salidas: z.number().int(), dnis: z.number().int() });
+
+/** Un apunte del rastro. Nunca lleva un DNI, ni enmascarado. */
+export const ApunteConsultaDni = z.object({
+  at: z.string(),
+  actor: z.string(),
+  resultado: z.enum(['concedida', 'denegada']),
+  tipo: z.enum(['consulta', 'exportacion']),
+  motivo: z.string().nullable(),
+  motivoTexto: z.string().nullable(),
+  motivoVersion: z.string().nullable(),
+  referencia: z.string().nullable(),
+  destinatario: z.string().nullable(),
+  explicacion: z.string().nullable(),
+  alcance: z.object({
+    salidaId: z.string().nullable(),
+    desde: z.string().nullable(),
+    hasta: z.string().nullable(),
+    cn: z.string().nullable(),
+    lote: z.string().nullable(),
+    numSalidas: z.number().nullable(),
+  }),
+  numDni: z.number().nullable(),
+});
+export type ApunteConsultaDni = z.infer<typeof ApunteConsultaDni>;
+export const RespuestaConsultasDni = z.object({ consultas: z.array(ApunteConsultaDni) });

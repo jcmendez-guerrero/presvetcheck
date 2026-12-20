@@ -72,6 +72,10 @@ export interface Salida {
     dni: string | null;
     direccion: string | null;
   } | null;
+  /** Psicótropos: DNI de quien retiró el medicamento; solo si se piden los datos del propietario (specs/023). */
+  dniRetira?: string | null;
+  /** Consta algún DNI (propietario o quien retira), aunque no se hayan pedido sus datos. */
+  tieneDni?: boolean;
   tipoReceta: string | null;
   plataforma: string | null;
   esSustitucion: boolean;

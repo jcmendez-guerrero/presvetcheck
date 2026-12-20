@@ -14,6 +14,8 @@
   "MOTIVO_LOTE_OBLIGATORIO": "Indica por qué no dispensas el lote recomendado.",
   "DATOS_NO_COMPROBADOS": "Marca «He comprobado los datos con el original» antes de continuar.",
   "DNI_INVALIDO": "El DNI/NIE no es válido (revisa la letra).",
+  "DNI_NO_CONSTA": "No consta ningún DNI en lo que has pedido.",
+  "DNI_ILEGIBLE": "El DNI está guardado, pero no se puede leer. Avisa a soporte.",
   "DATOS_PROPIETARIO_ONLINE": "En pedidos online son obligatorios nombre, móvil, dirección y DNI/NIE del propietario.",
   "RECEPCION_NO_EDITABLE": "La recepción está finalizada y ya no se puede modificar.",
   "RECEPCION_INCOMPLETA": "Faltan datos obligatorios en alguna línea de la recepción.",

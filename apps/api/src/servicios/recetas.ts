@@ -1,6 +1,7 @@
 import { and, asc, eq, isNull, ne } from 'drizzle-orm';
 import {
   appendAudit,
+  maskDni,
   dispensacion,
   dispensacionVigente,
   importacion,
@@ -35,6 +36,8 @@ import {
   type SolicitudForzado,
   type StockPorCn,
   parseFraccion,
+  ocultarDnis,
+  resolverDni,
 } from '@mmx/domain';
 import { borradorDesdeExtraccion } from '@mmx/extraction';
 import { identificarMedicamentos } from './identificacion';
@@ -73,6 +76,44 @@ export function exigirAltaManual(d: AppDeps, u: Usuario) {
  */
 export function fechaOriginalValida(fecha: string | null, fechaEmision: string | null, hoy: string): boolean {
   return fecha !== null && fecha <= hoy && (fechaEmision === null || fecha >= fechaEmision);
+}
+
+/** La ficha ya dispensada se envía enmascarada: si vuelve la máscara sin tocar, se conserva el DNI guardado. */
+function conservarDni(
+  entrada: RecetaConfirmada,
+  anterior: RecetaConfirmada | null,
+  primeraDispensacionAt: Date | null,
+): RecetaConfirmada {
+  if (!primeraDispensacionAt) return entrada;
+  const guardado = anterior?.titular.dni ?? null;
+  const dni = resolverDni(entrada.titular.dni, guardado, maskDni(guardado));
+  return { ...entrada, titular: { ...entrada.titular, dni } };
+}
+
+/** Textos de la extracción sin DNI: el leído por el OCR (aunque tenga erratas) y cualquier otro que aparezca. */
+function sinDnis<T>(v: T, leido: string | null): T {
+  if (typeof v === 'string') return ocultarDnis(leido ? v.replaceAll(leido, '****') : v) as T;
+  if (Array.isArray(v)) return v.map((x) => sinDnis(x, leido)) as T;
+  if (v !== null && typeof v === 'object')
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sinDnis(x, leido)])) as T;
+  return v;
+}
+
+/**
+ * Ficha que se enseña en pantalla: desde la primera dispensación el DNI va enmascarado para todos (specs/023).
+ * `RecetasService.obtener` sigue dando el dato real porque la dispensación lo necesita.
+ */
+export function enmascararFicha(f: Awaited<ReturnType<RecetasService['obtener']>>): typeof f {
+  if (!f.primeraDispensacionAt) return f;
+  const titularSinDni = (c: RecetaConfirmada | null) =>
+    c && { ...c, titular: { ...c.titular, dni: maskDni(c.titular.dni) } };
+  const leido = String(f.extraccion?.receta.titularDni?.valor ?? '').trim();
+  return {
+    ...f,
+    confirmacion: titularSinDni(f.confirmacion),
+    extraido: titularSinDni(f.extraido),
+    extraccion: sinDnis(f.extraccion, leido.length >= 5 ? leido : null),
+  };
 }
 
 export interface ContextoPeticion {
@@ -598,8 +639,9 @@ export class RecetasService {
     const [r] = await this.d.db.select().from(receta).where(eq(receta.id, id));
     if (!r) throw new DomainError('NO_ENCONTRADO');
     if (r.estado === 'DISPENSADA') throw new DomainError('CONFLICTO', 'La receta ya está dispensada');
-    const input = r.origen === 'manual' ? await this.datosManuales(r, entrada) : entrada;
     const anterior = this.descifrarConfirmacion(r.confirmacion);
+    const recibida = conservarDni(entrada, anterior, r.primeraDispensacionAt);
+    const input = r.origen === 'manual' ? await this.datosManuales(r, recibida) : recibida;
     const extraido = this.extraccion(r.extraccion)?.borrador ?? null;
     const base = aplanar(anterior ?? extraido ?? {});
     const nuevo = aplanar(input);
@@ -703,11 +745,12 @@ export class RecetasService {
    * registro (titular, veterinario salvo el nº de colegiado, indicación, identificación del animal y textos y
    * posología de las líneas); lo comprobado antes de dispensar no se toca. Queda auditado.
    */
-  async completarRegistro(id: string, input: RecetaConfirmada, c: ContextoPeticion) {
+  async completarRegistro(id: string, entrada: RecetaConfirmada, c: ContextoPeticion) {
     const [r] = await this.d.db.select().from(receta).where(eq(receta.id, id));
     if (!r) throw new DomainError('NO_ENCONTRADO');
     const anterior = this.descifrarConfirmacion(r.confirmacion);
     if (!anterior) throw new DomainError('CONFLICTO', 'La receta aún no se ha revisado');
+    const input = conservarDni(entrada, anterior, r.primeraDispensacionAt);
     const lineas = anterior.lineas.map((l) => {
       const n = input.lineas.find((x) => x.orden === l.orden);
       return n

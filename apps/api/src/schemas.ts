@@ -304,8 +304,6 @@ export const RegistrosQuery = z.object({
   formato: z.enum(['xlsx', 'csv', 'json']).default('json'),
   incluirPropietario: z.enum(['0', '1']).default('0'),
   internas: z.enum(['final', 'hoja', 'ninguna']).default('final'),
-  /** Solo administración con MFA (auditado): DNI sin enmascarar. */
-  dniCompleto: z.enum(['0', '1']).default('0'),
   /** `manual`: solo salidas de recetas de alta manual (specs/011). */
   origen: z.enum(['manual']).optional(),
 });

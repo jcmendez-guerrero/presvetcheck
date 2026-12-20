@@ -5,6 +5,7 @@ import {
   COLUMNAS_B,
   COLUMNAS_INTERNAS,
   COLUMNAS_PROPIETARIO,
+  COLUMNAS_TODAS_SALIDAS,
   aCsv,
   aXlsx,
   fechaEs,
@@ -12,6 +13,7 @@ import {
   tablaBajas,
   tablaEntradas,
   tablaPsicotropos,
+  tablaTodasSalidas,
   tablasSalidas,
   type Salida,
 } from '../src';
@@ -354,5 +356,25 @@ describe('entradas y psicótropos', () => {
       ['SALIDA', 2],
       ['ANULACIÓN SALIDA', 3],
     ]);
+  });
+});
+
+describe('DNI de quien retira (specs/023)', () => {
+  it('solo aparece, al final, si se pide; las columnas de siempre no cambian', () => {
+    const s = salida({ dniRetira: 'X1234567L', tieneDni: true });
+    const normal = tablaTodasSalidas([s], { incluirPropietario: true });
+    expect(normal.columnas).toEqual([...COLUMNAS_TODAS_SALIDAS, ...COLUMNAS_PROPIETARIO]);
+    const dni = tablaTodasSalidas([s], { incluirPropietario: true, dniRetira: true });
+    expect(dni.columnas).toEqual([...normal.columnas, 'DNI DE QUIEN RETIRA']);
+    expect(dni.filas[0]).toEqual([...normal.filas[0]!, 'X1234567L']);
+    for (const p of ['A', 'B', 'C'] as const)
+      expect(
+        JSON.stringify(
+          tablasSalidas([{ ...s, conReceta: p === 'A', canal: p === 'C' ? 'online' : 'presencial' }], p, {
+            incluirPropietario: true,
+            internas: 'final',
+          }),
+        ),
+      ).not.toContain('X1234567L');
   });
 });

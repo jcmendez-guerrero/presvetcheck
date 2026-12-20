@@ -512,6 +512,9 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
             'Los datos del titular (nombre, teléfono, DNI, dirección) se guardan cifrados y no aparecen en los registros técnicos.',
           ],
           [
+            'Cuando una receta ya se ha dispensado, el DNI del titular se ve oculto salvo los últimos caracteres. Para cambiarlo, escríbelo entero; si no lo tocas, se conserva.',
+          ],
+          [
             'Las fotos de las recetas y de los albaranes se guardan en contenedores separados; las de las recetas, protegidas contra cambios durante el plazo de conservación.',
           ],
           [

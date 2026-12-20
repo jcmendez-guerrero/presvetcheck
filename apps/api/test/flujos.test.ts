@@ -707,7 +707,7 @@ describe('venta sin receta y pedidos online (SPEC §4.7)', () => {
     ).toBe('DNI_INVALIDO');
   });
 
-  it('online correcto: DNI cifrado en BD; exportación C sin datos por defecto y DNI enmascarado salvo administración con MFA (auditado)', async () => {
+  it('online correcto: DNI cifrado en BD; exportación C sin datos por defecto y DNI siempre enmascarado', async () => {
     const r = await sinReceta({
       propietario: { nombre: 'Cliente Online', movil: '600111222', direccion: 'Calle 1', dni: '12345678Z' },
       referenciaPedido: 'WEB-1',
@@ -727,18 +727,11 @@ describe('venta sin receta y pedidos online (SPEC §4.7)', () => {
       '****5678Z',
       'Calle 1',
     ]);
-    expect((await api(E.app, 'dev-empleado', 'GET', `${q}&incluirPropietario=1&dniCompleto=1`)).status).toBe(
-      403,
-    );
-    expect((await api(E.app, 'dev-admin', 'GET', `${q}&incluirPropietario=1&dniCompleto=1`)).status).toBe(
-      403,
-    ); // sin MFA
+    // Ni administración con MFA: el DNI completo solo sale por /api/registros/dni (specs/023).
     const admin = await api(E.app, 'dev-admin', 'GET', `${q}&incluirPropietario=1&dniCompleto=1`, undefined, {
       mfa: true,
     });
-    expect(admin.json.tablas[0].filas[0][11]).toBe('12345678Z');
-    const aud = await E.h.db.select().from(auditEvent).where(eq(auditEvent.accion, 'exportar_dni_completo'));
-    expect(aud).toHaveLength(1);
+    expect(admin.json.tablas[0].filas[0][11]).toBe('****5678Z');
   });
 
   it('presencial con medicamento sujeto a receta → redirección al flujo de receta', async () => {
@@ -978,7 +971,7 @@ describe('medicamentos, FEFO y escaneo', () => {
 describe('administración', () => {
   it('reglas activas y registro de su aprobación por administración con MFA; plataformas verificables', async () => {
     const r = await api(E.app, 'dev-admin', 'GET', '/api/admin/reglas');
-    expect(r.json.ficheros).toHaveLength(5);
+    expect(r.json.ficheros).toHaveLength(6);
     expect(
       (await api(E.app, 'dev-admin', 'POST', `/api/admin/reglas/${r.json.ficheros[0].id}/aprobar`)).status,
     ).toBe(403); // sin MFA
@@ -1173,7 +1166,7 @@ describe('distribuidor en texto libre, titular con DNI y dirección, informes de
     ).json.tablas[0];
     const fila = t.filas.find((f: string[]) => f.includes('Calle Falsa 123'));
     expect(fila).toBeTruthy();
-    // DNI enmascarado salvo administración con MFA.
+    // DNI siempre enmascarado.
     expect(fila.join('|')).not.toContain('12345678Z');
   });
 

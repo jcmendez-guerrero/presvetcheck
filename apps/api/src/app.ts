@@ -17,6 +17,7 @@ import { registrarAuth, type OpcionesAuth } from './plugins/auth';
 import { registrarErrores } from './plugins/errores';
 import { rutasAdmin } from './rutas/admin';
 import { rutasAsistente } from './rutas/asistente';
+import { rutasConsultaDni } from './rutas/consulta-dni';
 import { rutasMedicamentos } from './rutas/medicamentos';
 import { rutasMovil } from './rutas/movil';
 import { rutasOperativa } from './rutas/operativa';
@@ -50,6 +51,10 @@ export const REDACCION = [
   '*.propietario',
   '*.titular',
   '*.contactoTutor',
+  '*.retira',
+  '*.referencia',
+  '*.destinatario',
+  '*.explicacion',
 ];
 
 export interface BuildAppOptions {
@@ -100,6 +105,7 @@ export async function buildApp({ deps, auth, logger }: BuildAppOptions): Promise
   await rutasMedicamentos(app, deps);
   await rutasOperativa(app, deps);
   await rutasRegistros(app, deps);
+  await rutasConsultaDni(app, deps);
   await rutasRetiradas(app, deps);
   await rutasAdmin(app, deps);
   await rutasReportes(app, deps);

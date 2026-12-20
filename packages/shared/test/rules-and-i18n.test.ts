@@ -7,6 +7,7 @@ import {
   catalogoDefectos,
   catalogoErrores,
   textoDefecto,
+  MotivosDniRulesSchema,
   normalizeText,
   formatFechaEs,
 } from '../src';
@@ -17,7 +18,7 @@ const ROOT = resolve(__dirname, '../../..');
 describe('reglas en config/rules', () => {
   it('cargan, validan y producen una versión con hash', () => {
     const { bundle, files } = loadRules(resolve(ROOT, 'config/rules'));
-    expect(files).toHaveLength(5);
+    expect(files).toHaveLength(6);
     expect(bundle.version).toMatch(/^receta-campos\.v1@[0-9a-f]{8}\+validez\.v1@/);
     expect(bundle.validez.antimicrobiano).toEqual({ dias: 5 });
     expect(bundle.recetaCampos.campos.titular_telefono).toMatchObject({
@@ -34,6 +35,22 @@ describe('reglas en config/rules', () => {
     for (const code of CODIGOS_INCIDENCIA) {
       expect(deCampo.has(code) || code in bundle.recetaCampos.incidencias, code).toBe(true);
     }
+  });
+});
+
+describe('motivos para ver un DNI completo (specs/023)', () => {
+  it('cuatro motivos; solo «otra obligación legal» exige explicación', () => {
+    const { motivos } = loadRules(resolve(ROOT, 'config/rules')).bundle.motivosDni;
+    expect(motivos.map((m) => [m.codigo, m.exige_explicacion])).toEqual([
+      ['INSPECCION_SANITARIA', false],
+      ['JUDICIAL_POLICIAL', false],
+      ['ACCESO_TITULAR', false],
+      ['OTRA_OBLIGACION', true],
+    ]);
+  });
+  it('no admite códigos repetidos', () => {
+    const m = { codigo: 'A', texto: 'a' };
+    expect(MotivosDniRulesSchema.safeParse({ version: 'x', motivos: [m, m] }).success).toBe(false);
   });
 });
 

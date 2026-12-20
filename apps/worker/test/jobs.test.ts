@@ -145,6 +145,7 @@ describe('worker', () => {
       '6b Movimientos sin justificar',
       '7 Precios de coste',
       '8 Altas manuales',
+      '9 Consultas de DNI',
     ]);
     // Sin fecha de corte, la hoja de movimientos lo indica en lugar de quedar vacía sin explicación.
     expect(r.hojas.find((x) => x.nombre === '6b Movimientos sin justificar')?.filas).toBe(1);
@@ -155,11 +156,29 @@ describe('worker', () => {
     const x = await blob.get('reportes', 'semanal/2026-10-12_2026-10-18/reporte-semanal.xlsx');
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(Buffer.from(x!.bytes) as never);
-    expect(wb.worksheets).toHaveLength(16);
+    expect(wb.worksheets).toHaveLength(17);
     expect(await blob.get('reportes', 'semanal/2026-10-12_2026-10-18/2b-salidas-b.csv')).not.toBeNull();
     expect(mailer.enviados[0]).toMatchObject({ para: ['garante@example.org', 'jc@example.org'] });
     expect(mailer.enviados[0]!.adjuntos![0]!.nombre).toMatch(/\.xlsx$/);
     expect(await h.db.select().from(reportRun)).toHaveLength(1);
+  });
+
+  it('la hoja de consultas de DNI cuenta las de la semana y sale también a cero (specs/023)', async () => {
+    const { appendAudit } = await import('@mmx/db');
+    const { generarReporteSemanal } = await import('@mmx/reports');
+    const apunte = (accion: string, at: string) =>
+      h.db.transaction((tx) => appendAudit(tx, { actor: 'x', accion, entidad: 'salida', at: new Date(at) }));
+    await apunte('dni_consulta', '2026-09-08T10:00:00Z');
+    await apunte('dni_consulta', '2026-09-09T10:00:00Z');
+    await apunte('dni_exportacion', '2026-09-09T11:00:00Z');
+    await apunte('dni_denegado', '2026-09-10T10:00:00Z');
+    const reporte = { db: ctx.db, cipher: ctx.cipher, lotesProximos: null, producto_no_valido: [] };
+    const hoja = async (desde: string, hasta: string) =>
+      (await generarReporteSemanal(reporte, { desde, hasta }, '2026-09-21')).find(
+        (t) => t.nombre === '9 Consultas de DNI',
+      )?.filas;
+    expect(await hoja('2026-09-07', '2026-09-13')).toEqual([[2, 1, 1]]);
+    expect(await hoja('2026-09-14', '2026-09-20')).toEqual([[0, 0, 0]]);
   });
 
   it('weekly-reports avisa en el correo si la cadena de auditoría está rota', async () => {

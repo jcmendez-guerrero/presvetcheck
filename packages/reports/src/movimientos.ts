@@ -36,7 +36,11 @@ export const COLUMNAS_TODAS_SALIDAS = [
 
 const ordenFecha = (a: Date | string, b: Date | string) => new Date(a).getTime() - new Date(b).getTime();
 
-export function tablaTodasSalidas(salidas: Salida[], o: { incluirPropietario?: boolean } = {}): Tabla {
+/** `dniRetira`: columna final con el DNI de quien retiró un psicótropo; solo en la exportación justificada (specs/023). */
+export function tablaTodasSalidas(
+  salidas: Salida[],
+  o: { incluirPropietario?: boolean; dniRetira?: boolean } = {},
+): Tabla {
   const prop = (x: Salida) =>
     o.incluirPropietario
       ? [
@@ -48,7 +52,11 @@ export function tablaTodasSalidas(salidas: Salida[], o: { incluirPropietario?: b
       : [];
   return {
     nombre: 'Todas las salidas',
-    columnas: [...COLUMNAS_TODAS_SALIDAS, ...(o.incluirPropietario ? COLUMNAS_PROPIETARIO : [])],
+    columnas: [
+      ...COLUMNAS_TODAS_SALIDAS,
+      ...(o.incluirPropietario ? COLUMNAS_PROPIETARIO : []),
+      ...(o.dniRetira ? ['DNI DE QUIEN RETIRA'] : []),
+    ],
     filas: [...salidas]
       .sort((a, b) => ordenFecha(a.fechaVenta, b.fechaVenta))
       .map((s) => [
@@ -74,6 +82,7 @@ export function tablaTodasSalidas(salidas: Salida[], o: { incluirPropietario?: b
         s.registro ?? '',
         s.conciliacion ?? '',
         ...prop(s),
+        ...(o.dniRetira ? [s.dniRetira ?? ''] : []),
       ]),
   };
 }

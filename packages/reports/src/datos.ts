@@ -26,6 +26,7 @@ import {
 import type { ColumnCipher, Db } from '@mmx/db';
 import { fechaEntrada, type Baja, type Entrada, type MovimientoPsicotropo } from './entradas';
 import {
+  DomainError,
   TEXTO_MOTIVO,
   TEXTO_MOTIVO_RETIRADA,
   rangoMadrid,
@@ -52,7 +53,12 @@ const fechaMovimiento = sql`case when ${dispensacion.anulaDispensacionId} is nul
 // Se mantiene la exportación desde @mmx/reports (la usan el worker y la API).
 export { rangoMadrid };
 
-/** Consultas de los registros de entradas y salidas (API y reportes semanales). */
+/** DNI del titular tal como está guardado en la receta (cifrado), sin descifrarlo. */
+function dniTitularEnc(conf: unknown): string | null {
+  const c = conf as { _cifrado?: boolean; titular?: Record<string, string | null> } | null;
+  return c?._cifrado ? (c.titular?.dni ?? null) : null;
+}
+
 /**
  * Titular de la receta (cifrado en la confirmación) para las salidas con receta: se lee al exportar, así que
  * incluye lo transcrito después de dispensar (dispensación ágil).
@@ -71,6 +77,7 @@ function titularDeReceta(conf: unknown, c: ColumnCipher, dniCompleto: boolean): 
   return Object.values(out).some(Boolean) ? out : null;
 }
 
+/** Consultas de los registros de entradas y salidas (API y reportes semanales). */
 export class RegistrosService {
   constructor(private readonly d: { db: Db; cipher: ColumnCipher }) {}
 
@@ -126,6 +133,7 @@ export class RegistrosService {
         .filter(Boolean),
     );
     const c = this.d.cipher;
+    const mostrar = (dni: string | null) => (opts.dniCompleto ? dni : maskDni(dni));
     const propias: Salida[] = filas.map(({ d, r, v, p, pl, s, cc }) => {
       const dni = p ? c.decrypt(p.dniEnc) : null;
       const firma = (s?.autorizacion as { firma?: { garante?: string } } | null)?.firma?.garante ?? null;
@@ -160,6 +168,8 @@ export class RegistrosService {
                 direccion: c.decrypt(p.direccionEnc),
               }
             : titularDeReceta(r?.confirmacion, c, opts.dniCompleto),
+        dniRetira: opts.incluirPropietario ? mostrar(c.decrypt(d.dniRetiraEnc)) : null,
+        tieneDni: !!(d.dniRetiraEnc || (p ? p.dniEnc : dniTitularEnc(r?.confirmacion))),
         tipoReceta: r?.tipo ?? null,
         plataforma: pl?.nombre ?? null,
         esSustitucion: d.esSustitucion,
@@ -187,6 +197,41 @@ export class RegistrosService {
     return [...propias, ...(await this.salidasImportadas(desde, hasta, opts))].sort(
       (a, b) => new Date(a.fechaVenta).getTime() - new Date(b.fechaVenta).getTime(),
     );
+  }
+
+  /**
+   * DNI completos de una salida del registro, propia o importada (specs/023). `null` si no existe. Quien llama
+   * comprueba antes el permiso y la justificación, y guarda el apunte antes de entregarlos.
+   */
+  async dniDeSalida(id: string): Promise<{ propietario: string | null; retira: string | null } | null> {
+    const [propia] = await this.d.db
+      .select({
+        retira: dispensacion.dniRetiraEnc,
+        propietarioId: propietario.id,
+        dni: propietario.dniEnc,
+        conf: receta.confirmacion,
+      })
+      .from(dispensacion)
+      .leftJoin(receta, eq(receta.id, dispensacion.recetaId))
+      .leftJoin(propietario, eq(propietario.id, dispensacion.propietarioId))
+      .where(and(eq(dispensacion.id, id), sql`${dispensacion.anulaDispensacionId} is null`));
+    const [importada] = propia
+      ? []
+      : await this.d.db
+          .select({ dni: salidaImportada.propietarioDniEnc })
+          .from(salidaImportada)
+          .innerJoin(importacion, eq(importacion.id, salidaImportada.importacionId))
+          .where(and(eq(salidaImportada.id, id), sql`${importacion.anuladaAt} is null`));
+    if (!propia && !importada) return null;
+    const enc = propia ? (propia.propietarioId ? propia.dni : dniTitularEnc(propia.conf)) : importada!.dni;
+    try {
+      return {
+        propietario: this.d.cipher.decrypt(enc),
+        retira: this.d.cipher.decrypt(propia?.retira),
+      };
+    } catch {
+      throw new DomainError('DNI_ILEGIBLE');
+    }
   }
 
   /** Salidas anteriores a la app importadas de Excel (sin las importaciones anuladas). */
@@ -237,6 +282,8 @@ export class RegistrosService {
         clinica: s.clinica,
         direccionVeterinario: s.direccionVeterinario,
         propietario: opts.incluirPropietario && Object.values(prop).some(Boolean) ? prop : null,
+        dniRetira: null,
+        tieneDni: !!s.propietarioDniEnc,
         altaManual: false,
         tipoReceta: null,
         plataforma: null,
