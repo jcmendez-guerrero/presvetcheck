@@ -161,6 +161,25 @@ describe('conciliación nocturna de movimientos de Siweb360 (specs/011, US3)', (
     expect(rotura?.notes).toBe('Caja rota en el almacén — [API pública, token #85]');
   });
 
+  it('la entrada de un «otro producto» nunca llega a «Movimientos sin justificar» (specs/019)', async () => {
+    const [m] = fx('movements-conciliacion.json').data;
+    server.use(
+      http.get(`${BASE}inventory/movements`, () =>
+        HttpResponse.json({
+          success: true,
+          // Variante sin código nacional relacionado, con la nota que pone la app.
+          data: [
+            { ...m, id: 80099, variant_id: 9102, notes: 'MMX-REC-00000000-0000-4000-8000-000000000001-L1' },
+          ],
+          pagination: { page: 1, limit: 3, total: 1, pages: 1 },
+        }),
+      ),
+    );
+    await conciliarMovimientosDia(h.db, client, { corte: CORTE, almacenId: 21, ahora: AHORA });
+    const bandeja = await listarMovimientos(h.db, { corte: CORTE, estado: 'sin_justificar' });
+    expect(bandeja.map((b) => b.id)).toEqual([80003, 80004]);
+  });
+
   it('releer la misma noche no duplica movimientos ni vínculos', async () => {
     consultas = [];
     server.use(historial());

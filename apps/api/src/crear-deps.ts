@@ -111,6 +111,7 @@ export async function crearDeps(
         pruebaVigente: () => ultimaPruebaEscritura(db),
         pruebaSalidaVigente: () => ultimaPruebaEscritura(db, { conSalida: true }),
         costeProveedorBase: rules.bundle.precios.coste_proveedor_base,
+        datosProducto: config.SIWEB_PRODUCT_DATA_WRITE,
       }),
       stockActual: (id) => sc.stock(id),
       proveedores: async () =>

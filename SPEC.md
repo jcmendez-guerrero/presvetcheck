@@ -136,7 +136,7 @@ Paleta de marca: primario `#016581`, secundario `#2F8198`, acento claro `#60ABB8
 │      ├─ receta-campos.v1.yaml       # severidad por campo y contexto (sección 4.1)
 │      ├─ validez.v1.yaml             # plazos de validez (sección 4.1.3)
 │      ├─ sustitucion-exclusiones.v1.yaml
-│      └─ precios.v1.yaml             # IVA y recargo de equivalencia (sección 4.10)
+│      └─ precios.v2.yaml             # IVA y recargo de equivalencia (sección 4.10)
 ├─ fixtures/
 │  ├─ recetas/                  # imágenes anonimizadas + JSON esperado (los aporta JC)
 │  ├─ cimavet/                  # respuestas JSON de ejemplo
@@ -455,7 +455,7 @@ Flujo de captura (los dos caminos acaban en la misma validación):
 - Principio activo y forma farmacéutica **siempre** salen de CIMAVet (no se teclean salvo producto no encontrado, que se marca `origen_datos = manual` y queda para revisión).
 - **Albarán desde el móvil (spec 013):** el móvil emparejado también puede enviar el albarán o la factura (1–10 páginas, foto o PDF); se lee con la misma lectura y llega al PC como propuesta para revisar. El móvil solo envía y no ve lo leído.
 - Escanear varias veces el mismo lote suma unidades (deduplicando por nº de serie si existe). Caducidad < hoy + `ENTRY_MIN_SHELF_LIFE_DAYS` (por defecto 90) → AVISO.
-- Se aceptan productos no medicamento (material de farmacia) con `tipo = producto`, sin validación CIMAVet.
+- Se aceptan productos no medicamento (material de farmacia) con `tipo = producto`, sin validación CIMAVet. Se enlazan con su SKU de Siweb360 por el código de barras o escribiéndolo, y al finalizar envían stock y costes como los medicamentos. Su IVA es el del documento; si no, el de Siweb360; si no, el 21 % (specs/019).
 
 **Finalización:** al pulsar "Finalizar recepción" se valida la completitud, se bloquea la edición y se encolan en el outbox los ajustes de stock en Siweb360 (si la política lo permite): `POST /inventory/stock/adjustments` con `mode=delta`, `quantity=+unidades`, `reason=purchase_receipt`,
 `batch_number`, `expiry_date`, `warehouse_id` = almacén "Farmacia", `notes="MMX-REC-{id}-L{n}"`.
@@ -467,7 +467,7 @@ Flujo de captura (los dos caminos acaban en la misma validación):
 **D-11, resuelta:** la app **solo calcula el precio de coste**; los márgenes y el PVP los calcula JC en Siweb360. No hay tramos de margen ni PVP sugerido en esta app.
 
 - Dato opcional en cada línea de entrada: **precio neto de compra unitario** (sin IVA, después de descuentos del albarán).
-- `precio_coste = precio_neto_compra × (1 + RE%)`, con el RE según el tipo de IVA del producto, configurado en `config/rules/precios.v1.yaml`: IVA 10 % → RE 1,4 % (medicamentos veterinarios: `× 1,014`); IVA 21 % → 5,2 %; IVA 4 % → 0,5 % (editable). Por defecto IVA 10 % para medicamentos.
+- `precio_coste = precio_neto_compra × (1 + RE%)`, con el RE según el tipo de IVA del producto, configurado en `config/rules/precios.v2.yaml`: IVA 10 % → RE 1,4 % (medicamentos veterinarios: `× 1,014`); IVA 21 % → 5,2 %; IVA 4 % → 0,5 % (editable). Por defecto IVA 10 % para medicamentos.
 - Decimal exacto (`decimal.js`), redondeo a 4 decimales en almacenamiento y a 2 en pantalla.
 - **Desde la API 1.2.0 Siweb360 documenta `PUT inventory/variants/{id}/pricing` (coste de la variante, gobernado
   por la casilla «Actualizar precio») y, desde la 1.3.0, el coste por proveedor (ver 5.2.5, specs/016).** Además,
@@ -594,7 +594,7 @@ Lectura en vivo al evaluar una línea (no se cachea stock más de 60 s). Si Siwe
     inventory/movements`, specs/011, ADR-18): las entradas con la marca `MMX-REC-` en `notes` y las ventas con
     ticket conciliado se vinculan solas; el resto va a la bandeja «Movimientos sin justificar» y al reporte semanal,
     donde una persona lo vincula o lo justifica con un motivo. Las salidas justificadas van al registro de bajas.
-  - Productos que no son medicamento (accesorios, alimentación) siguen entrando como hasta ahora en Siweb360, salvo que se registren en la app como `tipo = producto`.
+  - Productos que no son medicamento (accesorios, alimentación) siguen entrando como hasta ahora en Siweb360, salvo que se registren en la app como `tipo = producto`: entonces la app da la entrada y no hay que repetirla a mano. Si a su producto le falta el código de barras, se añade por el outbox (`siweb_anadir_codigo_barras`, `SIWEB_PRODUCT_DATA_WRITE`) o queda como tarea manual (specs/019, ADR-20).
 
 `SIWEB_STOCK_WRITE_MODE ∈ { off, entries_only, entries_and_withdrawals }`: `off` en local y `dev`; `entries_only` en `prod` **solo tras pasar la prueba de escritura** de la sección 12.3, que la app exige: sin una superada en los últimos 30 días el outbox no envía nada. En producción, `entries_only` exige `ENTRY_CUTOVER_DATE`. El valor `entries_and_sales` se elimina.
 
@@ -619,7 +619,7 @@ retirada se anula, la entrada dada a mano después se vincula a la misma línea 
   se cierra siempre como `resolved_manually`, y también puede sacarse de la cola (`pending`, sin estar enviándose) para
   darla de baja a mano (specs/018).
 - Dispatcher: job cada 5 minutos en horario comercial y disparo inmediato tras finalizar una recepción.
-- **Coste de compra del proveedor (specs/016).** Al finalizar una recepción, cada línea de medicamento con coste y variante
+- **Coste de compra del proveedor (specs/016).** Al finalizar una recepción, cada línea con coste y variante
   de Siweb360 encola siempre `siweb_actualizar_coste_proveedor` (clave `MMX-PRV-{recepcion}-L{n}`), **sin depender** de la
   casilla «Actualizar precio» (que solo gobierna el coste de la variante y el de referencia de la app). Se envía con
   `PUT inventory/products/{id}/suppliers/{contact_id}` (API 1.3.0) y **solo** `purchase_cost_cents`, nunca `null`. El
@@ -627,7 +627,7 @@ retirada se anula, la entrada dada a mano después se vincula a la misma línea 
   producto → búsqueda por nombre con CIF del detalle del contacto (la lista de contactos no trae CIF). Con una única
   coincidencia se recuerda en `distribuidor.siweb_contact_id`; si no, la fila queda en `needs_supplier` (no se envía nada,
   motivo en `last_error`), visible en administración y en la recepción, y se reactiva al vincular el proveedor o en el
-  barrido diario. Valor enviado: `coste_proveedor_base` de `config/rules/precios.v1.yaml`, Decisión D-15: `precio_coste` (ver §13).
+  barrido diario. Valor enviado: `coste_proveedor_base` de `config/rules/precios.v2.yaml`, Decisión D-15: `precio_coste` (ver §13).
 
 ### 5.3 Extracción de recetas (`packages/extraction`)
 
@@ -678,7 +678,7 @@ Convenciones: `snake_case`, PK `uuid` (v7), `created_at/updated_at timestamptz`,
 - `plataforma_receta_electronica` (id, nombre, reconocida_mapa bool null, url_verificacion null, patrones_deteccion jsonb)
 - `distribuidor` (id, nombre, cif, activo)
 - `siweb_variant_map` (ver 5.2.2), `gtin_cn` (gtin, cn, confirmado_por, confirmado_at)
-- `siweb_tarea` (id, tipo crear|renombrar, cn, nregistro, propuesta jsonb, origen recepcion_linea|mapeo|dispensacion, estado pendiente|hecha|descartada, creada_por, resuelta_por, resuelta_at)
+- `siweb_tarea` (id, tipo crear|renombrar|codigo_barras|iva, cn null, variant_id null, nregistro, propuesta jsonb, origen recepcion_linea|mapeo|dispensacion, estado pendiente|hecha|descartada, creada_por, resuelta_por, resuelta_at)
 - `laboratorio_sku_prefijo` (labtitular_cimavet PK, prefijo único, ultimo_reservado int)
 - `usuario` (entra_oid PK, nombre, rol cache)
 
@@ -698,7 +698,7 @@ Convenciones: `snake_case`, PK `uuid` (v7), `created_at/updated_at timestamptz`,
 **Entradas**
 
 - `recepcion` (id, distribuidor_id, albaran, fecha_compra, estado, empleado, finalizada_at, sync_estado)
-- `recepcion_linea` (id, recepcion_id, cn, nregistro, nombre_farmaco, principio_activo_txt, forma_txt, lote, caducidad, unidades, seriales text[], precio_neto_compra numeric null, iva_pct null, re_pct null, precio_coste numeric null, origen_datos cimavet|manual, siweb_variant_id null, estado) — **append-only tras finalizar**
+- `recepcion_linea` (id, recepcion_id, cn, nregistro, nombre_farmaco, principio_activo_txt, forma_txt, lote, caducidad, unidades, seriales text[], precio_neto_compra numeric null, iva_pct null, iva_origen documento|siweb|defecto|manual null, iva_revisar, re_pct null, precio_coste numeric null, origen_datos cimavet|manual, siweb_variant_id null, siweb_sku null, estado) — **append-only tras finalizar**
 
 **Retiradas** (specs/018; solo inserción)
 
@@ -928,7 +928,8 @@ Script `apps/worker/src/spikes/siweb-write-check.ts`. Como solo existe el almac�
 | D-14  | ~~Plataformas de receta electrónica~~ **RESUELTA:** semilla con GeneraRecetas, recetas.vet, Prescrivet y Recevet; marcar `reconocida_mapa` tras contrastar con el listado publicado por el MAPA                                                      | —                                 | JC                                    |
 | D-11b | ~~Ticket multi-receta (1:N)~~ **RESUELTA:** asociación explícita de un ticket de Siweb360 a múltiples recetas (`ticket_receta`), con validación consolidada bloqueante por exceso dispensado (`conciliarTicketMultiReceta`, specs/004)               | —                                 | JC                                    |
 | D-14b | ~~Modo retrospectivo (formación)~~ **RESUELTA:** configurable con `RETROSPECTIVE_DISPENSATION_MODE=enabled`, valida salidas históricas (`sale_shipment`) de Siweb360 y registra evidencia en `evidencia_stock_retrospectiva` (specs/004)             | —                                 | JC                                    |
-| D-15  | ~~Coste de compra del proveedor~~ **RESUELTA (2026-11-19):** se envía a Siweb360 `precio_coste` (con recargo de equivalencia); configurable con `coste_proveedor_base` en `config/rules/precios.v1.yaml` (specs/016)                                 | `precio_coste`                    | JC                                    |
+| D-15  | ~~Coste de compra del proveedor~~ **RESUELTA (2026-11-19):** se envía a Siweb360 `precio_coste` (con recargo de equivalencia); configurable con `coste_proveedor_base` en `config/rules/precios.v2.yaml` (specs/016)                                 | `precio_coste`                    | JC                                    |
+| D-19a | Cambiar el IVA de un producto por la API de Siweb360 (hoy solo se puede leer), por el outbox cuando exista (specs/019)                                                                                                                               | Tarea manual                      | JC                                    |
 
 ---
 

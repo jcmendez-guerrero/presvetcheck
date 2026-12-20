@@ -80,6 +80,29 @@ describe('PostgreSQL 16', () => {
     expect(quedan).toEqual([nuevo]);
   });
 
+  it('0026: en una línea finalizada no cambian el IVA ni su origen; el enlace con Siweb360, sí', async () => {
+    const filas = (r: unknown) => r as Array<{ id: string }>;
+    const rec = filas(
+      await h.db.execute(sql`insert into recepcion (id, distribuidor_id, fecha_compra, empleado)
+        select gen_random_uuid(), id, '2026-10-14', 'e' from distribuidor limit 1 returning id`),
+    )[0]!.id;
+    const l = filas(
+      await h.db
+        .execute(sql`insert into recepcion_linea (id, recepcion_id, numero, tipo, nombre_farmaco, unidades, origen_datos, iva_pct, iva_origen, empleado)
+        values (gen_random_uuid(), ${rec}, 1, 'producto', 'X', 1, 'manual', 21, 'defecto', 'e') returning id`),
+    )[0]!.id;
+    await h.db.execute(sql`update recepcion set estado = 'FINALIZADA' where id = ${rec}`);
+    await expect(
+      h.db.execute(sql`update recepcion_linea set iva_origen = 'manual' where id = ${l}`),
+    ).rejects.toThrow();
+    await expect(
+      h.db.execute(sql`update recepcion_linea set iva_revisar = true where id = ${l}`),
+    ).rejects.toThrow();
+    await h.db.execute(
+      sql`update recepcion_linea set siweb_variant_id = 1, siweb_sku = 'S', estado = 'ENCOLADA' where id = ${l}`,
+    );
+  });
+
   it('retiradas (specs/018): solo inserción y una sola anulación por retirada', async () => {
     const filas = (r: unknown) => r as Array<{ id: string }>;
     const ret = filas(

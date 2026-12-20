@@ -7982,6 +7982,252 @@
         }
       }
     },
+    "/api/public/inventory/variants/{id}/barcodes": {
+      "get": {
+        "tags": [
+          "Inventario"
+        ],
+        "summary": "Códigos de barras de una variante",
+        "description": "Lista los códigos de barras de una variante.",
+        "operationId": "getInventoryVariantsByIdBarcodes",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID del recurso (path parameter)",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operación correcta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "number"
+                          },
+                          "variant_id": {
+                            "type": "number"
+                          },
+                          "barcode": {
+                            "type": "string"
+                          },
+                          "code_type": {
+                            "type": "string"
+                          },
+                          "supplier_contact_id": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "is_primary": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": [
+                    {
+                      "id": 501,
+                      "variant_id": 8812,
+                      "barcode": "8412345678905",
+                      "code_type": "EAN13",
+                      "supplier_contact_id": null,
+                      "is_primary": true
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos de entrada inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token inválido o ausente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso no encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Inventario"
+        ],
+        "summary": "Añadir un código de barras",
+        "description": "Añade un código más sin tocar los que la variante ya tenía, para productos que llevan varios (por ejemplo, uno por proveedor). La documentación no detalla la respuesta si el código ya existe.",
+        "operationId": "postInventoryVariantsByIdBarcodes",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID del recurso (path parameter)",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "barcode"
+                ],
+                "properties": {
+                  "barcode": {
+                    "type": "string",
+                    "description": "Código de barras"
+                  },
+                  "code_type": {
+                    "type": "string",
+                    "description": "Informativo: EAN13, UPC, CODE128…"
+                  },
+                  "supplier_contact_id": {
+                    "type": "integer",
+                    "description": "ID del contacto proveedor"
+                  },
+                  "is_primary": {
+                    "type": "boolean",
+                    "description": "Principal de la variante: el anterior principal deja de serlo"
+                  }
+                }
+              },
+              "example": {
+                "barcode": "7777777777770",
+                "code_type": "EAN13",
+                "supplier_contact_id": 905,
+                "is_primary": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operación correcta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "number"
+                        },
+                        "variant_id": {
+                          "type": "number"
+                        },
+                        "barcode": {
+                          "type": "string"
+                        },
+                        "code_type": {
+                          "type": "string"
+                        },
+                        "supplier_contact_id": {
+                          "type": "number",
+                          "nullable": true
+                        },
+                        "is_primary": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "id": 502,
+                    "variant_id": 8812,
+                    "barcode": "7777777777770",
+                    "code_type": "EAN13",
+                    "supplier_contact_id": 905,
+                    "is_primary": false
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos de entrada inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token inválido o ausente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso no encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/public/inventory/products/{id}/suppliers": {
       "get": {
         "tags": [

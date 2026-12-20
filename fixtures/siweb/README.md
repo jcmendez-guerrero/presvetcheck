@@ -1,7 +1,7 @@
 # Fixtures de Siweb360 (API pública)
 
 Fuente: `docs/ref/siweb360-openapi.json` (OpenAPI 3.0.3 "Siweb360 / Sygna Public API", generado de la
-documentación pública de https://app.siweb360.com/developers, octubre 2026). La especificación define los
+documentación pública de <https://app.siweb360.com/developers>, octubre 2026). La especificación define los
 **esquemas** pero no trae valores de ejemplo: estas fixtures siguen exactamente esos esquemas con valores
 de prueba.
 
@@ -19,6 +19,10 @@ de prueba.
 | `doc-supplier-update.json` | `PUT inventory/products/{id}/suppliers/{contact_id}` (coste de compra de un proveedor; specs/016) |
 | `doc-movements.json` | `GET inventory/movements` (ejemplo literal de la especificación 1.3.0; `reference_id` es cadena y `created_at` no lleva zona horaria) |
 | `movements-conciliacion.json` | **Derivado** de `doc-movements.json` (no es una respuesta real) para la conciliación de movimientos (specs/011): entrada con `MMX-REC-…`, venta del ticket 7001, rotura, entrada manual sin nota, variante no mapeada y movimiento anterior al corte (2026-11-01) |
+| `variants-busqueda-ean.json` | `GET inventory/variants?search=` con `barcode` y `barcodes[]` (campos comprobados en vivo, solo lectura, el 19/12/2026; valores de prueba): una coincidencia exacta y otra solo por texto del SKU (specs/019) |
+| `variant-iva.json` | `GET inventory/variants/{id}` con `price_tax_rate` y `cost_tax_rate` (este puede ser nulo). Valores de prueba (specs/019) |
+| `barcode-anadido.json` | `POST inventory/variants/{id}/barcodes` (ejemplo de la documentación) |
+| `barcode-409.json` | **Supuesto**: la documentación no publica el cuerpo del 409. La app solo mira el código de estado |
 | `doc-tickets.json`, `doc-ticket-700x.json` | `GET tickets` y `GET tickets/{id}` (líneas con `nombre` y `cantidad`; sin variante ni lote) |
 | `farmacia-*.json` | Mismas estructuras con medicamentos para los flujos de la app |
 | `demo-stock.json` | Stock **sintético** por CN para `pnpm demo` sin token (nunca en producción) |

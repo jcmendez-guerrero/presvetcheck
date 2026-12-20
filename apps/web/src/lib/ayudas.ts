@@ -78,7 +78,10 @@ export const AYUDA_RECEPCION = {
     'Fotografía o PDF del albarán o la factura: se leen el proveedor, el número, la fecha y las líneas para proponerlas. Revisa cada línea antes de añadirla.',
   medicamento:
     'Busca por nombre o escanea el código del envase. Los datos (principio activo, forma) se toman de CIMAVet.',
-  producto: 'Productos que no son medicamentos (collares, piensos…): no se buscan en CIMAVet.',
+  producto:
+    'Productos que no son medicamentos (collares, piensos…): no se buscan en CIMAVet. Escanea su código de barras para encontrar su SKU en Siweb360, o elígelo a mano en la línea.',
+  codigoBarras:
+    'Código de barras (EAN) del envase. Si lo cambias, se vuelve a buscar el producto en Siweb360. Si al producto le falta en Siweb360, se le añade al finalizar.',
   lote: 'Lote impreso en el envase (o leído del código DataMatrix).',
   caducidad:
     'Fecha de caducidad del envase. No se puede dar entrada a un producto caducado; si caduca pronto se avisa.',
@@ -93,7 +96,7 @@ export const AYUDA_RECEPCION = {
     'Al finalizar, da entrada de estas unidades con su lote y caducidad en el stock de Siweb360 (si la escritura de stock está activada). Desmárcala si esta línea no debe sumar stock.',
   actualizarPrecio:
     'Marcada: este precio pasa a ser el coste de la variante en Siweb360 y el coste de referencia en la app. El coste del proveedor en Siweb360 se actualiza siempre, esté marcada o no.',
-  iva: 'Tipo de IVA del producto. El recargo de equivalencia correspondiente se añade al calcular el coste.',
+  iva: 'Tipo de IVA del producto. En «Otro producto», «Automático» usa el de Siweb360 o, si no lo tiene, el 21 %; el del documento manda siempre. El recargo de equivalencia correspondiente se añade al calcular el coste.',
   escaneo: 'Escanea el DataMatrix del envase para rellenar el código nacional, el lote y la caducidad.',
 } as const;
 
