@@ -41,6 +41,7 @@ import {
   type Mailer,
 } from '@mmx/reports';
 import { DemoStockPort, SiwebStockPort } from './puertos/stock';
+import { LIMITE_VERIFICACION_MS } from './servicios/medicamentos';
 import { procedimientoVigente } from './servicios/sustituciones';
 import { ContextoLineaService, type DepsContexto } from './servicios/asistente-contexto';
 
@@ -74,7 +75,13 @@ export async function crearDeps(
   if (!claveCifrado)
     throw new Error('Falta la clave de cifrado de columnas (COLUMN_ENCRYPTION_KEY o Key Vault)');
   const cimavet = new CimavetRepository(db);
-  const client = new CimavetClient({ baseUrl: config.CIMAVET_BASE_URL, rps: config.CIMAVET_RPS });
+  // Solo para la verificación en vivo: espera corta y sin reintentos (los jobs usan el cliente del worker).
+  const client = new CimavetClient({
+    baseUrl: config.CIMAVET_BASE_URL,
+    rps: config.CIMAVET_RPS,
+    timeoutMs: LIMITE_VERIFICACION_MS,
+    maxRetries: 0,
+  });
 
   const tokenSiweb =
     config.SIWEB_TOKEN ??
@@ -146,8 +153,8 @@ export async function crearDeps(
     clock,
     rules,
     cimavet,
-    verificarEnVivo: (nregistro) =>
-      verificarEnVivo({ client, repo: cimavet }, nregistro, config.CIMAVET_LIVE_CHECK_MAX_AGE_H),
+    verificarEnVivo: (nregistro, limite) =>
+      verificarEnVivo({ client, repo: cimavet }, nregistro, config.CIMAVET_LIVE_CHECK_MAX_AGE_H, limite),
     stock,
     siweb,
     ventas,

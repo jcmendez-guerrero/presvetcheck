@@ -159,14 +159,21 @@ export async function jobNomenclatorImport(deps: {
   }
 }
 
+const vencimiento = (limite: AbortSignal) =>
+  new Promise<never>((_, reject) =>
+    limite.addEventListener('abort', () => reject(limite.reason), { once: true }),
+  );
+
 /**
  * Verificación en vivo al dispensar (SPEC §4.2.4): si la caché del registro tiene más de
  * `maxAgeH` horas se consulta CIMAVet; si no responde, se usa la caché y se informa de la fecha.
+ * Al vencer `limite` se deja de esperar; la misma señal puede acotar varios medicamentos.
  */
 export async function verificarEnVivo(
   deps: DepsCimavet,
   nregistro: string,
   maxAgeH: number,
+  limite?: AbortSignal,
 ): Promise<{ actualizado: boolean; cacheDesde: Date | null }> {
   const now = (deps.now ?? (() => new Date()))();
   const actual = await deps.repo.medicamento(nregistro);
@@ -175,7 +182,9 @@ export async function verificarEnVivo(
   if (actual && actual.psum !== null && now.getTime() - actual.fetchedAt.getTime() <= maxAgeH * 3600 * 1000)
     return { actualizado: false, cacheDesde: null };
   try {
-    const ok = await refrescarDesdeApi(deps, nregistro);
+    limite?.throwIfAborted();
+    const refresco = refrescarDesdeApi(deps, nregistro);
+    const ok = await (limite ? Promise.race([refresco, vencimiento(limite)]) : refresco);
     return { actualizado: ok, cacheDesde: ok ? null : (actual?.fetchedAt ?? null) };
   } catch (e) {
     deps.log?.('CIMAVet no responde: se usa la caché', { nregistro, error: (e as Error).message });
