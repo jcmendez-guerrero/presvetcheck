@@ -774,6 +774,8 @@ export class RecetasService {
     id: string,
     fechaReferencia: string | null = null,
     retrospectivo?: boolean,
+    // Un solo límite para todos los medicamentos de la receta.
+    limite = AbortSignal.timeout(LIMITE_VERIFICACION_MS),
   ) {
     const [r] = await this.d.db.select().from(receta).where(eq(receta.id, id));
     if (!r) throw new DomainError('NO_ENCONTRADO');
@@ -790,8 +792,7 @@ export class RecetasService {
       conf.lineas.map((l) => (l.cn ? this.med.presentacion(l.cn) : null)),
     );
     const nregs = conf.lineas.map((l, i) => presentaciones[i]?.nregistro ?? l.nregistro ?? null);
-    // Todos los medicamentos a la vez y con un solo límite: de uno en uno no caben en él.
-    const limite = AbortSignal.timeout(LIMITE_VERIFICACION_MS);
+    // Todos los medicamentos a la vez: de uno en uno no caben en el límite.
     const fechas = await Promise.all(
       [...new Set(nregs)].map((nreg) => (nreg ? this.med.verificar(nreg, limite) : null)),
     );
@@ -904,11 +905,13 @@ export class RecetasService {
     persistir = true,
     fechaReferencia: string | null = null,
     retrospectivo?: boolean,
+    limite?: AbortSignal,
   ): Promise<EvaluacionReceta> {
     const { r, conf, pol, especieId, receta2, lineas, ev } = await this.evaluacionDocumental(
       id,
       fechaReferencia,
       retrospectivo,
+      limite,
     );
     const pasada = this.entregaPasada(r.origen, conf.modo, retrospectivo);
 

@@ -16,7 +16,11 @@ const DIA = 24 * 3600 * 1000;
 const isoDia = (d: Date) => d.toISOString().slice(0, 10);
 
 /** Refresca un medicamento desde la API (medicamento + presentaciones). Devuelve false si no existe. */
-export async function refrescarDesdeApi(deps: DepsCimavet, nregistro: string): Promise<boolean> {
+export async function refrescarDesdeApi(
+  deps: DepsCimavet,
+  nregistro: string,
+  conNotas = true,
+): Promise<boolean> {
   const now = (deps.now ?? (() => new Date()))();
   const med = await deps.client.medicamento({ nregistro });
   if (!med) return false;
@@ -24,7 +28,7 @@ export async function refrescarDesdeApi(deps: DepsCimavet, nregistro: string): P
     ? undefined
     : (await deps.client.presentaciones({ nregistro })).map((p) => p.data);
   await deps.repo.upsert([registroDesdeApi(med.data, med.raw, now, pres)]);
-  if (med.data.notas) {
+  if (conNotas && med.data.notas) {
     const notas = await deps.client.notas(nregistro);
     await deps.repo.guardarNotas(
       nregistro,
@@ -183,7 +187,8 @@ export async function verificarEnVivo(
     return { actualizado: false, cacheDesde: null };
   try {
     limite?.throwIfAborted();
-    const refresco = refrescarDesdeApi(deps, nregistro);
+    // Sin el detalle de las notas: la evaluación solo usa el indicador `notas`, que ya viene en el medicamento.
+    const refresco = refrescarDesdeApi(deps, nregistro, false);
     const ok = await (limite ? Promise.race([refresco, vencimiento(limite)]) : refresco);
     return { actualizado: ok, cacheDesde: ok ? null : (actual?.fetchedAt ?? null) };
   } catch (e) {

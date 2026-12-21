@@ -103,4 +103,44 @@ describe('verificación en vivo de una receta con varios medicamentos (SPEC §4.
     expect(aviso).toBeUndefined();
     for (const m of meds) expect((await E.deps.cimavet.medicamento(m.nregistro))?.psum).toBe(false);
   });
+
+  it('CIMAVet nunca responde: dispensar con forzado (dos evaluaciones) espera un solo límite', async () => {
+    contesta = false;
+    await E.h.db
+      .update(cimavetMedicamento)
+      .set({ psum: null })
+      .where(eq(cimavetMedicamento.nregistro, '1868 ESP'));
+    const id = await crearReceta(E.app);
+    await confirmar(E.app, id, (r) => ({
+      ...recetaCorrecta()(r),
+      veterinario: { ...r.veterinario!, numColegiado: null },
+    }));
+    const t = performance.now();
+    const r = await api(E.app, 'dev-empleado', 'POST', '/api/dispensaciones', {
+      conReceta: true,
+      recetaId: id,
+      lineaOrden: 1,
+      cn: '570016',
+      envases: [
+        {
+          lote: 'CLV-2611',
+          caducidad: '2026-11-30',
+          unidades: 1,
+          metodoCaptura: 'camara',
+          cnEscaneado: '570016',
+        },
+      ],
+      forzado: {
+        codigos: ['VETERINARIO_COLEGIADO_FALTA'],
+        motivo: 'El veterinario lo confirma por teléfono',
+        aceptaRiesgos: true,
+      },
+    });
+    const ms = performance.now() - t;
+    expect(r.status).toBe(201);
+    expect(r.json.forzado).toEqual(['VETERINARIO_COLEGIADO_FALTA']);
+    expect(ms).toBeGreaterThanOrEqual(LIMITE_VERIFICACION_MS - 100);
+    // Con un límite por evaluación serían al menos dos.
+    expect(ms).toBeLessThan(LIMITE_VERIFICACION_MS * 2 - 500);
+  });
 });

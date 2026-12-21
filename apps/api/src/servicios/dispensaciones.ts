@@ -51,6 +51,7 @@ import {
 } from '@mmx/shared';
 import { ahoraDe, hoyDe, politica, type AppDeps } from '../deps';
 import { RecetasService, exigirAltaManual, fechaOriginalValida, type ContextoPeticion } from './recetas';
+import { LIMITE_VERIFICACION_MS } from './medicamentos';
 import { estadoSustitucion } from './sustituciones';
 
 export interface EnvaseDispensado {
@@ -276,7 +277,9 @@ export class DispensacionesService {
     }
     const modoFormacion = s.modo === 'retrospectivo';
     // 1. Evaluación sin forzado para conocer los defectos de la línea; con forzado si procede.
-    const ev0 = await this.recetas.evaluar(s.recetaId, c, {}, false, fechaRef, modoFormacion);
+    // Las dos evaluaciones comparten la espera máxima a CIMAVet.
+    const limite = AbortSignal.timeout(LIMITE_VERIFICACION_MS);
+    const ev0 = await this.recetas.evaluar(s.recetaId, c, {}, false, fechaRef, modoFormacion, limite);
     const l0 = ev0.lineas.find((x) => x.orden === s.lineaOrden);
     if (!l0) throw new DomainError('NO_ENCONTRADO', 'Línea de receta no encontrada');
     // Pedir forzar con un bloqueo duro presente se rechaza explícitamente (nunca se fuerza un BLOQUEANTE_DURO).
@@ -297,6 +300,7 @@ export class DispensacionesService {
             false,
             fechaRef,
             modoFormacion,
+            limite,
           )
         : ev0;
     const linea = ev.lineas.find((x) => x.orden === s.lineaOrden)!;
