@@ -54,17 +54,21 @@ export const RespuestaMotivosDni = z.object({
   version: z.string(),
   motivos: z.array(z.object({ codigo: z.string(), texto: z.string(), exigeExplicacion: z.boolean() })),
 });
+export type RespuestaMotivosDni = z.infer<typeof RespuestaMotivosDni>;
 export const RespuestaConsultaDni = z.object({
   propietario: z.string().nullable(),
   retira: z.string().nullable(),
 });
 export type RespuestaConsultaDni = z.infer<typeof RespuestaConsultaDni>;
 export const RespuestaVistaPreviaDni = z.object({ salidas: z.number().int(), dnis: z.number().int() });
+export type RespuestaVistaPreviaDni = z.infer<typeof RespuestaVistaPreviaDni>;
 
 /** Un apunte del rastro. Nunca lleva un DNI, ni enmascarado. */
 export const ApunteConsultaDni = z.object({
   at: z.string(),
   actor: z.string(),
+  /** Nombre actual de la persona; si no consta, su id. */
+  nombre: z.string(),
   resultado: z.enum(['concedida', 'denegada']),
   tipo: z.enum(['consulta', 'exportacion']),
   motivo: z.string().nullable(),
@@ -85,3 +89,4 @@ export const ApunteConsultaDni = z.object({
 });
 export type ApunteConsultaDni = z.infer<typeof ApunteConsultaDni>;
 export const RespuestaConsultasDni = z.object({ consultas: z.array(ApunteConsultaDni) });
+export type RespuestaConsultasDni = z.infer<typeof RespuestaConsultasDni>;

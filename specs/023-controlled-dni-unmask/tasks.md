@@ -26,7 +26,7 @@ implementación de su fase y deben fallar primero. Solo con datos inventados, co
 
 **Purpose**: partir de una base limpia
 
-- [X] T001 Comprobar que `pnpm i && pnpm lint && pnpm typecheck && pnpm test` pasa antes de empezar, y anotar en specs/023-controlled-dni-unmask/tasks.md si `020-registries-table-navigation` ya está en `main` (lo necesitan T023, T024, T026, T033, T038 y T039). **2026-12-20: 020 no está en `main`; esas seis tareas quedan pendientes**
+- [X] T001 Comprobar que `pnpm i && pnpm lint && pnpm typecheck && pnpm test` pasa antes de empezar, y anotar en specs/023-controlled-dni-unmask/tasks.md si `020-registries-table-navigation` ya está en `main` (lo necesitan T023, T024, T026, T033, T038 y T039). **2026-12-20: 020 ya está en `main` y fusionada en esta rama**
 
 ---
 
@@ -80,10 +80,10 @@ ocultar solo y queda un apunte sin el DNI. La ficha de esa receta lo enseña enm
 - [X] T020 [US1] Añadir `enmascararFicha` en apps/api/src/servicios/recetas.ts y usarla solo en la ruta `GET /api/recetas/:id` de apps/api/src/rutas/recetas.ts, cuando `primeraDispensacionAt` no es nulo: `maskDni` en los campos de DNI y, en todos los textos de `extraccion`, los patrones de `dni.ts` más cualquier grupo aislado de ocho cifras. `RecetasService.obtener` no cambia, porque `DispensacionesService` necesita el dato real
 - [X] T021 [US1] Añadir en packages/reports/src/datos.ts `dniDeSalida(id)`: busca una dispensación o una salida importada de una importación no anulada y devuelve `{ propietario, retira }` descifrados, o nulo si no existe; un fallo al descifrar lanza `DNI_ILEGIBLE`
 - [X] T022 [US1] Añadir `consultar` en apps/api/src/servicios/consulta-dni.ts y `POST /api/registros/dni/consulta` en apps/api/src/rutas/consulta-dni.ts. Orden: permiso, justificación, leer el dato, confirmar la transacción del apunte `dni_consulta` y responder con `no-store`
-- [ ] T023 [US1] Añadir `salidasConDni?: (string | null)[]` a `Tabla` en packages/reports/src/formato.ts y en apps/web/src/lib/registros-tabla.ts; rellenarlo en `tablasSalidas` y en `tablaTodasSalidas` (packages/reports/src/movimientos.ts) con el mismo orden que `filas`, y enviarlo en apps/api/src/rutas/registros.ts solo en JSON y solo a administración. Probar en packages/reports/test/exportaciones.test.ts que el índice coincide tras ordenar y que CSV y XLSX no cambian
-- [ ] T024 [US1] Crear apps/web/src/componentes/consulta-dni.tsx con `CamposJustificacion` y `DialogoDni` según contracts/ui.md (temporizador de 120 s, dato solo en el estado del diálogo, sin TanStack Query para la respuesta), y añadir la acción «Ver DNI completo» en apps/web/src/componentes/tabla-registro.tsx usando `tabla.salidasConDni[i]` con el índice original de la fila. Sin doble factor, enseñar el aviso
+- [X] T023 [US1] Añadir `salidasConDni?: (string | null)[]` a `Tabla` en packages/reports/src/formato.ts y en apps/web/src/lib/registros-tabla.ts; rellenarlo en `tablasSalidas` y en `tablaTodasSalidas` (packages/reports/src/movimientos.ts) con el mismo orden que `filas`, y enviarlo en apps/api/src/rutas/registros.ts solo en JSON y solo a administración. Probar en packages/reports/test/exportaciones.test.ts que el índice coincide tras ordenar y que CSV y XLSX no cambian
+- [X] T024 [US1] Crear apps/web/src/componentes/consulta-dni.tsx con `CamposJustificacion` y `DialogoDni` según contracts/ui.md (temporizador de 120 s, dato solo en el estado del diálogo, sin TanStack Query para la respuesta), y añadir la acción «Ver DNI completo» en apps/web/src/componentes/tabla-registro.tsx usando `tabla.salidasConDni[i]` con el índice original de la fila. Sin doble factor, enseñar el aviso
 - [X] T025 [P] [US1] En `DatosRegistro` de apps/web/src/paginas/revision.tsx, no avisar de «letra incorrecta» si el DNI es la máscara sin tocar y enseñar la ayuda de contracts/ui.md
-- [ ] T026 [US1] Crear apps/web/e2e/consulta-dni.spec.ts con `page.route` y reloj simulado: la acción no aparece para empleado ni en filas sin DNI; tras ordenar y filtrar se pide el id correcto; el DNI se ve y a los 2 minutos desaparece; cerrar con Escape lo borra
+- [X] T026 [US1] Crear apps/web/e2e/consulta-dni.spec.ts con `page.route` y reloj simulado: la acción no aparece para empleado ni en filas sin DNI; tras ordenar y filtrar se pide el id correcto; el DNI se ve y a los 2 minutos desaparece; cerrar con Escape lo borra
 
 **Checkpoint**: MVP. Se puede responder a un requerimiento sobre una salida concreta, y la ficha ya no enseña el DNI.
 
@@ -107,7 +107,7 @@ apunte guarda motivo, filtros y número de DNI.
 - [X] T030 [US2] Añadir `vistaPrevia` y `exportar` en apps/api/src/servicios/consulta-dni.ts: salidas del periodo con `dniCompleto: true`, filtro por código nacional y lote, recuento, fichero en memoria con `aXlsx` o `aCsv`, apunte `dni_exportacion` confirmado y solo entonces la entrega. Sin copia en Blob
 - [X] T031 [US2] Añadir `POST /api/registros/dni/exportacion/vista-previa` y `POST /api/registros/dni/exportacion` en apps/api/src/rutas/consulta-dni.ts con `enviarFichero`
 - [X] T032 [US2] Permitir en `descargar` de apps/web/src/lib/api.ts un cuerpo opcional, que envía con `POST`; las llamadas actuales no cambian
-- [ ] T033 [US2] Añadir `ExportarDni` en apps/web/src/componentes/consulta-dni.tsx (Comprobar → recuento → descargar o cancelar; cambiar un filtro obliga a comprobar otra vez) y la tarjeta «DNI completo por obligación legal» en apps/web/src/paginas/registros.tsx, visible para administración; ampliar apps/web/e2e/consulta-dni.spec.ts con este recorrido
+- [X] T033 [US2] Añadir `ExportarDni` en apps/web/src/componentes/consulta-dni.tsx (Comprobar → recuento → descargar o cancelar; cambiar un filtro obliga a comprobar otra vez) y la tarjeta «DNI completo por obligación legal» en apps/web/src/paginas/registros.tsx, visible para administración; ampliar apps/web/e2e/consulta-dni.spec.ts con este recorrido
 
 **Checkpoint**: US1 y US2 funcionan por separado.
 
@@ -129,8 +129,8 @@ DNI.
 
 - [X] T036 [US3] Añadir `listar(desde, hasta)` en apps/api/src/servicios/consulta-dni.ts, que lee `audit_event` por acción y periodo, y `GET /api/registros/dni/consultas` en apps/api/src/rutas/consulta-dni.ts
 - [X] T037 [P] [US3] Añadir la hoja «9 Consultas de DNI» en packages/reports/src/semanal.ts: consultas, exportaciones y denegadas de la semana, siempre presente
-- [ ] T038 [US3] Añadir `ListaConsultasDni` en apps/web/src/componentes/consulta-dni.tsx y enseñarla en la tarjeta de apps/web/src/paginas/registros.tsx a administración y veterinaria responsable (esta última, sin la parte de exportar)
-- [ ] T039 [US3] Ampliar apps/web/e2e/consulta-dni.spec.ts: la veterinaria responsable ve la lista y no la exportación; el empleado no ve la tarjeta; la lista vacía enseña su mensaje
+- [X] T038 [US3] Añadir `ListaConsultasDni` en apps/web/src/componentes/consulta-dni.tsx y enseñarla en la tarjeta de apps/web/src/paginas/registros.tsx a administración y veterinaria responsable (esta última, sin la parte de exportar)
+- [X] T039 [US3] Ampliar apps/web/e2e/consulta-dni.spec.ts: la veterinaria responsable ve la lista y no la exportación; el empleado no ve la tarjeta; la lista vacía enseña su mensaje
 
 **Checkpoint**: las tres historias funcionan.
 
@@ -140,7 +140,7 @@ DNI.
 
 - [X] T040 [P] Actualizar SPEC.md: §4.7 (administración con doble factor en lugar del garante, ficha enmascarada desde la primera dispensación), §7 (rutas nuevas), §9.1 y §9.2 (motivo, rastro y finalidad)
 - [X] T041 [P] Añadir «Consulta de DNI» a docs/glosario.md y actualizar la mención a la exportación con DNI completo en infra/README.md
-- [ ] T042 [P] Actualizar packages/shared/src/ayuda/secciones.ts: secciones de registros, reporte semanal y datos del titular (hecha la de datos del titular; el resto, con la pantalla de T024, T033 y T038)
+- [X] T042 [P] Actualizar packages/shared/src/ayuda/secciones.ts: secciones de registros, reporte semanal y datos del titular
 - [X] T043 Regenerar apps/api/openapi.json con `pnpm --filter @mmx/api openapi`
 - [ ] T044 Ejecutar `pnpm lint && pnpm typecheck && pnpm test`, `pnpm test:int` y la prueba Playwright apps/web/e2e/consulta-dni.spec.ts, y recorrer los diez escenarios de specs/023-controlled-dni-unmask/quickstart.md, cronometrando el 1 (menos de 1 minuto, SC-001) y el 4 con los psicótropos de un mes (menos de 10 minutos, SC-005)
 
@@ -196,3 +196,18 @@ T017 apps/api/test/receta-dni-enmascarado.test.ts
 
 Si 020 tarda, se puede entregar antes el servidor con la ficha enmascarada, pero la consulta no tendría botón: hasta
 entonces nadie podría ver un DNI completo desde la app.
+
+## Phase 7: Convergence
+
+- [X] T050 CRITICAL: en apps/web/src/componentes/consulta-dni.tsx, sustituir la interfaz `Motivos` y los tipos del recuento y de la lista escritos a mano por los inferidos de `RespuestaMotivosDni`, `RespuestaVistaPreviaDni` y `RespuestaConsultasDni` (exportar los tipos en packages/shared/src/schemas/consulta-dni.ts) per Constitution I (contradicts)
+- [ ] T051 Comprobar con una sesión real de administración con doble factor, en el entorno de pruebas, que la API recibe `amr` con `mfa` (`usuarioDesdeClaims` y `usuarioDesdePrincipal` en apps/api/src/plugins/auth.ts); si no llega, nadie puede ver un DNI en producción: corregir la detección sin relajar la exigencia, con prueba en apps/api/test/auth.test.ts, y documentarlo en infra/README.md per FR-001 (partial)
+- [X] T052 Enseñar en «Consultas de DNI» el nombre de la persona y no su id de Entra: en apps/api/src/servicios/consulta-dni.ts, crear o actualizar su fila de la tabla existente `usuario` (packages/db/src/schema/config.ts) en cada consulta, exportación o intento denegado, sin cambiar el apunte; devolver el nombre en `listar`, o el id si no consta; enseñarlo en apps/web/src/componentes/consulta-dni.tsx; probarlo en apps/api/test/consulta-dni.test.ts y actualizar data-model.md, contracts/api.md y apps/api/openapi.json. Sin migración per US3/AC1, FR-015a, FR-018 (partial)
+- [X] T053 Enseñar en `alcance()` de apps/web/src/componentes/consulta-dni.tsx el `salidaId` de las consultas de una salida (el mismo «ID DISPENSACIÓN» de los registros), y comprobarlo en apps/web/e2e/consulta-dni.spec.ts per US3/AC1 (partial)
+- [X] T054 Poner al día los documentos: en data-model.md, el filtro `cn` compara las 6 primeras cifras (el mismo medicamento puede constar con 6 o con 7), no es coincidencia exacta; en spec.md, el estado ya no espera a `specs/020` per FR-009 (contradicts)
+- [X] T055 Permitir «Comprobar» en `ExportarDni` sin rellenar antes la justificación, que se sigue exigiendo al descargar; ampliar apps/web/e2e/consulta-dni.spec.ts per FR-009 (partial)
+- [X] T056 Tras un error de validación en apps/web/src/componentes/consulta-dni.tsx, llevar el foco al primer campo con `aria-invalid`, para que se anuncie con lector de pantalla; ampliar apps/web/e2e/consulta-dni.spec.ts per US1/AC3 (partial)
+
+## Phase 8: Convergence
+
+- [X] T057 CRITICAL: en apps/worker/src/jobs/retencion.ts, borrar las filas de `usuario` cuyo `updated_at` tenga más de 5 años (se renueva con cada consulta, exportación o intento denegado) e incluir su número en el resumen; los apuntes no cambian y la lista pasa a enseñar el id. Probar en apps/worker/test/jobs.test.ts que se borra un nombre antiguo, se conserva uno reciente y la cadena de auditoría sigue íntegra per Constitution: Regulatory compliance (partial)
+- [X] T058 Documentar que la app guarda el nombre del personal que consulta un DNI: en SPEC.md §9.2, el dato, su finalidad, su plazo y que debe constar en el Registro de Actividades de Tratamiento; en specs/023-controlled-dni-unmask/research.md, la decisión de guardarlo en `usuario` y no en el apunte per FR-015a, Constitution V (partial)

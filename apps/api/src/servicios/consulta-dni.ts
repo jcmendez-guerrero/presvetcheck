@@ -1,5 +1,5 @@
-import { and, desc, gte, inArray, lt } from 'drizzle-orm';
-import { appendAudit, auditEvent } from '@mmx/db';
+import { and, desc, eq, gte, inArray, lt } from 'drizzle-orm';
+import { appendAudit, auditEvent, usuario } from '@mmx/db';
 import { contieneDni } from '@mmx/domain';
 import { RegistrosService, aCsv, aXlsx, rangoMadrid, tablaTodasSalidas, type Salida } from '@mmx/reports';
 import {
@@ -15,6 +15,7 @@ import {
 } from '@mmx/shared';
 import type { FastifyBaseLogger } from 'fastify';
 import { ahoraDe, type AppDeps } from '../deps';
+import { SIN_NOMBRE } from '../plugins/auth';
 import type { ContextoPeticion } from './recetas';
 
 type Entidad = 'salida' | 'registro_salidas';
@@ -108,8 +109,9 @@ export class ConsultaDniService {
   async listar(desde: string, hasta: string): Promise<ApunteConsultaDni[]> {
     const [ini, fin] = rangoMadrid(desde, hasta);
     const filas = await this.d.db
-      .select()
+      .select({ e: auditEvent, nombre: usuario.nombre })
       .from(auditEvent)
+      .leftJoin(usuario, eq(usuario.entraOid, auditEvent.actor))
       .where(
         and(
           inArray(auditEvent.accion, Object.values(ACCIONES_DNI)),
@@ -120,7 +122,7 @@ export class ConsultaDniService {
       .orderBy(desc(auditEvent.seq));
     // shortcut: el texto sale de la lista vigente; si una versión nueva quita un código, leerlo de regla_version.
     const textos = new Map(this.motivos().motivos.map((m) => [m.codigo, m.texto]));
-    return filas.map((e) => {
+    return filas.map(({ e, nombre }) => {
       const x = (e.despues ?? {}) as Record<string, string | number | null | undefined>;
       const t = (k: string) => (x[k] as string | null | undefined) ?? null;
       const n = (k: string) => (x[k] as number | null | undefined) ?? null;
@@ -128,6 +130,7 @@ export class ConsultaDniService {
       return {
         at: e.at.toISOString(),
         actor: e.actor,
+        nombre: nombre ?? e.actor,
         resultado: e.accion === ACCIONES_DNI.denegado ? 'denegada' : 'concedida',
         tipo: e.entidad === 'salida' ? 'consulta' : 'exportacion',
         motivo,
@@ -170,8 +173,12 @@ export class ConsultaDniService {
 
   private async salidas(f: FiltrosDni): Promise<Salida[]> {
     const lote = f.lote?.toUpperCase();
+    // Sin el 7.º dígito (de control): el mismo medicamento puede constar con 6 o con 7.
+    const cn = f.cn?.slice(0, 6);
     const todas = await this.reg.salidas(f.desde, f.hasta, { incluirPropietario: true, dniCompleto: true });
-    return todas.filter((s) => (!f.cn || s.cn === f.cn) && (!lote || s.lote.trim().toUpperCase() === lote));
+    return todas.filter(
+      (s) => (!cn || s.cn.slice(0, 6) === cn) && (!lote || s.lote.trim().toUpperCase() === lote),
+    );
   }
 
   private apuntar(
@@ -181,9 +188,16 @@ export class ConsultaDniService {
     entidadId: string | null,
     despues: Record<string, unknown>,
   ) {
-    return this.d.db.transaction((tx) =>
-      appendAudit(tx, {
-        actor: c.usuario.id,
+    const { id, nombre } = c.usuario;
+    return this.d.db.transaction(async (tx) => {
+      // El nombre va aparte: el apunte no se puede corregir ni borrar (FR-015a).
+      if (nombre !== SIN_NOMBRE)
+        await tx
+          .insert(usuario)
+          .values({ entraOid: id, nombre })
+          .onConflictDoUpdate({ target: usuario.entraOid, set: { nombre } });
+      await appendAudit(tx, {
+        actor: id,
         accion,
         entidad,
         entidadId,
@@ -191,8 +205,8 @@ export class ConsultaDniService {
         at: ahoraDe(this.d),
         ip: c.ip,
         userAgent: c.userAgent,
-      }),
-    );
+      });
+    });
   }
 }
 

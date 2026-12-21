@@ -1,6 +1,6 @@
 import { fechaEntrada, type Entrada } from './entradas';
 import { fechaEs, type Tabla } from './formato';
-import { COLUMNAS_PROPIETARIO, plantillaDe, type Salida } from './salidas';
+import { COLUMNAS_PROPIETARIO, plantillaDe, salidasConDni, type Salida } from './salidas';
 
 /**
  * Informes de conjunto (además de los registros por plantilla): todas las salidas en una sola tabla y todos
@@ -50,6 +50,7 @@ export function tablaTodasSalidas(
           x.propietario?.direccion ?? '',
         ]
       : [];
+  const ordenadas = [...salidas].sort((a, b) => ordenFecha(a.fechaVenta, b.fechaVenta));
   return {
     nombre: 'Todas las salidas',
     columnas: [
@@ -57,33 +58,32 @@ export function tablaTodasSalidas(
       ...(o.incluirPropietario ? COLUMNAS_PROPIETARIO : []),
       ...(o.dniRetira ? ['DNI DE QUIEN RETIRA'] : []),
     ],
-    filas: [...salidas]
-      .sort((a, b) => ordenFecha(a.fechaVenta, b.fechaVenta))
-      .map((s) => [
-        fechaEs(s.fechaVenta),
-        TIPO_SALIDA[plantillaDe(s)],
-        s.nombreFarmaco,
-        s.principioActivo ?? '',
-        s.forma ?? '',
-        s.especie ?? '',
-        s.cn,
-        s.lote,
-        fechaEs(s.caducidad),
-        s.unidadesTexto ?? s.unidades,
-        s.numeroReceta ?? '',
-        fechaEs(s.fechaReceta),
-        s.veterinario ?? '',
-        s.numColegiado ?? '',
-        s.clinica ?? '',
-        s.direccionVeterinario ?? '',
-        sn(s.esSustitucion),
-        sn(s.anulada),
-        s.empleado,
-        s.registro ?? '',
-        s.conciliacion ?? '',
-        ...prop(s),
-        ...(o.dniRetira ? [s.dniRetira ?? ''] : []),
-      ]),
+    filas: ordenadas.map((s) => [
+      fechaEs(s.fechaVenta),
+      TIPO_SALIDA[plantillaDe(s)],
+      s.nombreFarmaco,
+      s.principioActivo ?? '',
+      s.forma ?? '',
+      s.especie ?? '',
+      s.cn,
+      s.lote,
+      fechaEs(s.caducidad),
+      s.unidadesTexto ?? s.unidades,
+      s.numeroReceta ?? '',
+      fechaEs(s.fechaReceta),
+      s.veterinario ?? '',
+      s.numColegiado ?? '',
+      s.clinica ?? '',
+      s.direccionVeterinario ?? '',
+      sn(s.esSustitucion),
+      sn(s.anulada),
+      s.empleado,
+      s.registro ?? '',
+      s.conciliacion ?? '',
+      ...prop(s),
+      ...(o.dniRetira ? [s.dniRetira ?? ''] : []),
+    ]),
+    salidasConDni: salidasConDni(ordenadas),
   };
 }
 

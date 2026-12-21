@@ -1,5 +1,5 @@
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { Copy, Pill } from 'lucide-react';
+import { Copy, Eye, Pill } from 'lucide-react';
 import {
   SIN_FILTROS,
   filaComoTexto,
@@ -11,6 +11,8 @@ import {
   type Orden,
   type Tabla,
 } from '../lib/registros-tabla';
+import { useAuth } from '../lib/auth';
+import { DialogoDni } from './consulta-dni';
 import { DialogoCopia } from './dialogo-copia';
 import { FichaMedicamento } from './ficha-medicamento';
 import { Boton, Campo, Mensaje, Tarjeta } from './ui';
@@ -27,11 +29,14 @@ const Filas = memo(function Filas({
   indices,
   onCopiar,
   onVer,
+  onDni,
 }: {
   tabla: Tabla;
   indices: number[];
   onCopiar: (fila: number) => void;
   onVer: (cn: string) => void;
+  /** Solo administración (specs/023). */
+  onDni: ((salidaId: string) => void) | null;
 }) {
   const iCn = tabla.columnas.indexOf('CÓDIGO NACIONAL');
   const iNombre = tabla.columnas.findIndex((c) => c === 'NOMBRE DEL FÁRMACO' || c === 'MEDICAMENTO');
@@ -41,6 +46,7 @@ const Filas = memo(function Filas({
         const fila = tabla.filas[i]!;
         const cn = String(fila[iCn] ?? '').trim();
         const nombre = String(fila[iNombre] ?? '') || `fila ${i + 1}`;
+        const conDni = onDni && tabla.salidasConDni?.[i];
         return (
           <tr key={i} className="border-t border-borde">
             <td className={`${ACCIONES} whitespace-nowrap`}>
@@ -62,6 +68,17 @@ const Filas = memo(function Filas({
                   onClick={() => onVer(cn)}
                 >
                   <Pill aria-hidden className="h-4 w-4" />
+                </button>
+              )}
+              {conDni && (
+                <button
+                  type="button"
+                  title="Ver DNI completo"
+                  aria-label={`Ver DNI completo: ${nombre}`}
+                  className={BOTON_FILA}
+                  onClick={() => onDni(conDni)}
+                >
+                  <Eye aria-hidden className="h-4 w-4" />
                 </button>
               )}
             </td>
@@ -88,6 +105,8 @@ export function TablaRegistro({ tabla, desde, hasta }: { tabla: Tabla; desde: st
   const [copiando, setCopiando] = useState<number | null>(null);
   const [copiada, setCopiada] = useState(false);
   const [cn, setCn] = useState<string | null>(null);
+  const [salidaDni, setSalidaDni] = useState<string | null>(null);
+  const esAdmin = useAuth().tiene('admin');
   const marco = useRef<HTMLDivElement>(null);
 
   const indice = useMemo(() => indexar(tabla), [tabla]);
@@ -116,6 +135,7 @@ export function TablaRegistro({ tabla, desde, hasta }: { tabla: Tabla; desde: st
     if (hecha) setCopiada(true);
   }, []);
   const cerrarFicha = useCallback(() => setCn(null), []);
+  const cerrarDni = useCallback(() => setSalidaDni(null), []);
   useEffect(() => {
     if (!copiada) return;
     const t = setTimeout(() => setCopiada(false), 4000);
@@ -192,7 +212,13 @@ export function TablaRegistro({ tabla, desde, hasta }: { tabla: Tabla; desde: st
               ))}
             </tr>
           </thead>
-          <Filas tabla={tabla} indices={enPagina} onCopiar={setCopiando} onVer={setCn} />
+          <Filas
+            tabla={tabla}
+            indices={enPagina}
+            onCopiar={setCopiando}
+            onVer={setCn}
+            onDni={esAdmin ? setSalidaDni : null}
+          />
         </table>
       </div>
       {filas.length === 0 && (
@@ -237,6 +263,7 @@ export function TablaRegistro({ tabla, desde, hasta }: { tabla: Tabla; desde: st
           onCerrar={cerrarCopia}
         />
       )}
+      {salidaDni && <DialogoDni salidaId={salidaDni} onCerrar={cerrarDni} />}
       {cn && (
         <FichaMedicamento
           cn={cn}

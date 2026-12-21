@@ -50,9 +50,10 @@ Sin ningún DNI que exportar: 422 `DNI_NO_CONSTA`, sin fichero ni apunte.
 
 ## `GET /api/registros/dni/consultas?desde&hasta`
 
-`{ consultas: [{ at, actor, resultado, tipo, motivo, motivoTexto, motivoVersion, referencia, destinatario, explicacion,
+`{ consultas: [{ at, actor, nombre, resultado, tipo, motivo, motivoTexto, motivoVersion, referencia, destinatario, explicacion,
 alcance, numDni }] }`, de la más reciente a la más antigua.
 
+- `actor`: id de la persona. `nombre`: su nombre actual o, si no consta, el id.
 - `resultado`: `concedida` o `denegada`. `tipo`: `consulta` o `exportacion`.
 - `alcance`: `{ salidaId }` o `{ desde, hasta, cn, lote, numSalidas }`.
 - Los apuntes antiguos `exportar_dni_completo` salen como exportación concedida, con motivo y referencia nulos.

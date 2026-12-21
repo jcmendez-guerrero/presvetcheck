@@ -117,3 +117,13 @@ Comprobado en el código el 2026-12-19, sobre `8891572`.
 - **Decisión**: cada línea del log de la API (`hooks.streamWrite` de pino) y de los jobs pasa por `taparDnis`, además de las
   claves ya redactadas.
 - **Motivo**: la redacción por clave no ve un DNI dentro de un mensaje o de una dirección.
+
+## R15. Nombre de quien consulta
+
+- **Decisión**: en la tabla existente `usuario`, que se crea o actualiza con cada consulta, exportación o intento
+  denegado. El apunte solo guarda el id. `retention-sweep` borra los nombres sin actividad en 5 años.
+- **Motivo**: el apunte no se puede corregir ni borrar, y un nombre sí debe poder corregirse y tener un plazo (FR-015a).
+- **Efecto**: los apuntes antiguos se enseñan con el nombre actual y, borrado el nombre, con el id.
+- **Pendiente**: quien lleva la protección de datos confirma el plazo y lo añade al Registro de Actividades de
+  Tratamiento (T045).
+- **Alternativa descartada**: el nombre dentro del apunte. Quedaría para siempre.

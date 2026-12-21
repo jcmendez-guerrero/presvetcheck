@@ -377,4 +377,27 @@ describe('DNI de quien retira (specs/023)', () => {
         ),
       ).not.toContain('X1234567L');
   });
+
+  it('salidasConDni sigue el orden de las filas y no sale en los ficheros', async () => {
+    const id = 'id-que-no-sale';
+    const tarde = salida({ id, lote: 'TARDE', tieneDni: true, fechaVenta: '2026-10-20' });
+    const pronto = salida({ id: 'd2', lote: 'PRONTO', tieneDni: false, fechaVenta: '2026-10-01' });
+    const t = tablaTodasSalidas([tarde, pronto]);
+    const iLote = t.columnas.indexOf('LOTE');
+    expect(t.filas.map((f) => f[iLote])).toEqual(['PRONTO', 'TARDE']);
+    expect(t.salidasConDni).toEqual([null, id]);
+    const o = { incluirPropietario: false, internas: 'ninguna' } as const;
+    expect(tablasSalidas([tarde, pronto], 'A', o)[0]!.salidasConDni).toEqual([id, null]);
+    expect(tablasSalidas([tarde, pronto], 'A', { ...o, internas: 'final' })[0]!.salidasConDni).toEqual([
+      id,
+      null,
+    ]);
+
+    const { salidasConDni: _, ...sin } = t;
+    expect(aCsv(t)).toBe(aCsv(sin));
+    expect(aCsv(t)).not.toContain(id);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load((await aXlsx([t])) as never);
+    expect(JSON.stringify(wb.worksheets.map((w) => w.getSheetValues()))).not.toContain(id);
+  });
 });

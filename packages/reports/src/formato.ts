@@ -5,6 +5,8 @@ export interface Tabla {
   nombre: string;
   columnas: string[];
   filas: Array<Array<string | number | null>>;
+  /** Por cada fila, el id de la salida si tiene algún DNI (specs/023). Solo para la pantalla: no va en CSV ni XLSX. */
+  salidasConDni?: Array<string | null>;
 }
 
 /** CSV para Excel en español: separador `;`, UTF-8 con BOM, CRLF. */

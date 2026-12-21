@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-19
 
-**Status**: En desarrollo (servidor hecho; la pantalla de Registros espera a `specs/020`)
+**Status**: En desarrollo (hecho; falta la validación de protección de datos y la prueba del doble factor con una sesión real)
 
 **Input**: User description: "There should be a controlled way to be able to unmask the DNI if there is a legal
 requirement for that"
@@ -36,6 +36,8 @@ y referencia obligatorios, limitada a lo que se necesita y con un rastro que se 
 - Q: ¿Qué pasa si un DNI acaba en un texto del rastro o en un registro técnico? → A: Se tapa siempre, además de
   rechazarse en el formulario.
 - Q: ¿Qué documentos se admiten? → A: DNI y NIE, con su letra comprobada, u otro (pasaporte o documento de otro país).
+- Q: ¿Dónde se guarda el nombre de quien consulta un DNI, para enseñarlo en «Consultas de DNI»? → A: En el registro de
+  usuarios de la app, fuera del apunte, y se actualiza con cada consulta, exportación o intento denegado.
 
 En esta especificación, «DNI» incluye el NIE y cualquier otro documento de identidad guardado en su lugar.
 
@@ -129,6 +131,7 @@ ningún DNI.
   el rastro no contenga datos personales.
 - **El DNI guardado no se puede leer** (dato dañado): se avisa del problema sin mostrar contenido parcial.
 - **La exportación no encuentra ninguna salida con DNI**: se avisa y no se genera fichero.
+- **La persona ha cambiado de nombre**: todos sus apuntes, también los antiguos, se enseñan con el nombre actual.
 - **Se interrumpe la descarga**: el apunte queda; repetirla es una exportación nueva con su apunte.
 
 ## Requirements *(mandatory)*
@@ -178,11 +181,14 @@ ningún DNI.
 - **FR-014**: El apunte MUST guardarse antes de entregar el dato. Si no se puede guardar, MUST NOT entregarse nada.
 - **FR-015**: El apunte MUST recoger persona, fecha y hora, motivo, referencia, destinatario, explicación si la hay,
   alcance (salida, o periodo y filtros) y número de DNI. MUST NOT contener ningún DNI, ni completo ni enmascarado.
+- **FR-015a**: El apunte MUST identificar a la persona solo por su identificador de usuario. Su nombre MUST guardarse
+  aparte, donde se pueda corregir o borrar, y actualizarse con cada consulta, exportación o intento denegado.
 - **FR-016**: Los intentos denegados por rol o por falta de doble factor MUST quedar también en el rastro, aunque el
   formulario esté mal rellenado. Se refiere a ver o exportar, no a abrir la lista de motivos o de consultas.
 - **FR-017**: Los apuntes MUST NOT poder modificarse ni borrarse. Por eso, cualquier DNI o NIE reconocible en sus textos
   libres MUST taparse antes de guardarlos, en este rastro y en el resto de la auditoría.
 - **FR-018**: Administración y la veterinaria responsable MUST poder ver la lista de consultas y filtrarla por fechas.
+  La lista MUST enseñar el nombre actual de la persona o, si no consta, su identificador.
 - **FR-019**: El reporte semanal MUST indicar cuántas consultas y exportaciones con DNI completo hubo.
 - **FR-020**: El DNI completo MUST NOT aparecer en registros técnicos, mensajes de error, telemetría ni direcciones de
   página. Los registros técnicos MUST tapar cualquier DNI o NIE reconocible antes de escribirse.

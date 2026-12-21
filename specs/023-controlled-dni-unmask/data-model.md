@@ -14,6 +14,11 @@ Sin tablas, columnas ni migraciones nuevas.
 `at`, `ip`, `user_agent` y los hashes los pone `appendAudit` como siempre. **Nunca** se guarda un DNI, ni enmascarado:
 los formularios lo rechazan y `appendAudit` tapa con `****` el que aparezca en un texto libre.
 
+### Nombre de la persona
+
+El apunte solo guarda el id. El nombre va en la tabla existente `usuario` (`entra_oid`, `nombre`), que se crea o
+actualiza en la misma transacción que el apunte. Si la sesión no trae nombre, no se guarda y la lista enseña el id.
+
 ### Justificación
 
 | Campo | Regla |
@@ -29,7 +34,7 @@ los formularios lo rechazan y `appendAudit` tapa con `****` el que aparezca en u
 | Campo | Regla |
 | --- | --- |
 | `desde`, `hasta` | Obligatorios; `desde` ≤ `hasta` |
-| `cn` | Opcional, 6 o 7 cifras, coincidencia exacta |
+| `cn` | Opcional, 6 o 7 cifras. Se comparan las 6 primeras: el mismo medicamento puede constar con 6 o con 7 |
 | `lote` | Opcional, coincidencia exacta sin espacios en los extremos ni distinguir mayúsculas |
 
 ## Motivos (`config/rules/motivos-dni.v1.yaml`)

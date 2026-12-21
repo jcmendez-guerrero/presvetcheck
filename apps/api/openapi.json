@@ -5731,6 +5731,9 @@
                           "actor": {
                             "type": "string"
                           },
+                          "nombre": {
+                            "type": "string"
+                          },
                           "resultado": {
                             "type": "string",
                             "enum": [
@@ -5815,6 +5818,7 @@
                         "required": [
                           "at",
                           "actor",
+                          "nombre",
                           "resultado",
                           "tipo",
                           "motivo",

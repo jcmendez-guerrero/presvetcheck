@@ -7,10 +7,13 @@ import {
   dispensacion,
   importacion,
   salidaImportada,
+  usuario,
   verifyAuditChain,
 } from '@mmx/db';
 import { RegistrosService } from '@mmx/reports';
 import { buildApp } from '../src/app';
+import { usuarioDesdeClaims } from '../src/plugins/auth';
+import { ConsultaDniService } from '../src/servicios/consulta-dni';
 import { api, confirmar, crearReceta, entorno, recetaCorrecta, type Entorno } from './entorno';
 
 /** Consulta justificada del DNI completo (specs/023). DNI sintéticos. */
@@ -233,6 +236,18 @@ describe('ver el DNI completo de una salida', () => {
   });
 });
 
+it('las filas con DNI solo se señalan a administración', async () => {
+  for (const ruta of ['todas-salidas', 'salidas']) {
+    const url = `/api/registros/${ruta}?desde=${PERIODO.desde}&hasta=${PERIODO.hasta}&plantilla=A`;
+    const [t] = (await api(E.app, 'dev-admin', 'GET', url)).json.tablas;
+    const i = t.salidasConDni.indexOf(psico);
+    expect(t.filas[i][t.columnas.indexOf('CÓDIGO NACIONAL')]).toBe('570681');
+    expect(t.salidasConDni).not.toContain(sinDni);
+    for (const u of ['dev-empleado', 'dev-veterinaria'] as const)
+      expect((await api(E.app, u, 'GET', url)).json.tablas[0]).not.toHaveProperty('salidasConDni');
+  }
+});
+
 it('el registro sabe qué salidas tienen DNI sin pedir los datos del propietario', async () => {
   const salidas = await new RegistrosService(E.deps).salidas(PERIODO.desde, PERIODO.hasta, {
     incluirPropietario: false,
@@ -249,6 +264,8 @@ describe('exportar los DNI de un requerimiento', () => {
     const antes = (await apuntes()).length;
     expect((await previa()).json).toEqual({ salidas: 3, dnis: 3 });
     expect((await previa({ cn: '570681' })).json).toEqual({ salidas: 1, dnis: 2 });
+    // El mismo medicamento puede constar con 6 o con 7 cifras.
+    expect((await previa({ cn: '5706819' })).json).toEqual({ salidas: 1, dnis: 2 });
     expect((await previa({ lote: ' IMP-1 ' })).json).toEqual({ salidas: 1, dnis: 1 });
     expect(await apuntes()).toHaveLength(antes);
   });
@@ -364,6 +381,45 @@ describe('rastro de consultas', () => {
       numDni: 2,
     });
     expect((await listar('dev-empleado')).status).toBe(403);
+  });
+
+  it('el nombre va en la tabla de usuarios, no en el apunte, y se actualiza en cada intento', async () => {
+    const de = eq(usuario.entraOid, 'dev-empleado');
+    const url = '/api/registros/dni/consulta';
+    const suyos = async () =>
+      (await listar()).json.consultas
+        .filter((x: { actor: string }) => x.actor === 'dev-empleado')
+        .map((x: { nombre: string }) => x.nombre);
+
+    await E.h.db.delete(usuario).where(de);
+    const sinNombre = await suyos();
+    expect(sinNombre.length).toBeGreaterThan(0);
+    expect(new Set(sinNombre)).toEqual(new Set(['dev-empleado']));
+
+    expect((await api(E.app, 'dev-empleado', 'POST', url, {})).status).toBe(403);
+    expect(new Set(await suyos())).toEqual(new Set(['Empleada de prueba']));
+    await E.h.db
+      .update(usuario)
+      .set({ nombre: 'Nombre antiguo', updatedAt: new Date('2020-01-01') })
+      .where(de);
+    expect((await api(E.app, 'dev-empleado', 'POST', url, {})).status).toBe(403);
+    expect(new Set(await suyos())).toEqual(new Set(['Empleada de prueba']));
+
+    // De esta fecha depende que `retention-sweep` no borre el nombre de quien sigue activo.
+    const [u] = await E.h.db.select().from(usuario).where(de);
+    expect(u!.updatedAt.getFullYear()).toBeGreaterThan(2020);
+
+    expect(JSON.stringify(await apuntes())).not.toContain('Empleada de prueba');
+    expect((await verifyAuditChain(E.h.db)).ok).toBe(true);
+  });
+
+  it('sin nombre en la sesión no se guarda un nombre inventado', async () => {
+    const svc = new ConsultaDniService(E.deps);
+    const c = { usuario: { ...usuarioDesdeClaims({ oid: 'oid-sin-nombre' }) }, ip: null, userAgent: null };
+    await expect(svc.exigirPermiso(c, 'salida', null, E.app.log)).rejects.toThrow();
+    expect(await E.h.db.select().from(usuario).where(eq(usuario.entraOid, 'oid-sin-nombre'))).toEqual([]);
+    const fila = (await listar()).json.consultas.find((x: { actor: string }) => x.actor === 'oid-sin-nombre');
+    expect(fila.nombre).toBe('oid-sin-nombre');
   });
 
   it('ningún apunte contiene un DNI, ni enmascarado', async () => {

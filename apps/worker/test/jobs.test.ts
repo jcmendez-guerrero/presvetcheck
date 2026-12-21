@@ -20,7 +20,9 @@ import {
   recepcion,
   recepcionLinea,
   reportRun,
+  appendAudit,
   auditEvent,
+  usuario,
   type DbHandle,
 } from '@mmx/db';
 import { createTestDb } from '@mmx/db/testing';
@@ -392,6 +394,28 @@ describe('worker', () => {
     expect(
       (await h.db.select().from(auditEvent).where(eq(auditEvent.accion, 'retencion_eliminar'))).length,
     ).toBe(1);
+  });
+
+  it('retention-sweep borra los nombres del personal sin actividad en 5 años, no sus apuntes', async () => {
+    const at = new Date('2020-01-01T00:00:00Z');
+    await h.db.insert(usuario).values([
+      { entraOid: 'oid-antiguo', nombre: 'Persona antigua', createdAt: at, updatedAt: at },
+      // Alta antigua con actividad reciente: se conserva.
+      { entraOid: 'oid-activo', nombre: 'Persona activa', createdAt: at, updatedAt: new Date('2026-01-01') },
+    ]);
+    await h.db.transaction((tx) =>
+      appendAudit(tx, { actor: 'oid-antiguo', accion: 'dni_consulta', entidad: 'salida', at }),
+    );
+    const apuntes = () => h.db.select().from(auditEvent).orderBy(auditEvent.seq);
+    const antes = await apuntes();
+    expect(await JOBS['retention-sweep']!(ctx, {})).toMatchObject({ nombresPersonal: 1 });
+    const ids = (await h.db.select().from(usuario)).map((u) => u.entraOid);
+    expect(ids).toContain('oid-activo');
+    expect(ids).not.toContain('oid-antiguo');
+    // Los apuntes quedan idénticos, hashes incluidos; solo se añade el de la propia purga.
+    const despues = await apuntes();
+    expect(despues.slice(0, -1)).toEqual(antes);
+    expect(despues.at(-1)!.accion).toBe('retencion_eliminar');
   });
 
   it('con la marca de purga, la base de datos sigue impidiendo borrar filas de menos de 5 años', async () => {

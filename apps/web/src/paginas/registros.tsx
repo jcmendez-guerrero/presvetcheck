@@ -4,6 +4,7 @@ import { ApiError, descargar, get, post } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import type { Tabla } from '../lib/registros-tabla';
 import { hoyIso } from '../lib/textos';
+import { TarjetaDni } from '../componentes/consulta-dni';
 import { Pagina } from '../componentes/layout';
 import { TablaRegistro } from '../componentes/tabla-registro';
 import { Boton, Campo, Etiqueta, Mensaje, Tarjeta } from '../componentes/ui';
@@ -153,6 +154,7 @@ export function Registros() {
       {vista && (
         <TablaRegistro key={vista.carga} tabla={vista.tabla} desde={vista.desde} hasta={vista.hasta} />
       )}
+      <TarjetaDni desde={f.desde} hasta={f.hasta} />
       <ImportarAnteriores />
     </Pagina>
   );
