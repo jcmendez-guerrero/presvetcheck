@@ -1,0 +1,11 @@
+{
+  "success": true,
+  "data": {
+    "id": 502,
+    "variant_id": 8812,
+    "barcode": "7777777777770",
+    "code_type": "EAN13",
+    "supplier_contact_id": null,
+    "is_primary": false
+  }
+}

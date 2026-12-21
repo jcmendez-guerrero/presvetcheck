@@ -5,6 +5,7 @@ import {
   albaranDesdeFactura,
   caducidadDeTexto,
   importeDeTexto,
+  porcentajeDeTexto,
   unirLecturas,
   type LecturaAlbaran,
   type LineaAlbaran,
@@ -32,6 +33,7 @@ describe('albarán leído con prebuilt-invoice (respuesta real)', () => {
         cantidad: 3,
         precioUnitario: '11.20',
         descuentoPct: null,
+        ivaPct: null,
         lote: 'AMD-2801',
         caducidad: '2028-01-31',
       },
@@ -43,6 +45,7 @@ describe('albarán leído con prebuilt-invoice (respuesta real)', () => {
         cantidad: 2,
         precioUnitario: '6.85',
         descuentoPct: null,
+        ivaPct: null,
         lote: 'CLV-2805',
         caducidad: '2028-05-31',
       },
@@ -53,11 +56,23 @@ describe('albarán leído con prebuilt-invoice (respuesta real)', () => {
         cantidad: 1,
         precioUnitario: '9.90',
         descuentoPct: null,
+        ivaPct: null,
         lote: null,
         caducidad: null,
       },
     ]);
   });
+
+  it.each([
+    ['21%', '21'],
+    ['21,00 %', '21'],
+    ['7.5', '7.5'],
+    ['IVA', null],
+    [null, null],
+  ])('IVA de la línea: %s → %s', (t, esperado) => expect(porcentajeDeTexto(t)).toBe(esperado));
+  it.todo(
+    'lee Items[].TaxRate de una respuesta real: falta fixtures/albaranes/sintetico-iva-por-linea.invoice.json (factura con columna de IVA)',
+  );
 
   it('documento sin líneas ni cabecera', () => {
     expect(albaranDesdeFactura({ content: '' })).toMatchObject({
@@ -150,6 +165,7 @@ describe('lote y caducidad en columnas de la tabla del albarán', () => {
       cantidad: 2,
       precioUnitario: '6.85',
       descuentoPct: '12.85',
+      ivaPct: null,
     });
   });
 });
@@ -203,6 +219,7 @@ describe('unirLecturas: albarán de varias páginas (spec 013)', () => {
     cantidad: 1,
     precioUnitario: null,
     descuentoPct: null,
+    ivaPct: null,
     lote: null,
     caducidad: null,
   });

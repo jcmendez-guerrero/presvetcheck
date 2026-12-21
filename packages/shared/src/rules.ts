@@ -123,6 +123,7 @@ export type EquivalenciaRules = z.infer<typeof EquivalenciaRulesSchema>;
 export const PreciosRulesSchema = z.object({
   version: z.string(),
   iva_por_defecto_medicamento: z.number(),
+  iva_por_defecto_producto: z.number(),
   /** IVA (%) → recargo de equivalencia (%). Claves como texto: "10", "21", "4". */
   recargo_equivalencia: z.record(z.string(), z.number()),
   decimales_almacen: z.number().int().default(4),
@@ -165,6 +166,6 @@ export const RULE_FILES = {
   validez: { fichero: 'validez.v1.yaml', schema: ValidezRulesSchema },
   exclusiones: { fichero: 'sustitucion-exclusiones.v1.yaml', schema: SustitucionExclusionesSchema },
   equivalencia: { fichero: 'equivalencia.v1.yaml', schema: EquivalenciaRulesSchema },
-  precios: { fichero: 'precios.v1.yaml', schema: PreciosRulesSchema },
+  precios: { fichero: 'precios.v2.yaml', schema: PreciosRulesSchema },
   motivosDni: { fichero: 'motivos-dni.v1.yaml', schema: MotivosDniRulesSchema },
 } as const;

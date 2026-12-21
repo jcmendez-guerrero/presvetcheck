@@ -250,7 +250,7 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
           ['Principio activo y forma salen siempre de CIMAVet.'],
           [
             { b: 'Otro producto (sin CIMAVet)' },
-            ': lo que no es medicamento (collares, piensos…). Queda en la recepción, pero no va al registro de entradas, que solo es obligatorio para medicamentos.',
+            ': lo que no es medicamento (collares, piensos…). Da entrada de stock y actualiza costes en Siweb360 como un medicamento, pero no va al registro de entradas, que solo es obligatorio para medicamentos.',
           ],
           [
             'Para finalizar, ninguna línea puede tener datos obligatorios sin completar (lápiz para modificarla).',
@@ -269,7 +269,11 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
         lista: [
           [
             { b: 'SKU de Siweb360' },
-            ': en cada medicamento se ve el producto de Siweb360 relacionado; con «Elegir SKU» o «Cambiar» se indica otro, y queda relacionado para las próximas veces.',
+            ': en cada medicamento se ve el producto de Siweb360 relacionado; con «Elegir SKU» o «Cambiar» se indica otro, y queda relacionado para las próximas veces. Los otros productos se buscan por su código de barras; si no aparece, escribe el SKU y, si a ese producto le falta el código de barras en Siweb360, se le añade al finalizar.',
+          ],
+          [
+            { b: 'IVA de otros productos' },
+            ': manda el del documento; si no lo trae, se usa el de Siweb360 y, si no, el 21 %. Si el del documento es distinto del de Siweb360, queda una tarea para cambiarlo allí.',
           ],
           [
             { b: 'Actualizar stock' },
@@ -353,6 +357,24 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
       {
         p: [
           'Los informes se descargan y se envían después (por ahora la app no los manda por correo). Solo incluyen medicamentos. Los datos del propietario (nombre, móvil, DNI enmascarado y dirección) solo salen si marcas «Incluir datos del propietario»; vale para todas las exportaciones de salidas.',
+        ],
+      },
+      {
+        p: [
+          { b: 'Buscar en un registro' },
+          ': al verlo en pantalla, escribe en «Buscar en toda la tabla» o en el filtro de una columna; no importan las mayúsculas ni las tildes. Pulsa una cabecera para ordenar. Los filtros no cambian los ficheros que se descargan, que salen completos.',
+        ],
+      },
+      {
+        p: [
+          { b: 'Copiar una fila' },
+          ': el primer botón de la fila la copia para una hoja de cálculo (con cabecera o sin ella) o como texto.',
+        ],
+      },
+      {
+        p: [
+          { b: 'Ver un medicamento' },
+          ': el segundo botón de la fila abre su ficha, con sus datos y sus entradas, salidas y bajas del periodo agrupadas por lote. Son los movimientos registrados en esas fechas, no el stock actual.',
         ],
       },
     ],

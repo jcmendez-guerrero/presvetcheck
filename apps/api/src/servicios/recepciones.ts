@@ -27,6 +27,7 @@ import {
   recepcionLinea,
   siwebVariantMap,
   MAESTRA,
+  type DbOrTx,
 } from '@mmx/db';
 import { sha256 } from '@mmx/reports';
 import { unirLecturas, type LecturaAlbaran } from '@mmx/extraction';
@@ -35,17 +36,31 @@ import {
   avisosEntrada,
   calcularPrecioCoste,
   camposFaltantes,
+  elegirIvaProducto,
   entradaCaducada,
   fechaEs,
+  ivaConfigurado,
+  necesitaTareaIva,
   normalizarCn,
   precioConDescuento,
   totalesCompra,
+  type IvaElegido,
   type LineaEntrada,
 } from '@mmx/domain';
+import {
+  codigosDe,
+  crearTareaProducto,
+  descartarTareaIva,
+  ivaDeVariante,
+  HttpError,
+  type CodigoBarrasPendiente,
+  type Variant,
+} from '@mmx/siweb';
 import {
   DomainError,
   ESTADOS_RECEPCION_POR_TEXTO,
   MAX_PAGINAS_DOCUMENTO,
+  enParalelo,
   normalizeText,
   rangoMadrid,
 } from '@mmx/shared';
@@ -54,6 +69,26 @@ import { hoyDe, politica, type AppDeps } from '../deps';
 import { MedicamentosService } from './medicamentos';
 import { marcaPresente } from './identificacion';
 import type { ContextoPeticion } from './recetas';
+
+interface EnlaceSiweb {
+  siwebVariantId: number | null;
+  siwebSku: string | null;
+}
+interface AvisoEan {
+  code: 'EAN_VARIAS_VARIANTES' | 'EAN_DE_OTRA_VARIANTE' | 'SIWEB_NO_DISPONIBLE';
+  sku?: string | null;
+}
+
+/** Espera máxima al buscar un código de barras: la persona está escaneando y no puede quedarse parada. */
+const ESPERA_EAN_MS = 5000;
+
+/** Línea finalizada sin SKU que aún tiene algo que enviar: su entrada de stock o, sin ella, el coste del proveedor. */
+const esperaSku = (r: typeof recepcion.$inferSelect, l: typeof recepcionLinea.$inferSelect) =>
+  l.tipo === 'producto' &&
+  r.productosSiweb &&
+  l.siwebVariantId === null &&
+  (l.estado === 'PENDIENTE_ALTA_SIWEB' ||
+    (l.estado === 'SIN_ACTUALIZAR_STOCK' && r.costeProveedor && l.precioNetoCompra !== null));
 
 /** Tamaño máximo de todas las páginas de un albarán juntas: cada una se guarda en memoria al subirla. */
 export const MAX_BYTES_ALBARAN = 25 * 1024 * 1024;
@@ -77,6 +112,14 @@ export interface NuevaLineaEntrada {
   actualizarStock?: boolean;
   actualizarPrecio?: boolean;
 }
+
+/** IVA recién elegido, con la versión de las reglas que lo decidió (para la auditoría). */
+type IvaConRegla = IvaElegido & { reglaVersion: string };
+const auditoriaIva = (i: IvaConRegla) => ({
+  ivaPct: i.ivaPct,
+  ivaOrigen: i.origen,
+  reglaVersion: i.reglaVersion,
+});
 
 /** Recepción de mercancía (SPEC §4.9). */
 export class RecepcionesService {
@@ -277,6 +320,7 @@ export class RecepcionesService {
         cantidad: l.cantidad,
         precioUnitario: l.precioUnitario,
         descuentoPct: l.descuentoPct,
+        ivaPct: l.ivaPct,
         cn: l.cn,
         lote: l.lote,
         caducidad: l.caducidad,
@@ -577,12 +621,11 @@ export class RecepcionesService {
       if (regimen !== r.regimen) {
         const lineas = await tx.select().from(recepcionLinea).where(eq(recepcionLinea.recepcionId, id));
         for (const l of lineas) {
-          const imp = this.importes(regimen, {
-            bruto: l.precioBruto,
-            descuentoPct: l.descuentoPct,
-            neto: l.precioNetoCompra,
-            iva: l.ivaPct !== null ? Number(l.ivaPct) : null,
-          });
+          const v = { bruto: l.precioBruto, descuentoPct: l.descuentoPct, neto: l.precioNetoCompra };
+          const imp =
+            l.tipo === 'producto'
+              ? this.importesProducto(regimen, v, this.ivaGuardado(l))
+              : this.importes(regimen, { ...v, iva: l.ivaPct !== null ? Number(l.ivaPct) : null });
           await tx.update(recepcionLinea).set(imp).where(eq(recepcionLinea.id, l.id));
         }
       }
@@ -819,8 +862,13 @@ export class RecepcionesService {
       escrituraStock: this.d.config.SIWEB_STOCK_WRITE_MODE,
       lineas: lineas.map((l) => ({
         ...l,
-        siwebSku: skuDe(l.siwebVariantId),
-        faltan: camposFaltantes(this.aEntrada(l)),
+        siwebSku: l.tipo === 'producto' ? l.siwebSku : skuDe(l.siwebVariantId),
+        esperaSku: esperaSku(r, l),
+        // Un IVA leído que no es válido impide calcular el coste: hay que elegir uno antes de finalizar (specs/019).
+        faltan: [
+          ...camposFaltantes(this.aEntrada(l)),
+          ...(l.ivaRevisar && l.precioNetoCompra !== null ? ['iva'] : []),
+        ],
         avisos: avisosEntrada(
           this.aEntrada(l),
           hoyDe(this.d),
@@ -882,38 +930,344 @@ export class RecepcionesService {
     }
 
     const { datos, siwebVariantId } = await this.datosProducto(b.tipo, cn, b.nombre);
-    const imp = this.importes(r.regimen, {
-      bruto: b.precioBruto,
-      descuentoPct: b.descuentoPct,
-      neto: b.precioNetoCompra,
-      iva: b.ivaPct,
-    });
+    const v = { bruto: b.precioBruto, descuentoPct: b.descuentoPct, neto: b.precioNetoCompra };
+    let imp;
+    let enlace: Partial<EnlaceSiweb> = { siwebVariantId };
+    let aviso: AvisoEan | null = null;
+    let iva: IvaConRegla | null = null;
+    if (b.tipo === 'producto') {
+      ({ enlace, aviso } = await this.enlacePorEan(b.gtin));
+      iva = await this.ivaProducto(b, enlace.siwebVariantId ?? null);
+      imp = this.importesProducto(r.regimen, v, iva);
+    } else imp = this.importes(r.regimen, { ...v, iva: b.ivaPct });
     const numero = Math.max(0, ...lineas.map((l) => l.numero)) + 1;
-    const [nueva] = await this.d.db
-      .insert(recepcionLinea)
-      .values({
-        recepcionId: id,
-        numero,
-        tipo: b.tipo,
-        cn,
-        nregistro: datos.nregistro,
-        nombreFarmaco: datos.nombre,
-        principioActivoTxt: datos.pa,
-        formaTxt: datos.forma,
-        lote: b.lote,
-        caducidad: b.caducidad,
-        unidades: b.unidades,
-        seriales: b.serie ? [b.serie] : [],
-        gtin: b.gtin,
-        ...imp,
-        origenDatos: datos.origen,
-        siwebVariantId,
-        actualizarStock: b.actualizarStock ?? true,
-        actualizarPrecio: b.actualizarPrecio ?? true,
-        empleado: c.usuario.id,
-      })
-      .returning();
-    return { linea: nueva!, duplicado: false };
+    const nueva = await this.d.db.transaction(async (tx) => {
+      const [l] = await tx
+        .insert(recepcionLinea)
+        .values({
+          recepcionId: id,
+          numero,
+          tipo: b.tipo,
+          cn,
+          nregistro: datos.nregistro,
+          nombreFarmaco: datos.nombre,
+          principioActivoTxt: datos.pa,
+          formaTxt: datos.forma,
+          lote: b.lote,
+          caducidad: b.caducidad,
+          unidades: b.unidades,
+          seriales: b.serie ? [b.serie] : [],
+          gtin: b.gtin,
+          ...imp,
+          origenDatos: datos.origen,
+          ...enlace,
+          actualizarStock: b.actualizarStock ?? true,
+          actualizarPrecio: b.actualizarPrecio ?? true,
+          empleado: c.usuario.id,
+        })
+        .returning();
+      if (iva) {
+        await appendAudit(tx, {
+          actor: c.usuario.id,
+          accion: 'recepcion_linea_anadir',
+          entidad: 'recepcion',
+          entidadId: id,
+          despues: { linea: numero, ...auditoriaIva(iva) },
+          ip: c.ip,
+          userAgent: c.userAgent,
+        });
+        await this.auditarEnlaceEan(tx, id, numero, null, enlace.siwebSku ?? null, aviso, c);
+      }
+      return l!;
+    });
+    return { linea: nueva, duplicado: false, ...(aviso ? { aviso } : {}) };
+  }
+
+  // ── «Otros productos» en Siweb360 (specs/019) ─────────────────────────────────
+
+  /** Busca en Siweb360 el producto con ese código de barras. Si no responde, la línea queda sin enlazar y se avisa. */
+  private async enlacePorEan(
+    gtin: string | null | undefined,
+  ): Promise<{ enlace: EnlaceSiweb; aviso: AvisoEan | null }> {
+    const sinEnlace = { siwebVariantId: null, siwebSku: null };
+    if (!gtin || !this.d.siweb) return { enlace: sinEnlace, aviso: null };
+    let reloj: NodeJS.Timeout | undefined;
+    try {
+      const r = await Promise.race([
+        this.d.siweb.resolver.buscarPorEan(gtin),
+        new Promise<never>((_, rechazar) => {
+          reloj = setTimeout(() => rechazar(new Error('Siweb360 tarda demasiado')), ESPERA_EAN_MS);
+        }),
+      ]);
+      if (r.estado === 'UNICA')
+        return {
+          enlace: { siwebVariantId: r.variante.id, siwebSku: r.variante.sku ?? null },
+          aviso: null,
+        };
+      return { enlace: sinEnlace, aviso: r.estado === 'VARIAS' ? { code: 'EAN_VARIAS_VARIANTES' } : null };
+    } catch {
+      return { enlace: sinEnlace, aviso: { code: 'SIWEB_NO_DISPONIBLE' } };
+    } finally {
+      clearTimeout(reloj);
+    }
+  }
+
+  /** Enlace que pone, cambia o quita el código de barras (FR-009). Sin cambio ni aviso no hay nada que registrar. */
+  private async auditarEnlaceEan(
+    tx: DbOrTx,
+    id: string,
+    linea: number,
+    antes: string | null,
+    despues: string | null,
+    aviso: AvisoEan | null,
+    c: ContextoPeticion,
+  ) {
+    if (antes === despues && !aviso) return;
+    await appendAudit(tx, {
+      actor: c.usuario.id,
+      accion: 'recepcion_linea_vincular_sku',
+      entidad: 'recepcion',
+      entidadId: id,
+      antes: { linea, sku: antes },
+      despues: { linea, sku: despues, origen: 'ean', aviso: aviso?.code ?? null },
+      ip: c.ip,
+      userAgent: c.userAgent,
+    });
+  }
+
+  /** Detalle de una variante en Siweb360, o null si no se puede leer. */
+  private async varianteSiweb(variantId: number): Promise<Variant | null> {
+    try {
+      return (await this.d.siweb?.client?.variant(variantId)) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** IVA de un «otro producto»: el que indica la persona o el documento; si no, el de Siweb360 o el de por defecto. */
+  private async ivaProducto(
+    b: { ivaPct?: number | null | undefined; ivaOrigen?: 'documento' | 'manual' | undefined },
+    variantId: number | null,
+  ): Promise<IvaConRegla> {
+    const precios = this.d.rules.bundle.precios;
+    const conRegla = (e: ReturnType<typeof elegirIvaProducto>) => ({
+      ...e.decision,
+      reglaVersion: e.reglaVersion,
+    });
+    if (b.ivaPct !== null && b.ivaPct !== undefined) {
+      if (b.ivaOrigen === 'documento') return conRegla(elegirIvaProducto({ documento: b.ivaPct }, precios));
+      if (!ivaConfigurado(b.ivaPct, precios))
+        throw new DomainError('VALIDACION', 'Elige un IVA válido', { campo: 'ivaPct' });
+      return conRegla(elegirIvaProducto({ manual: b.ivaPct }, precios));
+    }
+    const v = variantId !== null ? await this.varianteSiweb(variantId) : null;
+    return conRegla(elegirIvaProducto({ siweb: v ? ivaDeVariante(v) : null }, precios));
+  }
+
+  /** IVA que ya tiene la línea. Sin origen (líneas anteriores a specs/019): lo puso la persona. */
+  private ivaGuardado(l: typeof recepcionLinea.$inferSelect): IvaElegido {
+    if (l.ivaPct === null) return elegirIvaProducto({}, this.d.rules.bundle.precios).decision;
+    return {
+      ivaPct: Number(l.ivaPct),
+      origen: (l.ivaOrigen as IvaElegido['origen'] | null) ?? 'manual',
+      revisar: l.ivaRevisar,
+    };
+  }
+
+  /** Importes con el IVA elegido. Con un IVA por revisar no hay recargo ni coste. */
+  private importesProducto(
+    regimen: string,
+    v: Omit<Parameters<RecepcionesService['importes']>[1], 'iva'>,
+    iva: IvaElegido,
+  ) {
+    const imp = this.importes(regimen, { ...v, iva: iva.revisar ? null : iva.ivaPct });
+    return {
+      ...imp,
+      ivaPct: String(iva.ivaPct),
+      ...(iva.revisar ? { rePct: null, precioCoste: null } : {}),
+      ivaOrigen: iva.origen,
+      ivaRevisar: iva.revisar,
+    };
+  }
+
+  /**
+   * Enlaza un «otro producto» con el SKU que escribe la persona. Con la recepción abierta puede cambiarse; ya
+   * finalizada, solo una línea pendiente de alta, una vez, y sin tocar su IVA ni sus costes.
+   */
+  async vincularSku(id: string, lineaId: string, sku: string, c: ContextoPeticion) {
+    const [r] = await this.d.db.select().from(recepcion).where(eq(recepcion.id, id));
+    const [l] = await this.d.db
+      .select()
+      .from(recepcionLinea)
+      .where(and(eq(recepcionLinea.id, lineaId), eq(recepcionLinea.recepcionId, id)));
+    if (!r || !l) throw new DomainError('NO_ENCONTRADO');
+    if (l.tipo !== 'producto')
+      throw new DomainError('VALIDACION', 'El SKU de un medicamento se relaciona con su código nacional');
+    const abierta = r.estado === 'ABIERTA';
+    if (!abierta && !esperaSku(r, l)) throw new DomainError('RECEPCION_NO_EDITABLE');
+    const siweb = this.d.siweb;
+    if (!siweb) throw new DomainError('SIWEB_NO_DISPONIBLE', 'Siweb360 no está configurado (modo demo)');
+    let variante;
+    try {
+      variante = await siweb.resolver.buscarPorSku(sku);
+    } catch {
+      throw new DomainError(
+        'SIWEB_NO_DISPONIBLE',
+        'Siweb360 no responde ahora. Vuelve a intentarlo en unos segundos.',
+      );
+    }
+    if (!variante) throw new DomainError('SKU_NO_ENCONTRADO', undefined, { campo: 'sku' });
+    const enlace: EnlaceSiweb = { siwebVariantId: variante.id, siwebSku: variante.sku ?? null };
+    // El código escaneado puede ser ya de otro producto: se avisa y no se añade a este.
+    let aviso: AvisoEan | null = null;
+    if (l.gtin) {
+      const e = await siweb.resolver.buscarPorEan(l.gtin).catch(() => null);
+      const otros = e?.estado === 'UNICA' ? [e.variante] : e?.estado === 'VARIAS' ? e.variantes : [];
+      if (otros.length && !otros.some((v) => v.id === variante.id))
+        aviso = { code: 'EAN_DE_OTRA_VARIANTE', sku: otros[0]!.sku ?? null };
+    }
+    // Enlazar no pisa el IVA del documento ni el puesto a mano.
+    const reelige = abierta && ['siweb', 'defecto'].includes(this.ivaGuardado(l).origen);
+    const iva = reelige ? await this.ivaProducto({}, variante.id) : null;
+    const imp = iva
+      ? this.importesProducto(
+          r.regimen,
+          { bruto: l.precioBruto, descuentoPct: l.descuentoPct, neto: l.precioNetoCompra },
+          iva,
+        )
+      : {};
+    // El IVA se decide con todas las líneas de ese producto en la recepción, no solo con la que se enlaza ahora.
+    const mismas = abierta
+      ? []
+      : await this.d.db
+          .select()
+          .from(recepcionLinea)
+          .where(
+            and(
+              eq(recepcionLinea.recepcionId, id),
+              eq(recepcionLinea.tipo, 'producto'),
+              eq(recepcionLinea.siwebVariantId, variante.id),
+            ),
+          );
+    const revision = abierta ? null : await this.revisarProductos([{ ...l, ...enlace }], mismas);
+    const linea = await this.d.db.transaction(async (tx) => {
+      if (abierta) {
+        // Solo si sigue abierta (otra persona puede estar finalizándola).
+        const [sigue] = await tx.select().from(recepcion).where(eq(recepcion.id, id)).for('update');
+        if (sigue?.estado !== 'ABIERTA') throw new DomainError('RECEPCION_NO_EDITABLE');
+        await tx
+          .update(recepcionLinea)
+          .set({ ...enlace, ...imp })
+          .where(eq(recepcionLinea.id, lineaId));
+      } else {
+        await siweb.outbox.reencolarLinea(tx, lineaId, variante.id, enlace.siwebSku);
+        await revision!.guardar(tx, c.usuario.id);
+      }
+      await appendAudit(tx, {
+        actor: c.usuario.id,
+        accion: 'recepcion_linea_vincular_sku',
+        entidad: 'recepcion',
+        entidadId: id,
+        antes: { linea: l.numero, sku: l.siwebSku },
+        despues: {
+          linea: l.numero,
+          sku: enlace.siwebSku,
+          origen: 'manual',
+          aviso: aviso?.code ?? null,
+          ...(iva ? auditoriaIva(iva) : {}),
+          ...(revision?.ivaEnConflicto.length ? { ivaEnConflicto: revision.ivaEnConflicto } : {}),
+        },
+        ip: c.ip,
+        userAgent: c.userAgent,
+      });
+      const [u] = await tx.select().from(recepcionLinea).where(eq(recepcionLinea.id, lineaId));
+      return u!;
+    });
+    if (!abierta) void siweb.outbox.despachar().catch(() => {});
+    return { linea, aviso, ivaEnConflicto: revision?.ivaEnConflicto ?? [] };
+  }
+
+  /**
+   * Qué falta en Siweb360 de los productos recibidos: su código de barras y su IVA. Lee Siweb360 antes de la
+   * transacción y devuelve cómo guardarlo dentro. Si Siweb360 no responde, quedan tareas manuales: nunca bloquea.
+   * `yaEnlazadas`: líneas de la recepción revisadas antes; solo cuentan para saber si su IVA coincide.
+   */
+  private async revisarProductos(
+    lineas: (typeof recepcionLinea.$inferSelect)[],
+    yaEnlazadas: typeof lineas = [],
+  ) {
+    const siweb = this.d.siweb;
+    const porVariante = new Map<number, typeof lineas>();
+    if (siweb)
+      for (const l of lineas)
+        if (l.tipo === 'producto' && l.siwebVariantId !== null)
+          porVariante.set(l.siwebVariantId, [...(porVariante.get(l.siwebVariantId) ?? []), l]);
+    const codigos: CodigoBarrasPendiente[] = [];
+    const ivas: Parameters<typeof crearTareaProducto>[1][] = [];
+    const ivaEnConflicto: string[] = [];
+    const conflictos: { variantId: number; lineaIds: string[]; reglaVersion: string }[] = [];
+    let caido = false;
+    await enParalelo([...porVariante], 4, async ([variantId, ls]) => {
+      const primera = ls[0]!;
+      const sku = primera.siwebSku;
+      let variante: Variant | null = null;
+      if (!caido)
+        try {
+          variante = (await siweb!.client?.variant(variantId)) ?? null;
+        } catch (e) {
+          // Solo si no responde se deja de preguntar: un producto borrado (404) no dice nada de los demás.
+          if (!(e instanceof HttpError) || e.retryable) caido = true;
+        }
+      for (const gtin of new Set(ls.map((l) => l.gtin))) {
+        if (!gtin) continue;
+        const ean = variante ? await siweb!.resolver.buscarPorEan(gtin).catch(() => null) : null;
+        // Ya lo tiene este producto, u otro (se avisó al enlazar): no se añade.
+        if (ean && ean.estado !== 'NINGUNA') continue;
+        codigos.push({
+          lineaId: ls.find((l) => l.gtin === gtin)!.id,
+          variantId,
+          sku,
+          gtin,
+          // Con dos códigos nuevos a la vez, solo el primero es el principal.
+          sinCodigos:
+            ean && variante
+              ? codigosDe(variante).length === 0 && !codigos.some((c) => c.variantId === variantId)
+              : null,
+        });
+      }
+      const ivaSiweb = variante ? ivaDeVariante(variante) : null;
+      const todas = [...yaEnlazadas.filter((l) => l.siwebVariantId === variantId), ...ls];
+      const t = necesitaTareaIva(
+        todas.map((l) => ({
+          ivaPct: l.ivaPct !== null ? Number(l.ivaPct) : null,
+          origen: l.ivaOrigen,
+          revisar: l.ivaRevisar,
+        })),
+        ivaSiweb,
+        this.d.rules.bundle.precios,
+      );
+      if (t.decision === 'CONFLICTO') {
+        ivaEnConflicto.push(sku ?? primera.nombreFarmaco);
+        conflictos.push({ variantId, lineaIds: todas.map((l) => l.id), reglaVersion: t.reglaVersion });
+      }
+      if (t.decision === 'CREAR')
+        ivas.push({
+          tipo: 'iva',
+          variantId,
+          propuesta: { sku, ivaPct: t.ivaPct!, ivaSiweb },
+          lineaId: primera.id,
+          reglaVersion: t.reglaVersion,
+          actor: '',
+        });
+    });
+    return {
+      ivaEnConflicto,
+      guardar: async (tx: DbOrTx, actor: string) => {
+        for (const p of codigos) await siweb!.outbox.anadirCodigoBarras(tx, p, actor);
+        for (const t of ivas) await crearTareaProducto(tx, { ...t, actor });
+        for (const x of conflictos) await descartarTareaIva(tx, { ...x, actor });
+      },
+    };
   }
 
   /** Un producto caducado no se recibe (se comprueba antes de guardar la línea). */
@@ -1048,6 +1402,8 @@ export class RecepcionesService {
       unidades?: number | undefined;
       precioNetoCompra?: string | null | undefined;
       ivaPct?: number | null | undefined;
+      ivaOrigen?: 'documento' | 'manual' | undefined;
+      gtin?: string | null | undefined;
       precioBruto?: string | null | undefined;
       descuentoPct?: number | null | undefined;
       actualizarStock?: boolean | undefined;
@@ -1069,8 +1425,16 @@ export class RecepcionesService {
     const caducidad = b.caducidad !== undefined ? b.caducidad : l.caducidad;
     this.comprobarCaducidad(caducidad, lote);
     const cn = b.cn !== undefined ? (b.cn ? normalizarCn(b.cn) : null) : l.cn;
+    const esProducto = l.tipo === 'producto';
+    if (esProducto ? b.siwebVariantId !== undefined : b.gtin !== undefined)
+      throw new DomainError(
+        'VALIDACION',
+        esProducto
+          ? 'Elige el SKU de este producto con «Elegir SKU»'
+          : 'El código de barras de un medicamento no se modifica',
+      );
     const cambiaProducto =
-      cn !== l.cn || (b.nombre !== undefined && b.nombre !== l.nombreFarmaco && l.tipo === 'producto');
+      cn !== l.cn || (b.nombre !== undefined && b.nombre !== l.nombreFarmaco && esProducto);
     const producto = cambiaProducto
       ? await this.datosProducto(
           l.tipo as 'medicamento' | 'producto',
@@ -1088,7 +1452,26 @@ export class RecepcionesService {
           ? null
           : l.descuentoPct;
     const neto = b.precioNetoCompra !== undefined ? b.precioNetoCompra : l.precioNetoCompra;
-    const imp = this.importes(r.regimen, { bruto, descuentoPct: dto, neto, iva });
+    // «Otro producto»: cambiar el nombre conserva el SKU; cambiar el código de barras lo vuelve a buscar.
+    const nuevoEan =
+      esProducto && b.gtin !== undefined && b.gtin !== l.gtin ? await this.enlacePorEan(b.gtin) : null;
+    let imp;
+    let ivaNuevo: IvaConRegla | null = null;
+    if (esProducto) {
+      const actual = this.ivaGuardado(l);
+      let elegido: IvaElegido | IvaConRegla = actual;
+      if (b.ivaPct === null || (nuevoEan && ['siweb', 'defecto'].includes(actual.origen)))
+        elegido = await this.ivaProducto({}, nuevoEan ? nuevoEan.enlace.siwebVariantId : l.siwebVariantId);
+      // El formulario reenvía el IVA aunque no cambie: entonces conserva su origen. Corregir el IVA mal leído de un
+      // documento sigue contando como del documento.
+      if (typeof b.ivaPct === 'number' && b.ivaPct !== actual.ivaPct)
+        elegido = await this.ivaProducto(
+          { ivaPct: b.ivaPct, ivaOrigen: actual.revisar ? 'documento' : b.ivaOrigen },
+          null,
+        );
+      imp = this.importesProducto(r.regimen, { bruto, descuentoPct: dto, neto }, elegido);
+      if ('reglaVersion' in elegido) ivaNuevo = elegido;
+    } else imp = this.importes(r.regimen, { bruto, descuentoPct: dto, neto, iva });
     const cambios = {
       lote,
       caducidad,
@@ -1105,9 +1488,10 @@ export class RecepcionesService {
             principioActivoTxt: producto.datos.pa,
             formaTxt: producto.datos.forma,
             origenDatos: producto.datos.origen,
-            siwebVariantId: producto.siwebVariantId,
+            ...(esProducto ? {} : { siwebVariantId: producto.siwebVariantId }),
           }
         : {}),
+      ...(nuevoEan ? { gtin: b.gtin ?? null, ...nuevoEan.enlace } : {}),
     };
     const [u] = await this.d.db.transaction(async (tx) => {
       const res = await tx
@@ -1125,13 +1509,23 @@ export class RecepcionesService {
         accion: 'recepcion_linea_editar',
         entidad: 'recepcion',
         entidadId: id,
-        despues: { linea: l.numero, campos },
+        despues: { linea: l.numero, campos, ...(ivaNuevo ? auditoriaIva(ivaNuevo) : {}) },
         ip: c.ip,
         userAgent: c.userAgent,
       });
+      if (nuevoEan)
+        await this.auditarEnlaceEan(
+          tx,
+          id,
+          l.numero,
+          l.siwebSku,
+          nuevoEan.enlace.siwebSku,
+          nuevoEan.aviso,
+          c,
+        );
       return res;
     });
-    return { linea: u! };
+    return { linea: u!, ...(nuevoEan?.aviso ? { aviso: nuevoEan.aviso } : {}) };
   }
 
   async eliminarLinea(id: string, lineaId: string) {
@@ -1155,17 +1549,23 @@ export class RecepcionesService {
       throw new DomainError('RECEPCION_INCOMPLETA', undefined, {
         lineas: incompletas.map((l) => ({ numero: l.numero, faltan: l.faltan })),
       });
+    const revision = await this.revisarProductos(det.lineas);
     const res = await this.d.db.transaction(async (tx) => {
       // Solo si sigue abierta: un doble envío no vuelve a encolar ni devuelve las líneas sincronizadas a ENCOLADA.
       const [abierta] = await tx
         .update(recepcion)
-        .set({ estado: 'FINALIZADA', finalizadaAt: new Date(this.d.clock.now().epochMilliseconds) })
+        .set({
+          estado: 'FINALIZADA',
+          finalizadaAt: new Date(this.d.clock.now().epochMilliseconds),
+          productosSiweb: true,
+        })
         .where(and(eq(recepcion.id, id), eq(recepcion.estado, 'ABIERTA')))
         .returning({ id: recepcion.id });
       if (!abierta) throw new DomainError('RECEPCION_NO_EDITABLE');
       const enc = this.d.siweb
         ? await this.d.siweb.outbox.encolarRecepcion(tx, id)
         : { encoladas: 0, pendientesAlta: 0, escrituraDesactivada: true };
+      await revision.guardar(tx, c.usuario.id);
       if (!this.d.siweb)
         await tx.update(recepcion).set({ syncEstado: 'ESCRITURA_DESACTIVADA' }).where(eq(recepcion.id, id));
       const cns = det.lineas.map((l) => l.cn).filter((x): x is string => !!x);
@@ -1181,11 +1581,16 @@ export class RecepcionesService {
         accion: 'recepcion_finalizar',
         entidad: 'recepcion',
         entidadId: id,
-        despues: { lineas: det.lineas.length, ...enc, pedidosRecibidos: pedidos.length },
+        despues: {
+          lineas: det.lineas.length,
+          ...enc,
+          pedidosRecibidos: pedidos.length,
+          ...(revision.ivaEnConflicto.length ? { ivaEnConflicto: revision.ivaEnConflicto } : {}),
+        },
         ip: c.ip,
         userAgent: c.userAgent,
       });
-      return { ...enc, pedidosRecibidos: pedidos.length };
+      return { ...enc, pedidosRecibidos: pedidos.length, ivaEnConflicto: revision.ivaEnConflicto };
     });
     // Disparo inmediato del dispatcher (sin bloquear la respuesta).
     if (this.d.siweb && !res.escrituraDesactivada) void this.d.siweb.outbox.despachar().catch(() => {});
