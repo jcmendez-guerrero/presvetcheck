@@ -202,6 +202,10 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
       {
         lista: [
           [
+            { b: 'Recetas a la espera de pedido' },
+            ': recetas a las que les falta algún medicamento. Búscalas por número de receta, medicamento o código nacional y ábrelas para completar la entrega. «Ha llegado» indica que se ha recibido, pero no reserva existencias. Si el cliente ya no lo quiere, pulsa «Ya no se espera».',
+          ],
+          [
             { b: 'Datos del registro por completar' },
             ': recetas dispensadas cuyo registro de salidas quedó pendiente.',
           ],

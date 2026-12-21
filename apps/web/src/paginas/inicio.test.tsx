@@ -141,7 +141,7 @@ describe('Modernización del Panel de Inicio (Dashboard - Milestone 3)', () => {
 
       const html = renderToString(<Inicio />);
       expect(html).toContain('Medicamentos pendientes de entrega');
-      expect(html).toContain('Hay 3 medicamentos recibidos pendientes de entrega para recetas retenidas.');
+      expect(html).toContain('Hay 3 recetas con medicamentos recibidos por entregar.');
       expect(html).toContain('Gestionar entregas');
     });
 

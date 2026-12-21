@@ -5,6 +5,7 @@ import { ApiError, get, post } from '../lib/api';
 import { CN, fecha } from '../lib/textos';
 import { Pagina } from '../componentes/layout';
 import { Boton, Cargando, Campo, Mensaje, Tarjeta } from '../componentes/ui';
+import { RecetasEnEspera, type RecetaEnEspera } from '../componentes/recetas-en-espera';
 import { TicketMultiRxModal } from '../componentes/ticket-multi-rx';
 import {
   MOTIVOS_JUSTIFICACION,
@@ -16,6 +17,7 @@ import {
 } from '@mmx/shared';
 
 interface Pendientes {
+  enEspera: RecetaEnEspera[];
   registros: Array<{ id: string; numero: string | null; fecha: string | null; estado: string }>;
   sinConciliar: {
     configurado: boolean;
@@ -74,7 +76,11 @@ const TIPO: Record<string, string> = {
  */
 export function PaginaPendientes() {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['pendientes'], queryFn: () => get<Pendientes>('/api/pendientes') });
+  const q = useQuery({
+    queryKey: ['pendientes'],
+    queryFn: () => get<Pendientes>('/api/pendientes'),
+    staleTime: 0,
+  });
   const [notas, setNotas] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
@@ -106,7 +112,16 @@ export function PaginaPendientes() {
     }>
   >([]);
 
-  if (!q.data) return <Cargando />;
+  // También si falla una recarga: la lista anterior podría decir que no hay recetas cuando sí las hay.
+  if (!q.data || q.error)
+    return q.error ? (
+      <Pagina titulo="Pendientes">
+        <Mensaje tipo="error">No se han podido cargar los pendientes. {q.error.message}</Mensaje>
+        <Boton onClick={() => void q.refetch()}>Reintentar</Boton>
+      </Pagina>
+    ) : (
+      <Cargando />
+    );
 
   const buscarTickets = async () => {
     if (ticketSearch.trim().length < 3) return;
@@ -180,6 +195,7 @@ export function PaginaPendientes() {
     <Pagina titulo="Pendientes">
       {msg && <Mensaje tipo="error">{msg}</Mensaje>}
       {ok && <Mensaje tipo="ok">{ok}</Mensaje>}
+      <RecetasEnEspera recetas={p.enEspera} />
       <Tarjeta titulo={`Datos del registro por completar (${p.registros.length})`}>
         {p.registros.length === 0 && <p>No hay recetas con el registro pendiente.</p>}
         <ul className="divide-y">
