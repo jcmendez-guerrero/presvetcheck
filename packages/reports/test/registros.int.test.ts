@@ -1,8 +1,24 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomBytes } from 'node:crypto';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { ColumnCipher, createDb, runMigrations, type DbHandle } from '@mmx/db';
+import {
+  ColumnCipher,
+  createDb,
+  distribuidor,
+  entradaImportada,
+  importacion,
+  movimientoJustificacion,
+  recepcion,
+  recepcionLinea,
+  retirada,
+  retiradaAnulacion,
+  retiradaLinea,
+  runMigrations,
+  salidaImportada,
+  siwebMovimiento,
+  type DbHandle,
+} from '@mmx/db';
 import { RegistrosService } from '../src';
 
 /**
@@ -150,5 +166,162 @@ describe('RegistrosService.psicotropos en PostgreSQL 16', () => {
     expect(await tipos('2026-12-01', '2026-12-01')).toEqual(esperado.map((e) => `ENTRADA:${e}`));
     // El registro general de entradas aplica el mismo criterio.
     expect((await reg.entradas('2026-12-01', '2026-12-01')).map((e) => e.lote).sort()).toEqual(esperado);
+  });
+});
+
+describe('filtro por código nacional (specs/022) en PostgreSQL 16', () => {
+  const A = ['2020-01-01', '2020-12-31'] as const;
+  beforeAll(async () => {
+    const at = new Date('2020-03-10T10:00:00Z');
+    const venta = async (cn: string, lote: string) => {
+      const r = await h.db.execute(sql`
+        insert into dispensacion (id, canal, con_receta, cn, nombre_farmaco, lote, unidades, serial,
+          metodo_captura, empleado, fecha_venta)
+        values (gen_random_uuid(), 'presencial', false, ${cn}, 'X', ${lote}, 1, 'SERIE-1', 'manual', 'e',
+          ${at.toISOString()}::timestamptz) returning id`);
+      return (r as unknown as Array<{ id: string }>)[0]!.id;
+    };
+    const v = await venta('700001', 'V-6');
+    await venta('7000019', 'V-7');
+    await venta('700002', 'V-OTRO');
+    await h.db.execute(sql`
+      insert into dispensacion (id, canal, con_receta, cn, nombre_farmaco, lote, unidades, metodo_captura,
+        empleado, fecha_venta, anula_dispensacion_id)
+      values (gen_random_uuid(), 'presencial', false, '700001', 'X', 'V-6', 1, 'manual', 'e',
+        '2020-03-12T10:00:00Z'::timestamptz, ${v}::uuid)`);
+    const [dist] = await h.db.insert(distribuidor).values({ nombre: 'Distribuidora Filtro' }).returning();
+    const [rec] = await h.db
+      .insert(recepcion)
+      .values({ distribuidorId: dist!.id, fechaCompra: '2020-03-01', empleado: 'e' })
+      .returning();
+    const linea = {
+      recepcionId: rec!.id,
+      nombreFarmaco: 'X',
+      unidades: 5,
+      origenDatos: 'manual',
+      empleado: 'e',
+    };
+    await h.db.insert(recepcionLinea).values([
+      { ...linea, numero: 1, cn: '700001', lote: 'E-1', caducidad: '2022-01-31' },
+      { ...linea, numero: 2, cn: '700002', lote: 'E-2', caducidad: '2022-01-31' },
+    ]);
+    await h.db.update(recepcion).set({ estado: 'FINALIZADA' }).where(eq(recepcion.id, rec!.id));
+    const imps = await h.db
+      .insert(importacion)
+      .values(
+        ['entradas', 'salidas'].map((tipo) => ({
+          tipo,
+          fichero: 'f.csv',
+          sha256: `filtro-${tipo}`,
+          filas: 1,
+          creadaPor: 'e',
+        })),
+      )
+      .returning();
+    const imp = { fila: 1, fecha: '2020-03-02', nombreFarmaco: 'X', unidades: 1 };
+    await h.db.insert(entradaImportada).values([
+      { ...imp, importacionId: imps[0]!.id, distribuidor: 'D', cn: ' 7000019 ', lote: 'EI' },
+      { ...imp, importacionId: imps[0]!.id, fila: 2, distribuidor: 'D', cn: null, lote: 'EI-SIN-CODIGO' },
+    ]);
+    await h.db.insert(salidaImportada).values([
+      { ...imp, importacionId: imps[1]!.id, plantilla: 'B', cn: ' 700001', lote: 'SI' },
+      { ...imp, importacionId: imps[1]!.id, fila: 2, plantilla: 'B', cn: '700002', lote: 'SI-OTRO' },
+    ]);
+    const [ret] = await h.db
+      .insert(retirada)
+      .values({
+        anio: 2020,
+        secuencia: 1,
+        numero: 'RET-2020-0001',
+        fecha: '2020-04-01',
+        creadaPor: 'quien-retira',
+        confirmadaAt: at,
+      })
+      .returning();
+    const rl = {
+      retiradaId: ret!.id,
+      nombre: 'X',
+      caducidad: '2022-01-31',
+      unidades: 1,
+      motivo: 'CADUCADO',
+      origenDatos: 'manual',
+      actualizarStock: false,
+    };
+    await h.db.insert(retiradaLinea).values([
+      { ...rl, numero: 1, cn: '700001', lote: 'R-1' },
+      { ...rl, numero: 2, cn: '700002', lote: 'R-2' },
+    ]);
+    await h.db.insert(retiradaAnulacion).values({
+      retiradaId: ret!.id,
+      motivo: 'error al registrar',
+      actor: 'quien-anula',
+      at: new Date('2020-04-02T10:00:00Z'),
+    });
+    let id = 8_000_000;
+    for (const [cn, quantity, lote] of [
+      ['700001', -1, 'J-BAJA'],
+      ['700001', 2, 'J-ALTA'],
+      ['700002', -1, 'J-OTRO'],
+      ['700002', 2, 'J-OTRO'],
+    ] as const) {
+      id++;
+      await h.db.insert(siwebMovimiento).values({
+        id,
+        variantId: 1,
+        cn,
+        quantity,
+        reason: 'manual',
+        batchNumber: lote,
+        createdAtSiweb: at,
+        leidoAt: at,
+      });
+      await h.db.insert(movimientoJustificacion).values({
+        movimientoId: id,
+        tipo: 'MOTIVO',
+        motivo: 'ROTURA',
+        nota: 'nota libre',
+        actor: 'quien-justifica',
+        at,
+      });
+    }
+  });
+  const de = (xs: Array<{ lote: string | null }>) => xs.map((x) => x.lote).sort();
+
+  it('solo ese medicamento, con 6 o 7 cifras y con espacios alrededor', async () => {
+    const f = { cns: ['700001'] };
+    expect(de(await reg.entradas(...A, f))).toEqual(['E-1', 'EI']);
+    expect(de(await reg.salidas(...A, { ...OPCS, ...f }))).toEqual(['SI', 'V-6', 'V-7']);
+    expect(de(await reg.bajas(...A, f))).toEqual(['J-BAJA', 'R-1', 'R-1']);
+    expect(de(await reg.altas(...A, f))).toEqual(['J-ALTA']);
+  });
+
+  it('lista vacía: nada', async () => {
+    const f = { cns: [] };
+    expect(await reg.entradas(...A, f)).toEqual([]);
+    expect(await reg.salidas(...A, { ...OPCS, ...f })).toEqual([]);
+    expect(await reg.bajas(...A, f)).toEqual([]);
+    expect(await reg.altas(...A, f)).toEqual([]);
+  });
+
+  it('sin filtro sigue saliendo todo, también lo que no tiene código', async () => {
+    expect(de(await reg.entradas(...A))).toEqual(['E-1', 'E-2', 'EI', 'EI-SIN-CODIGO']);
+    expect(de(await reg.salidas(...A, OPCS))).toEqual(['SI', 'SI-OTRO', 'V-6', 'V-7', 'V-OTRO']);
+    expect(de(await reg.bajas(...A))).toEqual(['J-BAJA', 'J-OTRO', 'R-1', 'R-1', 'R-2', 'R-2']);
+  });
+
+  it('trae los datos que enlazan con el documento y la persona', async () => {
+    const f = { cns: ['700001'] };
+    const v = (await reg.salidas(...A, { ...OPCS, ...f })).find((s) => s.lote === 'V-6')!;
+    expect(v).toMatchObject({
+      anulada: true,
+      serie: 'SERIE-1',
+      fechaAnulacion: new Date('2020-03-12T10:00:00Z'),
+    });
+    const bajas = await reg.bajas(...A, f);
+    expect(bajas.filter((b) => b.retiradaId).map((b) => [b.tipo, b.empleado])).toEqual([
+      ['BAJA', 'quien-retira'],
+      ['ANULACIÓN BAJA', 'quien-anula'],
+    ]);
+    expect(bajas.find((b) => !b.retiradaId)!.empleado).toBe('quien-justifica');
   });
 });

@@ -10,6 +10,7 @@ import {
   MessageSquare,
   Package,
   PackageMinus,
+  Route,
   Search,
   Settings,
   ShoppingBag,
@@ -111,6 +112,13 @@ export const SECCIONES_NAVEGACION: SeccionNavegacion[] = [
         texto: 'Libros y Registros',
         a: '/registros',
         icono: BookOpen,
+        roles: ['empleado', 'veterinaria_responsable', 'admin'],
+      },
+      {
+        id: 'trazabilidad',
+        texto: 'Trazabilidad',
+        a: '/trazabilidad',
+        icono: Route,
         roles: ['empleado', 'veterinaria_responsable', 'admin'],
       },
       {

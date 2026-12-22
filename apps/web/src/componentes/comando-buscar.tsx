@@ -10,6 +10,7 @@ import {
   MessageSquare,
   Package,
   PackageMinus,
+  Route,
   Search,
   Settings,
   ShoppingBag,
@@ -101,6 +102,15 @@ export const DESTINOS_COMANDO: DestinoComando[] = [
     descripcion: 'Libro oficial de entradas y salidas (RD 1157/2021)',
     ruta: '/registros',
     icono: BookOpen,
+    roles: ['empleado', 'veterinaria_responsable', 'admin'],
+  },
+  {
+    id: 'trazabilidad',
+    titulo: 'Trazabilidad',
+    seccion: 'Registros y Consultas',
+    descripcion: 'De dónde vino un lote y a dónde ha ido',
+    ruta: '/trazabilidad',
+    icono: Route,
     roles: ['empleado', 'veterinaria_responsable', 'admin'],
   },
   {

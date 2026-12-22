@@ -25,6 +25,7 @@ import { AsistenteHistorico } from './paginas/asistente-historico';
 import { Vademecum } from './paginas/vademecum';
 import { NuevaRetirada, Retiradas } from './paginas/retiradas';
 import { RetiradaAlbaran } from './paginas/retirada-albaran';
+import { Trazabilidad } from './paginas/trazabilidad';
 
 const raiz = createRootRoute({ component: Layout });
 const r0 = createRoute({ getParentRoute: () => raiz, path: '/', component: Inicio });
@@ -125,6 +126,18 @@ const rRetirada = createRoute({
   validateSearch: (s: Record<string, unknown>): { original?: '1' } =>
     String(s.original) === '1' ? { original: '1' } : {},
 });
+// Trazabilidad por lote (specs/022): sin `cn`, el buscador; sin `lote`, todo el medicamento.
+const rTrazabilidad = createRoute({
+  getParentRoute: () => raiz,
+  path: '/trazabilidad',
+  component: Trazabilidad,
+  // El router convierte en número un lote solo de cifras.
+  validateSearch: (s: Record<string, unknown>): { cn?: string; lote?: string } => {
+    const cn = String(s.cn ?? '');
+    const lote = String(s.lote ?? '').trim();
+    return /^\d{6,7}$/.test(cn) ? { cn, ...(lote ? { lote } : {}) } : {};
+  },
+});
 const rutas = [
   r0,
   r1,
@@ -146,6 +159,7 @@ const rutas = [
   rRetiradas,
   rRetiradaNueva,
   rRetirada,
+  rTrazabilidad,
 ];
 const router = createRouter({ routeTree: raiz.addChildren(rutas) });
 declare module '@tanstack/react-router' {
