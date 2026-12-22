@@ -26,7 +26,7 @@ export interface AppDeps {
   rules: { bundle: RulesBundle; files: LoadedRuleFile[] };
   cimavet: CimavetRepository;
   /** Verificación en vivo contra CIMAVet (null si no hay cliente: se usa la caché). */
-  verificarEnVivo: ((nregistro: string) => Promise<{ cacheDesde: Date | null }>) | null;
+  verificarEnVivo: ((nregistro: string, limite: AbortSignal) => Promise<{ cacheDesde: Date | null }>) | null;
   stock: StockPort;
   /** Integración con Siweb360 (null si no hay token: modo demo). */
   siweb: {

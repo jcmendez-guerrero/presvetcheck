@@ -9,6 +9,9 @@ import {
 import { enParalelo, normalizeText } from '@mmx/shared';
 import type { AppDeps } from '../deps';
 
+/** Espera máxima a CIMAVet en el mostrador, para toda la evaluación (SPEC §5.1.1). */
+export const LIMITE_VERIFICACION_MS = 4_000;
+
 /** Acceso a la caché de CIMAVet para los servicios (SPEC §4.2). */
 export class MedicamentosService {
   constructor(private readonly d: AppDeps) {}
@@ -22,10 +25,13 @@ export class MedicamentosService {
   }
 
   /** Verificación en vivo si la caché es antigua; devuelve la fecha de la caché si CIMAVet no responde. */
-  async verificar(nregistro: string): Promise<Date | null> {
+  async verificar(
+    nregistro: string,
+    limite = AbortSignal.timeout(LIMITE_VERIFICACION_MS),
+  ): Promise<Date | null> {
     if (!this.d.verificarEnVivo) return null;
     try {
-      return (await this.d.verificarEnVivo(nregistro)).cacheDesde;
+      return (await this.d.verificarEnVivo(nregistro, limite)).cacheDesde;
     } catch {
       return (await this.info(nregistro))?.fetchedAt ?? null;
     }
