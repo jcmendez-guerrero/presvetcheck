@@ -311,7 +311,7 @@ export function Sidebar({ abiertoMovil, alCerrarMovil, plegado, alCambiarPlegado
                 <img
                   src="/logo-horizontal.png"
                   alt="Mundo Mascotix"
-                  className="h-8 w-auto object-contain dark:brightness-110"
+                  className="h-8 w-auto object-contain dark:invert dark:hue-rotate-180"
                 />
               )}
             </div>

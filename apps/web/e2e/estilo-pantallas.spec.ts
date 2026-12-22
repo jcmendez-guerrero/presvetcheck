@@ -62,6 +62,23 @@ async function enTodosLosAnchos(page: Page, nombre: string) {
   expect.soft(await auditarPantalla(page), `${nombre} a 360 px`).toEqual([]);
   await page.setViewportSize({ width: 1280, height: 800 });
 }
+/** FR-019: al final de la página, el botón fijo «Preguntar» no tapa ningún control. */
+async function sinTaparElFinal(page: Page) {
+  const fijo = page.getByTestId('asistente-abrir');
+  if (!(await fijo.isVisible())) return;
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  const boton = (await fijo.boundingBox())!;
+  for (const control of await page.locator('main').locator('a, button, input, select').all()) {
+    const caja = await control.boundingBox();
+    if (!caja || (await control.getAttribute('data-testid')) === 'asistente-abrir') continue;
+    const tapado =
+      caja.y < boton.y + boton.height &&
+      caja.y + caja.height > boton.y &&
+      caja.x < boton.x + boton.width &&
+      caja.x + caja.width > boton.x;
+    expect.soft(tapado, `«Preguntar» tapa ${await control.innerText()}`).toBe(false);
+  }
+}
 const principales = (page: Page) => page.locator('main .bg-accion:visible');
 
 test.describe('a 1280 px', () => {
@@ -73,6 +90,7 @@ test.describe('a 1280 px', () => {
       if (UNA_ACCION.includes(ruta)) expect(await principales(page).count()).toBeLessThanOrEqual(1);
       await enAmbosTemas(page, ruta);
       await enTodosLosAnchos(page, ruta);
+      await sinTaparElFinal(page);
     });
   }
 
@@ -121,6 +139,7 @@ test.describe('a 1280 px', () => {
     await expect(principales(page)).toHaveCount(1);
     await enAmbosTemas(page, 'dispensación');
     await enTodosLosAnchos(page, 'dispensación');
+    await sinTaparElFinal(page);
   });
 
   test('recepción abierta con una línea', async ({ page, request }) => {

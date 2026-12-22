@@ -201,7 +201,7 @@ export async function auditarPantalla(page: Page): Promise<string[]> {
 
     const tamanos: string[] = [];
     const CONTROL =
-      'a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=option], [role=radio]';
+      'a[href], button, input:not([type=hidden]), select, textarea, summary, label:has(input[type=file]), [role=button], [role=option], [role=radio]';
     for (const el of document.body.querySelectorAll(CONTROL)) {
       if (!visible(el)) continue;
       // Un enlace dentro de un texto no puede medir 44 px sin separar las líneas (excepción de WCAG 2.5.8).

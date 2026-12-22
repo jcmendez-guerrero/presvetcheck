@@ -45,7 +45,11 @@ export function PaginaAcceso({ estado }: { estado: EstadoSesion }) {
   return (
     <main className="min-h-screen flex items-center justify-center bg-fondo text-texto px-4">
       <div ref={caja} className="flex max-w-md flex-col items-center gap-5 text-center">
-        <img src="/logo-horizontal.png" alt="Mundo Mascotix" className="h-12 w-auto" />
+        <img
+          src="/logo-horizontal.png"
+          alt="Mundo Mascotix"
+          className="h-12 w-auto dark:invert dark:hue-rotate-180"
+        />
         {contenido}
       </div>
     </main>

@@ -15,7 +15,17 @@ import { prepararPagina } from '../lib/imagen';
 import { EstadoBusqueda, ListaResultados } from '../componentes/estado-busqueda';
 import { Pagina } from '../componentes/layout';
 import { TablaRecepciones } from './recepciones-tabla';
-import { ACCIONES_FIJAS, Boton, Campo, Cargando, claseBoton, Etiqueta, Info, Mensaje, Tarjeta } from '../componentes/ui';
+import {
+  ACCIONES_FIJAS,
+  Boton,
+  Campo,
+  Cargando,
+  claseBoton,
+  Etiqueta,
+  Info,
+  Mensaje,
+  Tarjeta,
+} from '../componentes/ui';
 import { AvisoCosteProveedor } from './aviso-coste-proveedor';
 
 interface LineaRecepcion {
@@ -1765,7 +1775,7 @@ function LeerDocumento({
         </span>
       }
     >
-      <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-secundario px-4 py-2 text-sm font-semibold text-marca">
+      <label className={`${claseBoton('secundario')} ${leyendo ? 'pointer-events-none opacity-60' : ''}`}>
         <FileText aria-hidden className="h-5 w-5" />{' '}
         {leyendo
           ? 'Leyendo el documento… (hasta un minuto)'

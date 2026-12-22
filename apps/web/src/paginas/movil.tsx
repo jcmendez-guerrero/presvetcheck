@@ -90,7 +90,11 @@ export function PaginaMovil() {
     <div className="min-h-screen bg-fondo">
       <header>
         <div className="flex items-center gap-2 border-b border-acento/40 bg-superficie px-4 py-2">
-          <img src="/logo-horizontal.png" alt="Mundo Mascotix" className="h-8 w-auto" />
+          <img
+            src="/logo-horizontal.png"
+            alt="Mundo Mascotix"
+            className="h-8 w-auto dark:invert dark:hue-rotate-180"
+          />
           <span className="font-titulo font-semibold text-marca">Móvil</span>
         </div>
         {usuario && (
@@ -399,7 +403,9 @@ function EnviarCodigo({ token }: { token: string }) {
       if (raw) enviar(raw);
       else setError('No se ha encontrado ningún código en la foto: acércate más y enfoca el código');
     } catch {
-      setError('No se ha podido leer el código de la foto: comprueba la conexión del móvil e inténtalo de nuevo');
+      setError(
+        'No se ha podido leer el código de la foto: comprueba la conexión del móvil e inténtalo de nuevo',
+      );
     } finally {
       setLeyendo(false);
     }

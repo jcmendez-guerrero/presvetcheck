@@ -92,6 +92,8 @@ export function ProveedorAsistente({ children }: { children: ReactNode }) {
   return (
     <AsistenteCtx.Provider value={valor}>
       {children}
+      {/* Hueco al final de la página para que el botón fijo no tape lo último. */}
+      {activo && <div aria-hidden className="h-12 print:hidden" />}
       {activo && !abierto && (
         <button
           type="button"
