@@ -6,7 +6,7 @@ import { useAuth } from '../lib/auth';
 import { fecha } from '../lib/textos';
 import { Pagina } from '../componentes/layout';
 import { catalogoErrores, type ConsumoMesDto } from '@mmx/shared';
-import { Boton, Campo, Mensaje, Tarjeta } from '../componentes/ui';
+import { Boton, Campo, Cargando, Mensaje, Tarjeta } from '../componentes/ui';
 
 const PESTANAS = [
   'Probar lector',
@@ -60,7 +60,7 @@ export function Admin() {
             key={x}
             role="tab"
             aria-selected={p === x}
-            variante={p === x ? 'principal' : 'secundario'}
+            variante={p === x ? 'secundario' : 'contorno'}
             onClick={() => setP(x)}
           >
             {x}
@@ -205,7 +205,10 @@ function Reglas() {
               )}
             </span>
             {tiene('admin') && !f.aprobadaPor && (
-              <Boton onClick={() => void run(() => post(`/api/admin/reglas/${f.id}/aprobar`))}>
+              <Boton
+                variante="secundario"
+                onClick={() => void run(() => post(`/api/admin/reglas/${f.id}/aprobar`))}
+              >
                 Registrar aprobación (MFA)
               </Boton>
             )}
@@ -373,7 +376,7 @@ export function Siweb() {
           Hay que crearlo en Siweb360
         </Boton>
         {res !== null && (
-          <pre className="mt-3 overflow-auto rounded-xl bg-fondo p-3 text-xs">
+          <pre className="mt-3 overflow-auto rounded-xl bg-fondo p-3 text-sm">
             {JSON.stringify(res, null, 2)}
           </pre>
         )}
@@ -393,7 +396,10 @@ export function Siweb() {
                 >
                   Copiar SKU
                 </Boton>
-                <Boton onClick={() => void run(() => post(`/api/admin/mapeo-siweb/tareas/${t.id}/hecha`))}>
+                <Boton
+                  variante="secundario"
+                  onClick={() => void run(() => post(`/api/admin/mapeo-siweb/tareas/${t.id}/hecha`))}
+                >
                   Hecho
                 </Boton>
               </span>
@@ -523,7 +529,11 @@ function StockSiweb() {
             onChange={(ev) => setConfirmacion(ev.target.value)}
             required
           />
-          <Boton type="submit" disabled={!sku.trim().startsWith('TEST-') || confirmacion !== 'SI'}>
+          <Boton
+            type="submit"
+            variante="secundario"
+            disabled={!sku.trim().startsWith('TEST-') || confirmacion !== 'SI'}
+          >
             Hacer la prueba
           </Boton>
         </form>
@@ -594,7 +604,7 @@ function VincularProveedor({ distribuidorId }: { distribuidorId: string }) {
     <div className="mt-1 flex flex-wrap items-center gap-2">
       <select
         aria-label="Proveedor de Siweb360"
-        className="min-h-11 rounded-xl border-2 border-marca px-2"
+        className="min-h-11 rounded-lg border-2 border-marca px-2"
         value={contactId}
         onChange={(e) => {
           setContactId(e.target.value);
@@ -608,7 +618,7 @@ function VincularProveedor({ distribuidorId }: { distribuidorId: string }) {
           </option>
         ))}
       </select>
-      <Boton disabled={!contactId} onClick={() => void vincular(false)}>
+      <Boton variante="secundario" disabled={!contactId} onClick={() => void vincular(false)}>
         Vincular proveedor
       </Boton>
       {pideConfirmar && (
@@ -665,7 +675,7 @@ export function Outbox() {
             )}
             {o.status === 'needs_reconciliation' && (
               <>
-                <p className="text-sm text-texto-muted">
+                <p className="text-sm text-texto-atenuado">
                   {o.proximaComprobacion
                     ? `Se volverá a comprobar en Siweb360 el ${fecha(o.proximaComprobacion)}.`
                     : 'Ya no se comprueba solo: decide tú.'}
@@ -681,6 +691,7 @@ export function Outbox() {
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Boton
+                    variante="secundario"
                     onClick={() =>
                       void run(() =>
                         post(`/api/admin/outbox/${o.id}/resolver`, {
@@ -774,7 +785,7 @@ function ConsumoAsistente() {
   });
   const { run, aviso } = useAccion();
   const [limite, setLimite] = useState('');
-  if (q.isLoading) return <Mensaje tipo="info">Cargando…</Mensaje>;
+  if (q.isLoading) return <Cargando />;
   if (!q.data)
     return (
       <Mensaje tipo="error">
@@ -800,7 +811,7 @@ function ConsumoAsistente() {
           aria-valuenow={Math.min(100, a.porcentaje)}
           aria-label="Consumo del mes"
         >
-          <div className="h-4 w-full overflow-hidden rounded-full bg-slate-200">
+          <div className="h-4 w-full overflow-hidden rounded-full bg-fondo-secundario">
             <div
               className={`h-4 ${a.estado === 'normal' ? 'bg-marca' : a.estado === 'aviso' ? 'bg-sustituir' : 'bg-noconforme'}`}
               style={{ width: `${Math.min(100, a.porcentaje)}%` }}
@@ -813,7 +824,7 @@ function ConsumoAsistente() {
           {a.costeEstimadoEur !== null && <> · coste estimado {a.costeEstimadoEur} €</>}
         </p>
         {a.ampliadoPor && (
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-texto-atenuado">
             Límite ampliado por {a.ampliadoPor}
             {a.ampliadoAt ? ` el ${fecha(a.ampliadoAt)}` : ''}.
           </p>
@@ -844,10 +855,10 @@ function ConsumoAsistente() {
       </Tarjeta>
       {q.data.historico.length > 0 && (
         <Tarjeta titulo="Meses anteriores">
-          <table className="w-full text-sm">
+          <table className="tabla">
             <thead>
-              <tr className="text-left">
-                <th className="py-1">Mes</th>
+              <tr>
+                <th>Mes</th>
                 <th>Tokens</th>
                 <th>Preguntas</th>
                 <th>Límite</th>
@@ -856,8 +867,8 @@ function ConsumoAsistente() {
             </thead>
             <tbody>
               {q.data.historico.map((m) => (
-                <tr key={m.mes} className="border-t">
-                  <td className="py-1">{m.mes}</td>
+                <tr key={m.mes}>
+                  <td>{m.mes}</td>
                   <td>{num(m.tokensEntrada + m.tokensSalida)}</td>
                   <td>{num(m.preguntas)}</td>
                   <td>{num(m.limiteEfectivo)}</td>

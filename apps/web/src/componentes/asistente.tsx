@@ -32,7 +32,7 @@ import {
 import { ApiError, get, post, put } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useFocusTrap } from '../lib/a11y';
-import { Boton } from './ui';
+import { Boton, Cargando } from './ui';
 
 /**
  * Asistente de consultas (specs/002-prescription-chat-assistant): botón «Preguntar» y panel lateral. Solo informa:
@@ -97,7 +97,7 @@ export function ProveedorAsistente({ children }: { children: ReactNode }) {
           type="button"
           data-testid="asistente-abrir"
           onClick={() => abrir({ tipo: 'general' })}
-          className="fixed bottom-4 right-4 z-40 flex min-h-12 items-center gap-2 rounded-full bg-marca px-5 font-semibold text-white shadow-lg hover:bg-marca-2 print:hidden"
+          className="fixed bottom-4 right-4 z-40 flex min-h-12 items-center gap-2 rounded-full border border-marca/40 bg-secundario px-5 text-sm font-semibold text-marca shadow-lg hover:border-marca print:hidden"
         >
           <MessageCircleQuestion aria-hidden className="h-5 w-5" />
           Preguntar
@@ -220,22 +220,22 @@ function PanelAsistente({
       aria-modal="true"
       aria-label="Asistente de consultas"
       data-testid="asistente-panel"
-      className="fixed inset-y-0 right-0 z-50 flex w-full flex-col bg-white shadow-2xl ring-1 ring-slate-300 sm:w-[28rem] dark:bg-superficie dark:ring-superficie-borde dark:text-texto"
+      className="fixed inset-y-0 right-0 z-50 flex w-full flex-col bg-superficie shadow-2xl ring-1 ring-borde-campo sm:w-[28rem]"
     >
-      <header className="flex items-center gap-2 bg-marca px-4 py-3 text-white">
+      <header className="flex items-center gap-2 border-b border-borde bg-menu px-4 py-3 text-marca">
         <MessageCircleQuestion aria-hidden className="h-6 w-6" />
         <h2 className="flex-1 text-lg font-bold">Asistente de consultas</h2>
         <Link
           to="/asistente/historico"
           onClick={onCerrar}
-          className="flex min-h-11 items-center rounded-lg px-3 text-sm underline hover:bg-marca-2"
+          className="flex min-h-11 items-center rounded-lg px-3 text-sm underline hover:bg-fondo"
         >
           Historial
         </Link>
         {mensajes.length > 0 && (
           <button
             type="button"
-            className="min-h-11 rounded-lg px-3 text-sm underline hover:bg-marca-2"
+            className="min-h-11 rounded-lg px-3 text-sm underline hover:bg-fondo"
             onClick={nueva}
           >
             Nueva conversación
@@ -244,18 +244,18 @@ function PanelAsistente({
         <button
           type="button"
           aria-label="Cerrar el asistente"
-          className="flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-marca-2"
+          className="flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-fondo"
           onClick={onCerrar}
         >
           <X aria-hidden className="h-5 w-5" />
         </button>
       </header>
       {contexto.tipo === 'linea' && (
-        <p className="border-b bg-pedir-bg px-4 py-2 text-sm text-marca-2">
+        <p className="border-b border-borde bg-pedir-bg px-4 py-2 text-sm text-marca">
           Preguntas sobre {contexto.etiqueta ?? 'una línea de la receta'}.
         </p>
       )}
-      <p className="border-b bg-sustituir-bg px-4 py-2 text-sm">
+      <p className="border-b border-borde bg-sustituir-bg px-4 py-2 text-sm text-sustituir">
         Solo explica las reglas: no decide ni autoriza nada. <strong>No escribas datos del cliente</strong>{' '}
         (nombre, teléfono, DNI o dirección).
       </p>
@@ -269,7 +269,7 @@ function PanelAsistente({
                 <li key={e}>
                   <button
                     type="button"
-                    className="min-h-11 w-full rounded-xl bg-fondo px-3 py-2 text-left ring-1 ring-marca/30 hover:bg-pedir-bg"
+                    className="min-h-11 w-full rounded-lg bg-fondo px-3 py-2 text-left ring-1 ring-marca/30 hover:bg-pedir-bg"
                     onClick={() => void enviar(e)}
                   >
                     {e}
@@ -281,10 +281,8 @@ function PanelAsistente({
         )}
         {mensajes.map((m, i) => (
           <div key={i} className="space-y-2">
-            <p className="ml-8 rounded-2xl rounded-tr-sm bg-marca px-3 py-2 text-white">{m.pregunta}</p>
-            {m.estado === 'cargando' && (
-              <p className="animate-pulse text-slate-600">Buscando en las reglas…</p>
-            )}
+            <p className="ml-8 rounded-xl rounded-tr-sm bg-secundario px-3 py-2 text-texto">{m.pregunta}</p>
+            {m.estado === 'cargando' && <Cargando texto="Buscando en las reglas…" />}
             {m.estado === 'error' && (
               <ErrorAsistente code={m.error?.code ?? ''} mensaje={m.error?.mensaje ?? ''} />
             )}
@@ -308,7 +306,7 @@ function PanelAsistente({
       </div>
 
       <form
-        className="flex items-end gap-2 border-t p-3"
+        className="flex items-end gap-2 border-t border-borde p-3"
         onSubmit={(e) => {
           e.preventDefault();
           void enviar(texto);
@@ -383,9 +381,7 @@ export function Respuesta({
         : 'bg-fondo';
   return (
     <div className="mr-4 space-y-2" data-testid="asistente-respuesta" data-tipo={i.tipo ?? ''}>
-      <p
-        className={`whitespace-pre-wrap rounded-2xl rounded-tl-sm px-3 py-2 ring-1 ring-slate-200 ${estilo}`}
-      >
+      <p className={`whitespace-pre-wrap rounded-xl rounded-tl-sm px-3 py-2 ring-1 ring-borde ${estilo}`}>
         {i.texto}
       </p>
       {onElegir && i.candidatos && i.candidatos.length > 0 && (
@@ -397,7 +393,7 @@ export function Respuesta({
                 <button
                   type="button"
                   data-testid="asistente-candidato"
-                  className="min-h-11 w-full rounded-xl bg-superficie px-3 py-2 text-left text-texto ring-1 ring-marca/30 hover:bg-pedir-bg dark:bg-superficie-elevada dark:ring-white/10 dark:hover:bg-pedir-bg/20 cursor-pointer"
+                  className="min-h-11 w-full rounded-lg bg-superficie px-3 py-2 text-left text-texto ring-1 ring-marca/30 hover:bg-pedir-bg cursor-pointer"
                   onClick={() => onElegir?.(c)}
                 >
                   {c.nombre}
@@ -451,7 +447,7 @@ function Valoracion({
         <button
           type="button"
           aria-pressed={valor === 'util'}
-          className={`inline-flex min-h-11 items-center gap-1 rounded-full px-3 ring-1 ring-slate-300 dark:ring-white/10 ${valor === 'util' ? 'bg-dispensar-bg font-semibold text-dispensar dark:bg-dispensar-bg/40' : 'bg-superficie text-texto'}`}
+          className={`inline-flex min-h-11 items-center gap-1 rounded-full px-3 ring-1 ring-borde-campo ${valor === 'util' ? 'bg-dispensar-bg font-semibold text-dispensar' : 'bg-superficie text-texto'}`}
           onClick={() => void enviar('util')}
         >
           <ThumbsUp aria-hidden className="h-4 w-4" /> Útil
@@ -459,7 +455,7 @@ function Valoracion({
         <button
           type="button"
           aria-pressed={valor === 'incorrecta'}
-          className={`inline-flex min-h-11 items-center gap-1 rounded-full px-3 ring-1 ring-slate-300 dark:ring-white/10 ${valor === 'incorrecta' ? 'bg-noconforme-bg font-semibold text-noconforme dark:bg-noconforme-bg/40' : 'bg-superficie text-texto'}`}
+          className={`inline-flex min-h-11 items-center gap-1 rounded-full px-3 ring-1 ring-borde-campo ${valor === 'incorrecta' ? 'bg-noconforme-bg font-semibold text-noconforme' : 'bg-superficie text-texto'}`}
           onClick={() => setComentando(true)}
         >
           <ThumbsDown aria-hidden className="h-4 w-4" /> Incorrecta
@@ -486,10 +482,10 @@ function Valoracion({
         </form>
       )}
       {valor && !comentando && (
-        <p className="mt-1 text-xs text-slate-600">Gracias: tu valoración queda guardada.</p>
+        <p className="mt-1 text-sm text-texto-atenuado">Gracias: tu valoración queda guardada.</p>
       )}
       {error && (
-        <p role="alert" className="mt-1 text-xs text-noconforme">
+        <p role="alert" className="mt-1 text-sm text-noconforme">
           No se ha podido guardar la valoración.
         </p>
       )}
@@ -516,68 +512,58 @@ export function TablaComparativaCriterios({
 }) {
   if (!comparativa || comparativa.length === 0) return null;
   return (
-    <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-superficie-borde shadow-xs">
+    <div className="overflow-x-auto rounded-xl border border-borde shadow-xs">
       <table
-        className="w-full text-left text-xs text-texto dark:text-slate-200"
+        className="tabla"
         data-testid="tabla-comparativa-sustitucion"
         aria-label="Comparativa de criterios de sustitución"
       >
         <thead>
-          <tr className="border-b border-slate-200 bg-slate-50 font-bold text-marca dark:bg-black/30 dark:text-acento dark:border-superficie-borde">
-            <th scope="col" className="p-2.5">
-              Criterio
-            </th>
-            <th scope="col" className="p-2.5">
-              Prescrito
-            </th>
-            <th scope="col" className="p-2.5">
-              Candidato
-            </th>
-            <th scope="col" className="p-2.5 text-center">
+          <tr>
+            <th scope="col">Criterio</th>
+            <th scope="col">Prescrito</th>
+            <th scope="col">Candidato</th>
+            <th scope="col" className="text-center">
               Estado
             </th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-200 dark:divide-superficie-borde">
+        <tbody>
           {comparativa.map((c) => (
             <tr
               key={c.criterio}
               className={
                 c.estado === 'aviso'
-                  ? 'bg-amber-50/60 dark:bg-sustituir-bg/20'
+                  ? 'bg-sustituir-bg'
                   : c.coincide
-                    ? 'bg-white dark:bg-superficie'
-                    : 'bg-noconforme-bg/40 dark:bg-noconforme-bg/20'
+                    ? 'bg-superficie'
+                    : 'bg-noconforme-bg/40'
               }
             >
-              <td className="p-2.5 font-semibold text-texto dark:text-slate-100">
+              <td className="font-semibold">
                 {c.criterio}
-                {c.detalle && (
-                  <p className="text-[10px] font-normal text-slate-500 dark:text-slate-400 mt-0.5">
-                    {c.detalle}
-                  </p>
-                )}
+                {c.detalle && <p className="text-sm font-normal text-texto-atenuado mt-0.5">{c.detalle}</p>}
               </td>
-              <td className="p-2.5 text-texto dark:text-slate-200">{c.prescrito}</td>
-              <td className="p-2.5 text-texto dark:text-slate-200">{c.candidato}</td>
-              <td className="p-2.5 text-center">
+              <td>{c.prescrito}</td>
+              <td>{c.candidato}</td>
+              <td className="text-center">
                 {c.estado === 'aviso' ? (
                   <span
-                    className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900 dark:bg-sustituir/30 dark:text-sustituir"
+                    className="inline-flex items-center gap-1 rounded-md bg-sustituir-bg px-2 py-0.5 text-xs font-bold text-sustituir"
                     title={c.detalle ?? 'Aviso: comprobar ficha técnica'}
                   >
                     ⚠ Aviso
                   </span>
                 ) : c.coincide ? (
                   <span
-                    className="inline-flex items-center gap-1 rounded-md bg-dispensar-bg px-2 py-0.5 text-[11px] font-bold text-dispensar dark:bg-dispensar-bg/30"
+                    className="inline-flex items-center gap-1 rounded-md bg-dispensar-bg px-2 py-0.5 text-xs font-bold text-dispensar"
                     title={c.detalle ?? 'Cumple el requisito normativo'}
                   >
                     ✓ Coincide
                   </span>
                 ) : (
                   <span
-                    className="inline-flex items-center gap-1 rounded-md bg-noconforme-bg px-2 py-0.5 text-[11px] font-bold text-noconforme dark:bg-noconforme-bg/30"
+                    className="inline-flex items-center gap-1 rounded-md bg-noconforme-bg px-2 py-0.5 text-xs font-bold text-noconforme"
                     title={c.detalle ?? 'Discrepancia reglamentaria'}
                   >
                     ✗ Discrepancia
@@ -625,13 +611,13 @@ export function TarjetaSimulacion({ s }: { s: SimulacionGuardada }) {
       )}
       {Object.keys(s.supuestos).length > 0 && (
         <details className="ml-7 mt-1 text-sm">
-          <summary className="cursor-pointer text-marca-2">Datos supuestos</summary>
+          <summary className="cursor-pointer text-marca">Datos supuestos</summary>
           <pre className="mt-1 whitespace-pre-wrap rounded bg-superficie border border-borde p-2 text-xs text-texto">
             {JSON.stringify(s.supuestos, null, 2)}
           </pre>
         </details>
       )}
-      <p className="ml-7 mt-1 text-xs text-texto-muted dark:text-slate-400">
+      <p className="ml-7 mt-1 text-sm text-texto-atenuado">
         Simulación: no se ha guardado ninguna receta. Reglas {s.reglaVersion}.
       </p>
     </section>
@@ -641,7 +627,7 @@ export function TarjetaSimulacion({ s }: { s: SimulacionGuardada }) {
 function TarjetaMotor({ r, version }: { r: NonNullable<IntercambioDto['resultadoMotor']>; version: string }) {
   return (
     <section
-      className="rounded-xl border-l-4 border-marca-2 bg-superficie p-3 ring-1 ring-slate-200 dark:ring-white/10 text-texto"
+      className="rounded-xl border-l-4 border-marca bg-superficie p-3 ring-1 ring-borde text-texto"
       aria-label="Resultado de la aplicación"
       data-testid="asistente-motor"
     >
@@ -665,7 +651,7 @@ function TarjetaMotor({ r, version }: { r: NonNullable<IntercambioDto['resultado
           ))}
         </ul>
       )}
-      <p className="ml-7 mt-1 text-xs text-slate-600">
+      <p className="ml-7 mt-1 text-sm text-texto-atenuado">
         Reglas{' '}
         <span title={version} className="break-all">
           {versionCorta(version)}
@@ -697,7 +683,7 @@ function Fuentes({ fuentes }: { fuentes: FuenteCitada[] }) {
   };
   return (
     <div>
-      <p className="text-sm font-bold text-marca dark:text-acento">Fuentes oficiales citadas</p>
+      <p className="text-sm font-bold text-marca">Fuentes oficiales citadas</p>
       <ul className="mt-1.5 flex flex-wrap gap-2">
         {fuentes.map((f) => (
           <li key={f.fuenteId}>
@@ -707,30 +693,30 @@ function Fuentes({ fuentes }: { fuentes: FuenteCitada[] }) {
               aria-expanded={abierta === f.fuenteId}
               className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 py-1 text-sm font-medium transition-all cursor-pointer ${
                 abierta === f.fuenteId
-                  ? 'bg-marca text-white dark:bg-acento dark:text-texto shadow-xs ring-2 ring-marca'
-                  : 'bg-white text-marca ring-1 ring-marca/30 hover:bg-pedir-bg dark:bg-superficie dark:text-acento dark:ring-superficie-borde dark:hover:bg-pedir-bg/20'
+                  ? 'bg-accion text-sobre-accion shadow-xs ring-2 ring-marca'
+                  : 'bg-superficie text-marca ring-1 ring-marca/30 hover:bg-pedir-bg'
               }`}
               onClick={() => void abrir(f)}
             >
               <BookOpen aria-hidden className="h-4 w-4 shrink-0" />
               <span>{f.titulo}</span>
-              <span className="text-xs opacity-75">({f.version})</span>
+              <span className="text-sm opacity-75">({f.version})</span>
             </button>
           </li>
         ))}
       </ul>
       {abierta && (
-        <div className="mt-2.5 rounded-xl bg-white p-3.5 text-sm ring-1 ring-slate-200/80 shadow-xs dark:bg-superficie dark:ring-superficie-borde">
+        <div className="mt-2.5 rounded-xl bg-superficie p-3.5 text-sm ring-1 ring-borde shadow-xs">
           {fallo && <p className="text-noconforme">No se ha podido abrir la fuente.</p>}
-          {!fallo && !fragmento && <p className="animate-pulse text-slate-500">Abriendo la fuente…</p>}
+          {!fallo && !fragmento && <Cargando texto="Abriendo la fuente…" />}
           {fragmento && (
             <>
               {!fragmento.versionVigente && (
-                <p className="mb-2 rounded-lg bg-sustituir-bg/80 p-2 text-xs font-semibold text-sustituir dark:bg-sustituir-bg/30">
+                <p className="mb-2 rounded-lg bg-sustituir-bg/80 p-2 text-sm font-semibold text-sustituir">
                   Esta fuente ha cambiado desde que se dio la respuesta: se muestra la versión actual.
                 </p>
               )}
-              <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-slate-50 p-2.5 font-mono text-xs text-texto select-text dark:bg-black/30 dark:text-slate-200">
+              <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-fondo p-2.5 font-mono text-sm text-texto select-text">
                 {fragmento.contenido}
               </pre>
             </>

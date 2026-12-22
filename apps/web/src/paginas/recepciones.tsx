@@ -15,7 +15,7 @@ import { prepararPagina } from '../lib/imagen';
 import { EstadoBusqueda, ListaResultados } from '../componentes/estado-busqueda';
 import { Pagina } from '../componentes/layout';
 import { TablaRecepciones } from './recepciones-tabla';
-import { Boton, Campo, Cargando, Etiqueta, Info, Mensaje, Tarjeta } from '../componentes/ui';
+import { ACCIONES_FIJAS, Boton, Campo, Cargando, claseBoton, Etiqueta, Info, Mensaje, Tarjeta } from '../componentes/ui';
 import { AvisoCosteProveedor } from './aviso-coste-proveedor';
 
 interface LineaRecepcion {
@@ -379,7 +379,7 @@ export function Recepciones() {
       <Tarjeta titulo="Nueva recepción">
         {modo === 'elegir' && (
           <div className="flex flex-col gap-3">
-            <p className="text-slate-700">
+            <p className="text-texto">
               Lee el albarán o la factura para rellenar los datos y proponer las líneas con su lote y
               caducidad, o regístrala a mano.
             </p>
@@ -392,7 +392,7 @@ export function Recepciones() {
               </Boton>
             </div>
             {sinLector && (
-              <p className="text-sm text-slate-600">
+              <p className="text-sm text-texto-atenuado">
                 La lectura de documentos no está configurada: registra la recepción a mano.
               </p>
             )}
@@ -403,7 +403,7 @@ export function Recepciones() {
             {modo === 'albaran' && (
               <div className="flex flex-wrap items-center gap-3">
                 <label
-                  className={`inline-flex items-center gap-2 rounded-xl bg-marca px-5 py-3 font-semibold text-white dark:text-mmx-noche ${leyendo ? 'pointer-events-none opacity-60' : 'cursor-pointer'}`}
+                  className={`${claseBoton(leido ? 'secundario' : 'principal')} ${leyendo ? 'pointer-events-none opacity-60' : ''}`}
                 >
                   {leyendo ? (
                     <Loader2 aria-hidden className="h-5 w-5 animate-spin" />
@@ -503,7 +503,7 @@ export function Recepciones() {
                   />
                 </div>
                 {prov.data && !prov.data.siwebDisponible && (
-                  <p className="text-xs text-slate-600">
+                  <p className="text-sm text-texto-atenuado">
                     Proveedores de Siweb360 no disponibles ahora: se proponen los ya usados en la app.
                   </p>
                 )}
@@ -575,6 +575,8 @@ export function RecepcionDetalle() {
   const [busqueda, setBusqueda] = useState('');
   const [sel, setSel] = useState<{ cn: string; nombre: string } | null>(null);
   const [l, setL] = useState(LINEA_VACIA);
+  // Una sola acción principal: añadir mientras hay una línea a medias (o ninguna); si no, finalizar.
+  const lineaAMedias = !!sel || !!l.nombre.trim();
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<{ t: 'ok' | 'error' | 'aviso'; m: string } | null>(null);
   const [usadas, setUsadas] = useState<Set<number>>(new Set());
@@ -893,7 +895,7 @@ export function RecepcionDetalle() {
                     <OpcionesIva valor={l.ivaPct} automatico={l.tipo === 'producto'} />
                   </select>
                   {l.ivaPct && !IVAS.includes(l.ivaPct) && (
-                    <span className="text-xs text-noconforme">{ivaNoValido(l.ivaPct)}</span>
+                    <span className="text-sm text-noconforme">{ivaNoValido(l.ivaPct)}</span>
                   )}
                 </label>
               </div>
@@ -903,25 +905,30 @@ export function RecepcionDetalle() {
                 onCambio={(c) => setL({ ...l, actualizarStock: c.stock, actualizarPrecio: c.precio })}
               />
               {msg && <Mensaje tipo={msg.t}>{msg.m}</Mensaje>}
-              <Boton className="mt-3" onClick={() => void anadir()}>
-                Añadir línea
-              </Boton>
+              <div className={ACCIONES_FIJAS}>
+                <Boton
+                  variante={lineaAMedias || !r.lineas.length ? 'principal' : 'secundario'}
+                  onClick={() => void anadir()}
+                >
+                  Añadir línea
+                </Boton>
+              </div>
             </Tarjeta>
           )}
           <Tarjeta titulo={`Líneas (${r.lineas.length})`}>
             <div className="overflow-x-auto">
-              <table className="w-full text-xs">
+              <table className="tabla">
                 <thead>
-                  <tr className="text-left text-[11px] uppercase text-slate-600">
-                    <th className="p-2">Producto</th>
-                    <th className="px-1">Lote · Cad.</th>
-                    <th className="px-1 text-right">Uds.</th>
-                    <th className="px-1 text-right">Precio</th>
-                    <th className="px-1 text-right">Dto.</th>
-                    <th className="px-1 text-right">Subtotal</th>
-                    <th className="px-1 text-right">IVA · RE</th>
-                    <th className="px-1 text-right">Total</th>
-                    <th className="px-2">Stock · Precio</th>
+                  <tr>
+                    <th>Producto</th>
+                    <th>Lote · Cad.</th>
+                    <th className="text-right">Uds.</th>
+                    <th className="text-right">Precio</th>
+                    <th className="text-right">Dto.</th>
+                    <th className="text-right">Subtotal</th>
+                    <th className="text-right">IVA · RE</th>
+                    <th className="text-right">Total</th>
+                    <th>Stock · Precio</th>
                     {abierta && <th />}
                   </tr>
                 </thead>
@@ -943,6 +950,7 @@ export function RecepcionDetalle() {
             {abierta && (
               <Boton
                 className="mt-4"
+                variante={lineaAMedias || !r.lineas.length ? 'secundario' : 'principal'}
                 disabled={!r.lineas.length || r.lineas.some((x) => x.faltan.length)}
                 onClick={async () => {
                   try {
@@ -967,7 +975,7 @@ export function RecepcionDetalle() {
               </Boton>
             )}
             {abierta && r.lineas.some((x) => x.faltan.length) && (
-              <p className="mt-2 text-sm text-slate-600">
+              <p className="mt-2 text-sm text-texto-atenuado">
                 Para finalizar, completa lo que falta en las líneas (pulsa el lápiz para modificarlas).
               </p>
             )}
@@ -993,7 +1001,7 @@ function Casillas({
   disabled?: boolean;
 }) {
   return (
-    <div className={`flex ${compacto ? 'flex-col gap-1 text-xs' : 'mt-3 flex-wrap gap-4 text-sm'}`}>
+    <div className={`flex ${compacto ? 'flex-col gap-1 text-sm' : 'mt-3 flex-wrap gap-4 text-sm'}`}>
       <label className="flex items-center gap-2" title={AY.actualizarStock}>
         <input
           type="checkbox"
@@ -1073,9 +1081,9 @@ export function SkuSiweb({
     }
   };
   return (
-    <span className="mt-1 block text-xs">
+    <span className="mt-1 block text-sm">
       {x.siwebSku ? (
-        <span className="text-slate-600">
+        <span className="text-texto-atenuado">
           SKU Siweb360: <span className="font-mono">{x.siwebSku}</span>
         </span>
       ) : (
@@ -1255,9 +1263,11 @@ function FilaLinea({
           </div>
           {msg && <Mensaje tipo="error">{msg}</Mensaje>}
           <div className="mt-2 flex gap-3">
-            <Boton onClick={() => void guardar()}>Guardar cambios</Boton>
+            <Boton variante="secundario" onClick={() => void guardar()}>
+              Guardar cambios
+            </Boton>
             <Boton
-              variante="secundario"
+              variante="contorno"
               onClick={() => {
                 setV(inicial());
                 setEditando(false);
@@ -1271,68 +1281,68 @@ function FilaLinea({
     );
   }
   return (
-    <tr className="border-t align-top">
-      <td className="min-w-[12rem] max-w-[22rem] p-2">
+    <tr className="align-top">
+      <td className="min-w-[12rem] max-w-[22rem]">
         <span className="line-clamp-2 text-sm" title={x.nombreFarmaco}>
           {x.nombreFarmaco}
         </span>
-        <span className="block text-xs text-slate-600">
+        <span className="block text-sm text-texto-atenuado">
           {[x.cn && `${CN} ${x.cn}`, x.principioActivoTxt, x.formaTxt].filter(Boolean).join(' · ')}
         </span>
         <SkuSiweb x={x} recepcionId={recepcionId} editable={editable} onCambio={onCambio} />
         {x.faltan.length > 0 && (
-          <span className="block text-xs text-noconforme">
+          <span className="block text-sm text-noconforme">
             Falta: {x.faltan.map((f) => NOMBRES_FALTAN[f] ?? f).join(', ')}
           </span>
         )}
         {x.ivaRevisar && (
-          <span className="block text-xs text-noconforme">{ivaNoValido(String(Number(x.ivaPct)))}</span>
+          <span className="block text-sm text-noconforme">{ivaNoValido(String(Number(x.ivaPct)))}</span>
         )}
         {x.avisos.map((a) => (
-          <span key={a.code} className="block text-xs text-sustituir">
+          <span key={a.code} className="block text-sm text-sustituir">
             {textoMotivo(a).titulo}
           </span>
         ))}
         {x.estado === 'PENDIENTE_ALTA_SIWEB' && (
-          <span className="block text-xs text-sustituir">
+          <span className="block text-sm text-sustituir">
             {x.tipo === 'producto'
               ? 'Pendiente: elige su SKU de Siweb360 para dar entrada al stock'
               : 'Pendiente de alta en Siweb360'}
           </span>
         )}
         {x.estado === 'ENCOLADA' && (
-          <span className="block text-xs text-texto-muted">Pendiente de envío a Siweb360</span>
+          <span className="block text-sm text-texto-atenuado">Pendiente de envío a Siweb360</span>
         )}
         {x.estado === 'SINCRONIZADA' && (
-          <span className="block text-xs text-dispensar">Enviado a Siweb360</span>
+          <span className="block text-sm text-dispensar">Enviado a Siweb360</span>
         )}
         {x.estado === 'ERROR' && (
-          <span className="block text-xs text-noconforme">
+          <span className="block text-sm text-noconforme">
             No se ha podido enviar a Siweb360: revísalo en Pendientes, «Envíos a Siweb360 en revisión»
           </span>
         )}
-        {msg && <span className="block text-xs text-noconforme">{msg}</span>}
+        {msg && <span className="block text-sm text-noconforme">{msg}</span>}
       </td>
-      <td className="whitespace-nowrap px-1">
+      <td className="whitespace-nowrap">
         <span className="font-mono">{x.lote ?? '—'}</span>
-        <span className="block text-xs">{fecha(x.caducidad)}</span>
+        <span className="block text-sm">{fecha(x.caducidad)}</span>
       </td>
-      <td className="px-1 text-right">{x.unidades}</td>
-      <td className="whitespace-nowrap px-1 text-right">{eur(x.precioBruto ?? x.precioNetoCompra)}</td>
-      <td className="px-1 text-right">
+      <td className="text-right">{x.unidades}</td>
+      <td className="whitespace-nowrap text-right">{eur(x.precioBruto ?? x.precioNetoCompra)}</td>
+      <td className="text-right">
         {x.descuentoPct && Number(x.descuentoPct) > 0 ? `${importeLegible(x.descuentoPct)} %` : '—'}
       </td>
-      <td className="whitespace-nowrap px-1 text-right">{eur(subtotal)}</td>
-      <td className="whitespace-nowrap px-1 text-right text-xs">
+      <td className="whitespace-nowrap text-right">{eur(subtotal)}</td>
+      <td className="whitespace-nowrap text-right text-sm">
         {x.ivaPct ? `${Number(x.ivaPct)} %` : '—'}
         {x.rePct && Number(x.rePct) > 0 ? (
           <span className="block">RE {importeLegible(x.rePct)} %</span>
         ) : null}
         {x.ivaOrigen && (
-          <span className="block whitespace-normal text-texto-muted">{ORIGEN_IVA[x.ivaOrigen]}</span>
+          <span className="block whitespace-normal text-texto-atenuado">{ORIGEN_IVA[x.ivaOrigen]}</span>
         )}
       </td>
-      <td className="whitespace-nowrap px-1 text-right font-semibold">{eur(total)}</td>
+      <td className="whitespace-nowrap text-right font-semibold">{eur(total)}</td>
       <td className="px-2">
         <Casillas
           compacto
@@ -1506,33 +1516,33 @@ function CabeceraRecepcion({ r, onCambio }: { r: Recepcion; onCambio: () => void
       <Tarjeta titulo="Datos del documento">
         <dl className="grid gap-2 text-sm sm:grid-cols-3">
           <div>
-            <dt className="text-slate-600">Distribuidor</dt>
+            <dt className="text-texto-atenuado">Distribuidor</dt>
             <dd className="font-semibold">{r.distribuidor ?? '—'}</dd>
           </div>
           <div>
-            <dt className="text-slate-600">Nº de albarán o factura</dt>
+            <dt className="text-texto-atenuado">Nº de albarán o factura</dt>
             <dd className="font-semibold">{r.albaran ?? '—'}</dd>
           </div>
           <div>
-            <dt className="text-slate-600">Régimen</dt>
+            <dt className="text-texto-atenuado">Régimen</dt>
             <dd className="font-semibold">
               {r.regimen === 'nacional' ? 'Solo IVA' : 'IVA + recargo de equivalencia'}
             </dd>
           </div>
           <div>
-            <dt className="text-slate-600">Fecha de emisión (compra)</dt>
+            <dt className="text-texto-atenuado">Fecha de emisión (compra)</dt>
             <dd className="font-semibold">{fecha(r.fechaCompra)}</dd>
           </div>
           <div>
-            <dt className="text-slate-600">Fecha de recepción</dt>
+            <dt className="text-texto-atenuado">Fecha de recepción</dt>
             <dd className="font-semibold">{fecha(r.fechaRecepcion)}</dd>
           </div>
           <div>
-            <dt className="text-slate-600">Estado</dt>
+            <dt className="text-texto-atenuado">Estado</dt>
             <dd className="font-semibold">
               {r.estado}
               {r.syncEstado && (
-                <span className="block text-xs font-normal">
+                <span className="block text-sm font-normal">
                   Siweb360: {TEXTO_SYNC[r.syncEstado] ?? r.syncEstado}
                 </span>
               )}
@@ -1663,11 +1673,15 @@ function CabeceraRecepcion({ r, onCambio }: { r: Recepcion; onCambio: () => void
       )}
       {msg && <Mensaje tipo="error">{msg}</Mensaje>}
       <div className="mt-3 flex gap-3">
-        <Boton disabled={duplicados.length > 0 && !confirmar} onClick={() => void guardar()}>
+        <Boton
+          variante="secundario"
+          disabled={duplicados.length > 0 && !confirmar}
+          onClick={() => void guardar()}
+        >
           {abierta ? 'Guardar' : 'Guardar corrección'}
         </Boton>
         <Boton
-          variante="secundario"
+          variante="contorno"
           onClick={() => {
             setEditando(false);
             setDuplicados([]);
@@ -1689,7 +1703,7 @@ function HistorialCorrecciones({ correcciones }: { correcciones: Correccion[] })
       <ul className="mt-2 flex flex-col gap-2">
         {correcciones.map((c) => (
           <li key={c.at} className="rounded-lg bg-fondo p-2">
-            <span className="text-slate-600">
+            <span className="text-texto-atenuado">
               {new Date(c.at).toLocaleString('es-ES', { timeZone: 'Europe/Madrid' })}
             </span>
             {c.motivo && <span> · {c.motivo}</span>}
@@ -1751,7 +1765,7 @@ function LeerDocumento({
         </span>
       }
     >
-      <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border-2 border-marca px-4 py-2 font-semibold text-marca">
+      <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-secundario px-4 py-2 text-sm font-semibold text-marca">
         <FileText aria-hidden className="h-5 w-5" />{' '}
         {leyendo
           ? 'Leyendo el documento… (hasta un minuto)'
@@ -1784,13 +1798,15 @@ function LeerDocumento({
               </Mensaje>
             )}
           {lec.lineas.length === 0 && (
-            <p className="text-sm text-slate-600">No se han encontrado líneas de producto en el documento.</p>
+            <p className="text-sm text-texto-atenuado">
+              No se han encontrado líneas de producto en el documento.
+            </p>
           )}
           <ul className="flex flex-col gap-2">
             {lec.lineas.map((x, i) => (
               <li
                 key={i}
-                className={`flex flex-wrap items-center justify-between gap-2 rounded-lg p-2 ring-1 text-texto ${usadas.has(i) ? 'bg-dispensar-bg ring-dispensar dark:bg-dispensar-bg/40' : 'bg-superficie ring-slate-200 dark:ring-white/10'}`}
+                className={`flex flex-wrap items-center justify-between gap-2 rounded-lg p-2 ring-1 text-texto ${usadas.has(i) ? 'bg-dispensar-bg ring-dispensar' : 'bg-superficie ring-borde'}`}
               >
                 <span className="text-sm">
                   <strong>{x.descripcion ?? '(sin descripción)'}</strong>
@@ -1808,7 +1824,7 @@ function LeerDocumento({
                     <span className="text-sustituir">No se ha encontrado el medicamento en CIMAVet</span>
                   )}
                 </span>
-                <Boton variante={usadas.has(i) ? 'secundario' : 'principal'} onClick={() => onUsar(x, i)}>
+                <Boton variante={usadas.has(i) ? 'contorno' : 'secundario'} onClick={() => onUsar(x, i)}>
                   {usadas.has(i) ? 'Copiar de nuevo' : 'Revisar y añadir'}
                 </Boton>
               </li>
@@ -1838,12 +1854,12 @@ function VisorDocumento({ documento }: { documento: { url: string; pdf: boolean;
   const cambiar = (d: number) => setZoom((z) => Math.min(300, Math.max(50, z + d)));
   return (
     <div
-      className="flex flex-col gap-2 rounded-2xl bg-superficie p-3.5 shadow-sm border border-slate-200/90 dark:border-white/10 dark:shadow-md text-texto lg:sticky lg:top-4"
+      className="flex flex-col gap-2 rounded-xl bg-superficie p-3.5 shadow-xs border border-borde text-texto lg:sticky lg:top-[calc(var(--altura-cabecera)+16px)]"
       data-testid="visor-albaran"
     >
       <div className="flex items-center gap-2">
         <span className="font-semibold">Documento</span>
-        <span className="ml-auto text-sm text-slate-600">{zoom} %</span>
+        <span className="ml-auto text-sm text-texto-atenuado">{zoom} %</span>
         <Boton variante="secundario" aria-label="Alejar" onClick={() => cambiar(-25)}>
           <ZoomOut aria-hidden className="h-4 w-4" />
         </Boton>
@@ -1856,7 +1872,7 @@ function VisorDocumento({ documento }: { documento: { url: string; pdf: boolean;
           {Array.from({ length: total }, (_, i) => i + 1).map((n) => (
             <Boton
               key={n}
-              variante={n === pagina ? 'principal' : 'secundario'}
+              variante={n === pagina ? 'secundario' : 'contorno'}
               aria-pressed={n === pagina}
               onClick={() => setPagina(n)}
             >
@@ -1871,10 +1887,10 @@ function VisorDocumento({ documento }: { documento: { url: string; pdf: boolean;
             key={zoom}
             title="Albarán"
             src={`${q.data.src}#zoom=${zoom}`}
-            className="h-[75vh] lg:h-[calc(100vh-6rem)] w-full rounded-lg border"
+            className="h-[75vh] lg:h-[calc(100vh-11rem)] w-full rounded-lg border"
           />
         ) : (
-          <div className="h-[75vh] lg:h-[calc(100vh-6rem)] overflow-auto rounded-lg border">
+          <div className="h-[75vh] lg:h-[calc(100vh-11rem)] overflow-auto rounded-lg border">
             <img
               src={q.data.src}
               alt={total > 1 ? `Albarán, página ${pagina}` : 'Albarán'}
@@ -1883,7 +1899,7 @@ function VisorDocumento({ documento }: { documento: { url: string; pdf: boolean;
           </div>
         )
       ) : (
-        <p className="animate-pulse text-sm text-slate-600">Cargando el documento…</p>
+        <Cargando texto="Cargando el documento…" />
       )}
     </div>
   );

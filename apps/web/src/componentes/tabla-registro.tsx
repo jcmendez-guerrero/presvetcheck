@@ -17,9 +17,9 @@ import { Boton, Campo, Mensaje, Tarjeta } from './ui';
 
 const POR_PAGINA = 100;
 const CN = /^\d{6,7}$/;
-const ACCIONES = 'sticky left-0 bg-superficie p-1';
+const ACCIONES = 'sticky left-0 bg-superficie';
 const BOTON_FILA =
-  'inline-flex min-h-9 min-w-9 cursor-pointer items-center justify-center rounded-lg text-marca hover:bg-pedir-bg dark:hover:bg-pedir-bg/20';
+  'inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg text-marca hover:bg-pedir-bg';
 
 /** Filas de la página. Memorizado: escribir en un filtro no vuelve a pintarlas hasta que cambia el resultado. */
 const Filas = memo(function Filas({
@@ -42,7 +42,7 @@ const Filas = memo(function Filas({
         const cn = String(fila[iCn] ?? '').trim();
         const nombre = String(fila[iNombre] ?? '') || `fila ${i + 1}`;
         return (
-          <tr key={i} className="border-t border-borde">
+          <tr key={i}>
             <td className={`${ACCIONES} whitespace-nowrap`}>
               <button
                 type="button"
@@ -66,7 +66,7 @@ const Filas = memo(function Filas({
               )}
             </td>
             {fila.map((v, j) => (
-              <td key={j} className="whitespace-nowrap p-1">
+              <td key={j} className="whitespace-nowrap">
                 {v}
               </td>
             ))}
@@ -142,11 +142,11 @@ export function TablaRegistro({ tabla, desde, hasta }: { tabla: Tabla; desde: st
         )}
       </div>
       <div ref={marco} className="max-h-[60vh] overflow-auto">
-        <table className="text-xs">
+        <table className="tabla">
           <caption className="sr-only">
             {tabla.nombre}. Pulsa una cabecera para ordenar; debajo de cada una hay un filtro.
           </caption>
-          <thead className="sticky top-0 z-20 border-b border-borde bg-superficie text-texto">
+          <thead className="sticky top-0 z-20 border-b border-borde bg-superficie">
             <tr>
               <th scope="col" className={ACCIONES}>
                 Acciones
@@ -157,12 +157,12 @@ export function TablaRegistro({ tabla, desde, hasta }: { tabla: Tabla; desde: st
                   <th
                     key={i}
                     scope="col"
-                    className="whitespace-nowrap p-1 text-left align-bottom"
+                    className="whitespace-nowrap align-bottom"
                     aria-sort={sentido === 'asc' ? 'ascending' : sentido ? 'descending' : 'none'}
                   >
                     <button
                       type="button"
-                      className="min-h-9 cursor-pointer font-semibold hover:underline"
+                      className="cursor-pointer uppercase tracking-wide hover:underline"
                       onClick={() => {
                         setOrden({ columna: i, sentido: sentido === 'asc' ? 'desc' : 'asc' });
                         irA(1);
@@ -177,12 +177,12 @@ export function TablaRegistro({ tabla, desde, hasta }: { tabla: Tabla; desde: st
             <tr>
               <td className={ACCIONES} />
               {tabla.columnas.map((c, i) => (
-                <td key={i} className="p-1">
+                <td key={i} className="px-1.5 py-1">
                   <input
                     type="search"
                     aria-label={`Filtrar por ${c}`}
                     placeholder="Filtrar"
-                    className="min-h-9 w-full min-w-24 rounded-lg border border-borde bg-superficie px-2 text-texto"
+                    className="min-h-11 w-full min-w-24 rounded-lg border px-2"
                     value={filtros.porColumna[i] ?? ''}
                     onChange={(e) =>
                       cambiar({ ...filtros, porColumna: { ...filtros.porColumna, [i]: e.target.value } })
@@ -217,7 +217,7 @@ export function TablaRegistro({ tabla, desde, hasta }: { tabla: Tabla; desde: st
       )}
       <div role="status" className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center">
         {copiada && (
-          <span className="rounded-xl bg-mmx-noche px-5 py-3 font-semibold text-white shadow-lg">
+          <span className="rounded-xl bg-texto px-5 py-3 font-semibold text-superficie shadow-lg">
             Fila copiada
           </span>
         )}

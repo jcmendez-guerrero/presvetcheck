@@ -40,12 +40,12 @@ export function Ayuda() {
       norm(document.getElementById(s.id)?.textContent ?? '').includes(norm(q)),
   );
   return (
-    <Pagina titulo="Ayuda">
-      <p className="text-texto-muted dark:text-slate-300">
-        Cómo funciona cada parte de la app. Pulsa una sección o busca una palabra.
-      </p>
-      <label className="flex max-w-md items-center gap-2 rounded-xl border border-borde bg-superficie px-3.5 text-texto shadow-2xs focus-within:ring-2 focus-within:ring-dorado">
-        <Search aria-hidden className="h-5 w-5 text-marca dark:text-acento shrink-0" />
+    <Pagina
+      titulo="Ayuda"
+      descripcion="Cómo funciona cada parte de la app. Pulsa una sección o busca una palabra."
+    >
+      <label className="flex max-w-md items-center gap-2 rounded-xl border border-borde bg-superficie px-3.5 text-texto shadow-xs focus-within:ring-2 focus-within:ring-dorado">
+        <Search aria-hidden className="h-5 w-5 text-marca shrink-0" />
         <input
           aria-label="Buscar en la ayuda"
           className="min-h-11 flex-1 bg-transparent text-texto placeholder:text-texto-atenuado outline-none"
@@ -59,7 +59,7 @@ export function Ayuda() {
           <a
             key={s.id}
             href={`#${s.id}`}
-            className="rounded-full bg-superficie px-3.5 py-1.5 text-sm font-medium text-marca dark:text-acento border border-marca/30 dark:border-white/10 hover:bg-fondo transition-colors"
+            className="inline-flex min-h-11 items-center rounded-full bg-superficie px-3.5 py-1.5 text-sm font-medium text-marca border border-marca/30 hover:bg-fondo transition-colors"
           >
             {s.titulo}
           </a>
@@ -71,15 +71,13 @@ export function Ayuda() {
             key={s.id}
             id={s.id}
             hidden={!visibles.includes(s)}
-            className="scroll-mt-4 rounded-2xl bg-superficie p-6 shadow-xs border border-slate-200/90 dark:border-white/10 dark:shadow-[0_4px_24px_-4px_rgba(0,0,0,0.45)] text-texto"
+            className="scroll-mt-4 rounded-xl bg-superficie p-6 shadow-xs border border-borde text-texto"
           >
-            <h2 className="text-xl font-bold text-marca dark:text-acento">{s.titulo}</h2>
+            <h2 className="text-xl font-bold text-marca">{s.titulo}</h2>
             {s.contenido}
           </section>
         ))}
-        {!visibles.length && (
-          <p className="text-texto-muted dark:text-slate-400">No hay ninguna sección con «{q}».</p>
-        )}
+        {!visibles.length && <p className="text-texto-atenuado">No hay ninguna sección con «{q}».</p>}
       </div>
     </Pagina>
   );

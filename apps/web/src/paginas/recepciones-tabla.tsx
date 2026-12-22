@@ -57,8 +57,7 @@ const NOMBRE_RANGO: Record<(typeof RANGOS)[number][0], string> = {
 };
 
 const AVISO_RANGO = 'La fecha "hasta" no puede ser anterior a "desde"';
-const CLASE_CONTROL =
-  'min-h-11 rounded-xl border border-borde bg-superficie px-3 text-base text-texto dark:bg-superficie dark:border-borde dark:text-texto';
+const CLASE_CONTROL = 'min-h-11 rounded-lg border border-borde-campo bg-superficie px-3 text-base text-texto';
 
 /** Cambios en la dirección: `undefined` quita el parámetro. */
 type Cambios = { [K in keyof FiltrosRecepciones]?: FiltrosRecepciones[K] | undefined };
@@ -166,12 +165,12 @@ export function TablaRecepciones() {
             ))}
           </select>
         </label>
-        <fieldset className="flex flex-col gap-1 text-sm lg:row-span-2">
+        <fieldset className="grid grid-cols-2 content-start gap-x-3 text-sm lg:row-span-2">
           <legend className="mb-1">
             <Etiqueta texto="Estado" />
           </legend>
           {(Object.keys(ESTADO_RECEPCION) as EstadoRecepcion[]).map((e) => (
-            <label key={e} className="flex min-h-8 items-center gap-2">
+            <label key={e} className="flex items-center gap-2">
               <input
                 type="checkbox"
                 value={e}
@@ -181,7 +180,7 @@ export function TablaRecepciones() {
               {ESTADO_RECEPCION[e].texto}
             </label>
           ))}
-          <span className="text-xs text-texto-atenuado dark:text-texto-muted">
+          <span className="col-span-2 text-sm text-texto-atenuado">
             Sin marcar: todas menos las descartadas
           </span>
         </fieldset>
@@ -222,22 +221,22 @@ export function TablaRecepciones() {
       {d && d.total > 0 && (
         <>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="tabla">
               <caption className="sr-only">
                 Recepciones de mercancía. Pulsa una cabecera para ordenar; pulsa una fila para abrirla.
               </caption>
               <thead>
-                <tr className="border-b border-borde text-left">
+                <tr>
                   {COLUMNAS.map(([c, titulo]) => (
                     <th
                       key={c}
                       scope="col"
-                      className="whitespace-nowrap py-2 pr-3"
+                      className="whitespace-nowrap"
                       aria-sort={c === orden ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
                     >
                       <button
                         type="button"
-                        className="font-semibold hover:underline"
+                        className="cursor-pointer uppercase tracking-wide hover:underline"
                         onClick={() => ordenar(c)}
                       >
                         {titulo} <span aria-hidden>{c === orden ? (dir === 'asc' ? '↑' : '↓') : '↕'}</span>
@@ -246,25 +245,25 @@ export function TablaRecepciones() {
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-borde">
+              <tbody>
                 {d.filas.map((r) => {
                   const est = ESTADO_RECEPCION[r.estado];
                   return (
                     <tr
                       key={r.id}
-                      className="cursor-pointer hover:bg-pedir-bg dark:hover:bg-pedir-bg/20"
+                      className="cursor-pointer"
                       onClick={() => void navegar({ to: '/recepciones/$id', params: { id: r.id } })}
                     >
-                      <td className="py-2 pr-3">
+                      <td>
                         <Link to="/recepciones/$id" params={{ id: r.id }} className="text-marca underline">
                           {r.albaran ?? 'Sin albarán'}
                         </Link>
                       </td>
-                      <td className="py-2 pr-3">{r.proveedor}</td>
-                      <td className="whitespace-nowrap py-2 pr-3">{fecha(r.fechaRecepcion)}</td>
-                      <td className="whitespace-nowrap py-2 pr-3">{fecha(r.fechaCompra)}</td>
-                      <td className="whitespace-nowrap py-2 pr-3">{fecha(diaMadrid(r.registradaAt))}</td>
-                      <td className={`whitespace-nowrap py-2 pr-3 ${est.atencion ? 'font-semibold' : ''}`}>
+                      <td>{r.proveedor}</td>
+                      <td className="whitespace-nowrap">{fecha(r.fechaRecepcion)}</td>
+                      <td className="whitespace-nowrap">{fecha(r.fechaCompra)}</td>
+                      <td className="whitespace-nowrap">{fecha(diaMadrid(r.registradaAt))}</td>
+                      <td className={`whitespace-nowrap ${est.atencion ? 'font-semibold' : ''}`}>
                         {est.atencion && (
                           <AlertTriangle aria-hidden className="mr-1 inline h-4 w-4 align-text-bottom" />
                         )}

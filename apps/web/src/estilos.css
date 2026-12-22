@@ -3,6 +3,8 @@
 @import '@fontsource-variable/bricolage-grotesque';
 
 @custom-variant dark (&:where(.dark, .dark *));
+@custom-variant baja (@media (max-height: 575px));
+@custom-variant amplia (@media (min-width: 640px) and (min-height: 576px));
 
 /*
  * Sistema de Diseño Oficial Mundo Mascotix (SPEC §2.1 y Manual de Identidad Visual)
@@ -21,24 +23,23 @@
   --color-mmx-dorado: #e3a857; /* Seguridad / MFA */
 
   /* ── Capa 2: Tokens Semánticos Globales (Modo Claro por Defecto) ── */
-  --color-fondo: #f4f8f9;
+  --color-fondo: #f2f8f9;
   --color-fondo-secundario: #e9f2f4;
   --color-superficie: #ffffff;
-  --color-superficie-elevada: #ffffff;
+  --color-menu: #ffffff; /* Menú lateral y cabecera */
   --color-borde: #e2e8f0;
-  --color-borde-marca: rgb(1 101 129 / 18%);
-  --color-superficie-borde: rgb(96 171 184 / 22%);
+  --color-borde-campo: #6f787d; /* Contorno de campos: ≥ 3:1 */
 
   /* Textos calibrados para WCAG 2.1 AA (≥ 4.5:1 sobre superficie/fondo) */
   --color-texto: #002028; /* Ratio 16.97:1 sobre blanco */
-  --color-texto-muted: #1f5d6e; /* Ratio 7.37:1 sobre blanco (reemplaza #2f8198) */
   --color-texto-atenuado: #475569; /* Ratio 5.68:1 sobre blanco / fondo */
 
   /* Colores de acción y botones */
-  --color-marca: #016581;
-  --color-marca-hover: #015167; /* Ratio con blanco: 8.41:1 */
-  --color-marca-apoyo: #1f5d6e; /* Calibrado para contraste ≥ 4.5:1 */
-  --color-marca-2: #1f5d6e; /* Compatibilidad con vistas previas */
+  --color-marca: #016581; /* Títulos, iconos y enlaces */
+  --color-accion: #016581; /* Botón principal */
+  --color-accion-hover: #015167;
+  --color-sobre-accion: #ffffff;
+  --color-secundario: #d4f3fe; /* Botón secundario y opción elegida */
   --color-acento: #60abb8;
 
   /* ── Capa 3: Estados Regulatorios (SPEC §2.1) ── */
@@ -63,44 +64,47 @@
 
 :root {
   color-scheme: light;
+  --altura-cabecera: 56px;
 }
 
 /* ── Modo Oscuro Calibrado (Inspirado en la referencia interna) ── */
-.dark {
-  color-scheme: dark;
-  --color-fondo: #00161c; /* Lienzo azul noche profundo */
-  --color-fondo-secundario: #001e26;
-  --color-superficie: #00252f; /* Tarjeta visible y elevada */
-  --color-superficie-elevada: #003340; /* Tarjeta flotante / modal / desplegable */
-  --color-borde: rgb(255 255 255 / 10%);
-  --color-borde-marca: rgb(96 171 184 / 30%);
-  --color-superficie-borde: rgb(96 171 184 / 35%);
+/* Solo en pantalla: los impresos salen iguales, en negro sobre blanco, se imprima desde el tema que se imprima. */
+@media screen {
+  .dark {
+    color-scheme: dark;
+    --color-fondo: #00171d; /* Lienzo azul noche profundo */
+    --color-fondo-secundario: #001e26;
+    --color-superficie: #042630; /* Tarjeta visible y elevada */
+    --color-menu: #002028;
+    --color-borde: rgb(255 255 255 / 10%);
+    --color-borde-campo: #7e9da8;
 
-  /* Textos en modo oscuro calibrados (≥ 4.5:1 sobre superficie #00252f) */
-  --color-texto: #f2f8f9; /* Ratio 14.99:1 sobre superficie */
-  --color-texto-muted: #94a3b8; /* Ratio 6.27:1 sobre superficie */
-  --color-texto-atenuado: #8193a8; /* Ratio 5.11:1 sobre superficie */
+    /* Textos en modo oscuro calibrados (≥ 4.5:1 sobre superficie #042630) */
+    --color-texto: #e2f2f7; /* Ratio 13.8:1 sobre superficie */
+    --color-texto-atenuado: #9bb8c2; /* Ratio 7.6:1 sobre superficie */
 
-  /* Colores de marca y acciones en modo oscuro */
-  --color-marca: #60abb8; /* Acento turquesa vivo */
-  --color-marca-hover: #74bdc9;
-  --color-marca-apoyo: #60abb8;
-  --color-marca-2: #60abb8;
-  --color-acento: #60abb8;
+    /* Colores de marca y acciones en modo oscuro */
+    --color-marca: #4cc3e6; /* Títulos, iconos y enlaces */
+    --color-accion: #016581;
+    --color-accion-hover: #017494;
+    --color-sobre-accion: #e2f6ff;
+    --color-secundario: #052c36;
+    --color-acento: #60abb8;
 
-  /* Ajustes semánticos oscuros (todos ≥ 4.5:1) */
-  --color-dispensar: #6ee7b7;
-  --color-dispensar-bg: #064e3b;
-  --color-sustituir: #fcd34d;
-  --color-sustituir-bg: #451a03;
-  --color-noconforme: #fca5a5;
-  --color-noconforme-bg: #450a0a;
-  --color-psicotropo: #d8b4fe;
-  --color-psicotropo-bg: #3b0764;
-  --color-pedir: #60abb8;
-  --color-pedir-bg: #003644;
-  --color-dorado: #e3a857; /* En oscuro: ratio 7.08:1 sobre superficie */
-  --color-dorado-bg: #3c2a05;
+    /* Ajustes semánticos oscuros (todos ≥ 4.5:1) */
+    --color-dispensar: #6ee7b7;
+    --color-dispensar-bg: #064e3b;
+    --color-sustituir: #fcd34d;
+    --color-sustituir-bg: #451a03;
+    --color-noconforme: #fca5a5;
+    --color-noconforme-bg: #450a0a;
+    --color-psicotropo: #d8b4fe;
+    --color-psicotropo-bg: #3b0764;
+    --color-pedir: #60abb8;
+    --color-pedir-bg: #003644;
+    --color-dorado: #e3a857; /* En oscuro: ratio 7.08:1 sobre superficie */
+    --color-dorado-bg: #3c2a05;
+  }
 }
 
 html,
@@ -112,9 +116,11 @@ body {
     color 0.2s ease;
 }
 
-/* Regla WCAG 2.2 Focus Not Obscured: garantiza que ningún campo enfocado quede tapado por barras adhesivas */
+/* Regla WCAG 2.2 Focus Not Obscured: garantiza que ningún campo enfocado quede tapado por barras adhesivas.
+   --altura-banda la mide y la pone `Bandas` (sustitución y psicótropo). */
 html {
-  scroll-padding-top: calc(var(--altura-cabecera, 64px) + var(--altura-banda, 0px) + 16px);
+  scroll-padding-top: calc(var(--altura-cabecera) + var(--altura-banda, 0px) + 16px);
+  scroll-padding-bottom: 80px; /* Barra de acciones de los formularios largos */
 }
 
 h1,
@@ -127,53 +133,67 @@ h3 {
 button,
 a.boton,
 select,
-input[type='checkbox'] + span,
+label:has(> input[type='checkbox'], > input[type='radio']),
 [role='button'] {
   min-height: 44px;
 }
 
-/* Soporte accesible de controles de formulario para modos claro y oscuro */
-input,
-select,
-textarea {
-  color: var(--color-texto);
-  background-color: var(--color-superficie);
-  border-color: var(--color-borde);
+button {
+  min-width: 44px;
 }
 
-.dark input,
-.dark select,
-.dark textarea {
-  color: var(--color-texto);
-  background-color: var(--color-superficie);
-  border-color: var(--color-borde);
+/* Colores de los campos. En la capa base, para que las clases de cada campo (error, «Revisar») les ganen. */
+@layer base {
+  input,
+  select,
+  textarea {
+    color: var(--color-texto);
+    background-color: var(--color-superficie);
+    border-color: var(--color-borde-campo);
+    accent-color: var(--color-marca);
+  }
+
+  input[type='file']::file-selector-button {
+    background-color: var(--color-secundario);
+    color: var(--color-marca);
+    border: 0;
+    border-radius: 0.5rem;
+    padding: 0.35rem 0.75rem;
+    margin-right: 0.75rem;
+    cursor: pointer;
+    font-weight: 600;
+  }
 }
 
-.dark select option {
-  background-color: var(--color-superficie);
-  color: var(--color-texto);
-}
+/* Tablas de datos: las utilidades de cada tabla (alineación, relleno, columna fija) ganan a esta clase */
+@layer components {
+  .tabla {
+    width: 100%;
+    text-align: left;
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+  }
 
-input[type='file'] {
-  color: var(--color-texto);
-  background-color: var(--color-superficie);
-}
+  .tabla th {
+    padding: 0.625rem 0.75rem;
+    color: var(--color-texto-atenuado);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
 
-input[type='file']::file-selector-button {
-  background-color: var(--color-fondo-secundario);
-  color: var(--color-texto);
-  border: 1px solid var(--color-borde);
-  border-radius: 0.5rem;
-  padding: 0.35rem 0.75rem;
-  margin-right: 0.75rem;
-  cursor: pointer;
-  font-weight: 500;
-}
+  .tabla td {
+    padding: 0.625rem 0.75rem;
+  }
 
-.dark input[type='file']::file-selector-button {
-  background-color: var(--color-superficie-elevada);
-  color: var(--color-texto);
-  border: 1px solid var(--color-borde);
+  .tabla tbody tr {
+    border-top: 1px solid var(--color-borde);
+  }
+
+  .tabla tbody tr:hover {
+    background-color: var(--color-fondo);
+  }
 }
 
 /* Anillo de foco accesible con Dorado de seguridad */
@@ -185,43 +205,6 @@ input[type='file']::file-selector-button {
 /* Utilidad para garantizar el margen perimetral del logotipo (altura de la letra «M») */
 .logo-clearspace {
   padding: clamp(0.75rem, 2vw, 1.25rem);
-}
-
-/* Utilidades de elevación visual y profundidad de tarjetas */
-.tarjeta-elevada {
-  background-color: var(--color-superficie);
-  border: 1px solid var(--color-borde);
-  box-shadow:
-    0 1px 3px 0 rgb(0 0 0 / 0.06),
-    0 1px 2px -1px rgb(0 0 0 / 0.06);
-}
-
-.dark .tarjeta-elevada {
-  border: 1px solid rgb(255 255 255 / 0.1);
-  border-top-color: rgb(255 255 255 / 0.15);
-  box-shadow: 0 4px 24px -4px rgba(0, 0, 0, 0.45);
-}
-
-.tarjeta-elevada-hover {
-  transition:
-    transform 0.15s ease,
-    box-shadow 0.15s ease,
-    border-color 0.15s ease;
-}
-
-.tarjeta-elevada-hover:hover {
-  box-shadow:
-    0 10px 25px -5px rgb(0 0 0 / 0.1),
-    0 8px 10px -6px rgb(0 0 0 / 0.1);
-  border-color: var(--color-superficie-borde);
-}
-
-.dark .tarjeta-elevada-hover:hover {
-  border-color: rgb(96 171 184 / 0.5);
-  border-top-color: rgb(96 171 184 / 0.7);
-  box-shadow:
-    0 12px 32px -4px rgba(0, 0, 0, 0.65),
-    0 0 16px -2px rgba(96, 171 184, 0.15);
 }
 
 /* Respeto a usuarios con sensibilidad al movimiento */

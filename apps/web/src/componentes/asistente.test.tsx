@@ -133,7 +133,7 @@ describe('TarjetaSimulacion', () => {
 
     const html = renderToString(<TarjetaSimulacion s={simulacion} />);
     expect(html).toContain('⚠ Aviso');
-    expect(html).toContain('bg-amber-100');
+    expect(html).toContain('bg-sustituir-bg');
     expect(html).toContain('Indicación no especificada en receta');
   });
 });

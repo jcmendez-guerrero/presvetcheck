@@ -21,6 +21,11 @@ export function useFocusTrap(
   alCerrar?: () => void,
 ) {
   const elementoPrevioRef = useRef<HTMLElement | null>(null);
+  // En una referencia: si `alCerrar` cambia en cada dibujado, la trampa no se rehace ni se mueve el foco al escribir.
+  const alCerrarRef = useRef(alCerrar);
+  useEffect(() => {
+    alCerrarRef.current = alCerrar;
+  });
 
   useEffect(() => {
     if (!activo || !contenedorRef.current) return;
@@ -52,9 +57,9 @@ export function useFocusTrap(
     const timer = setTimeout(enfocarPrimero, 10);
 
     const manejarTeclado = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && alCerrar) {
+      if (e.key === 'Escape' && alCerrarRef.current) {
         e.preventDefault();
-        alCerrar();
+        alCerrarRef.current();
         return;
       }
 
@@ -92,5 +97,5 @@ export function useFocusTrap(
       // Restituir el foco de forma limpia
       elementoPrevioRef.current?.focus?.();
     };
-  }, [activo, alCerrar, contenedorRef]);
+  }, [activo, contenedorRef]);
 }

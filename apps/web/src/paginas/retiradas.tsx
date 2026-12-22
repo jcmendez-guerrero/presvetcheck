@@ -11,7 +11,7 @@ import {
 } from '@mmx/shared';
 import { Pagina } from '../componentes/layout';
 import { CampoEscaneo } from '../componentes/escaner';
-import { Boton, Campo, Cargando, Etiqueta, Mensaje, Tarjeta } from '../componentes/ui';
+import { ACCIONES_FIJAS, Boton, Campo, Cargando, Etiqueta, Mensaje, Tarjeta } from '../componentes/ui';
 import { ApiError, get, post } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { AYUDA_RETIRADA as AY } from '../lib/ayudas';
@@ -322,7 +322,7 @@ export function NuevaRetirada() {
                 value={l.unidades}
                 onChange={(e) => cambiar(l.clave, { unidades: e.target.value })}
               />
-              <label className="flex flex-col gap-1">
+              <label className="flex flex-col gap-1 text-sm">
                 <Etiqueta texto="Motivo" info={AY.motivo} />
                 <select
                   className={SELECT}
@@ -350,7 +350,7 @@ export function NuevaRetirada() {
                 value={l.nota}
                 onChange={(e) => cambiar(l.clave, { nota: e.target.value })}
               />
-              <label className="flex flex-col gap-1">
+              <label className="flex flex-col gap-1 text-sm">
                 <Etiqueta
                   texto={l.motivo === 'DEVOLUCION_PROVEEDOR' ? 'Proveedor (obligatorio)' : 'Proveedor'}
                   info={AY.proveedor}
@@ -408,7 +408,7 @@ export function NuevaRetirada() {
       </div>
       <Campo etiqueta="Nota del albarán (opcional)" value={nota} onChange={(e) => setNota(e.target.value)} />
       {error && <Mensaje tipo="error">{error}</Mensaje>}
-      <div>
+      <div className={ACCIONES_FIJAS}>
         <Boton cargando={enviando} onClick={() => void confirmar()}>
           Confirmar retirada
         </Boton>
@@ -451,7 +451,7 @@ export function Retiradas() {
         <div className="grid gap-3 sm:grid-cols-3">
           {campo('desde', 'Desde', 'date')}
           {campo('hasta', 'Hasta', 'date')}
-          <label className="flex flex-col gap-1">
+          <label className="flex flex-col gap-1 text-sm">
             <Etiqueta texto="Motivo" />
             <select
               className={SELECT}
@@ -479,21 +479,21 @@ export function Retiradas() {
         <Mensaje tipo="info">No hay retiradas con estos filtros.</Mensaje>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="border-b border-borde text-left">
+          <table className="tabla">
+            <thead>
               <tr>
-                <th className="p-2">Albarán</th>
-                <th className="p-2">Fecha</th>
-                <th className="p-2">Motivos</th>
-                <th className="p-2">Proveedores</th>
-                <th className="p-2">Líneas</th>
-                <th className="p-2">Estado</th>
+                <th>Albarán</th>
+                <th>Fecha</th>
+                <th>Motivos</th>
+                <th>Proveedores</th>
+                <th>Líneas</th>
+                <th>Estado</th>
               </tr>
             </thead>
             <tbody>
               {q.data.map((r) => (
-                <tr key={r.id} className="border-b border-borde">
-                  <td className="p-2">
+                <tr key={r.id}>
+                  <td>
                     <Link
                       to="/retiradas/$id"
                       params={{ id: r.id }}
@@ -503,11 +503,11 @@ export function Retiradas() {
                       {r.numero}
                     </Link>
                   </td>
-                  <td className="p-2">{fecha(r.fecha)}</td>
-                  <td className="p-2">{r.motivos.map((m) => TEXTO_MOTIVO_RETIRADA[m]).join(', ')}</td>
-                  <td className="p-2">{r.proveedores.join(', ')}</td>
-                  <td className="p-2">{r.lineas}</td>
-                  <td className="p-2">
+                  <td>{fecha(r.fecha)}</td>
+                  <td>{r.motivos.map((m) => TEXTO_MOTIVO_RETIRADA[m]).join(', ')}</td>
+                  <td>{r.proveedores.join(', ')}</td>
+                  <td>{r.lineas}</td>
+                  <td>
                     {r.estado === 'anulada'
                       ? 'Anulada'
                       : r.pendienteSiweb
