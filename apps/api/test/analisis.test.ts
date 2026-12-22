@@ -1,0 +1,439 @@
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import ExcelJS from 'exceljs';
+import { and, desc, eq } from 'drizzle-orm';
+import {
+  auditEvent,
+  dispensacion,
+  distribuidor,
+  importacion,
+  propietario,
+  receta,
+  recepcion,
+  recepcionLinea,
+  salidaImportada,
+  veterinario,
+} from '@mmx/db';
+import {
+  Actividad,
+  BLOQUES_ANALISIS,
+  Localidades,
+  MovimientosAnalisis,
+  type BloqueAnalisis,
+} from '@mmx/shared';
+import { claveLocalidad } from '@mmx/reports';
+import { api, entorno, type Entorno } from './entorno';
+
+/** Panel de análisis (specs/026). Periodos propios para no mezclarse con la demostración. Todo es inventado. */
+const P = 'desde=2025-06-01&hasta=2025-06-30';
+/** Cinco clientes, veterinarios y centros distintos. */
+const GRANDE = 'desde=2025-03-01&hasta=2025-03-31';
+const ROTO = 'desde=2024-03-01&hasta=2024-03-31';
+let E: Entorno;
+
+const ver = (ruta: string, q = P, u: Parameters<typeof api>[1] = 'dev-veterinaria') =>
+  api(E.app, u, 'GET', `/api/analisis/${ruta}?${q}`);
+
+/** Datos del titular, del animal, de la receta, del veterinario y de su centro: no pueden salir por ningún lado. */
+const PRIVADO = {
+  nombre: 'ZZTITULAR',
+  movil: '699887766',
+  dni: '98765432M',
+  calle: 'ZZCALLE',
+  cp: '28901',
+  animal: 'ZZCHIP941',
+  rega: 'ZZREGA28',
+  numero: 'ZZRECETA77',
+  telVet: '911222333',
+  emailVet: 'zzvet@example.test',
+  dirVet: 'ZZDIRVET',
+  nombreVet: 'Vet Inventado',
+  colegiado: '28/777',
+  centro: 'Clínica Inventada',
+};
+const sinPrivados = (texto: string) => {
+  for (const v of Object.values(PRIVADO)) expect(texto.toLowerCase()).not.toContain(v.toLowerCase());
+};
+
+async function hoja(res: { rawPayload: Buffer }): Promise<(string | number)[][]> {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(res.rawPayload as unknown as Parameters<typeof wb.xlsx.load>[0]);
+  const filas: (string | number)[][] = [];
+  wb.worksheets[0]!.eachRow((r) => filas.push((r.values as (string | number)[]).slice(1)));
+  return filas;
+}
+
+beforeAll(async () => {
+  E = await entorno({ config: { ANALYTICS_DASHBOARD: 'enabled' } });
+  const { db, cipher: c } = E.deps;
+  const [vet] = await db
+    .insert(veterinario)
+    .values({
+      nombre: 'Vet Inventado',
+      numColegiado: '28/777',
+      colegio: 'Madrid',
+      clinica: 'Clínica Inventada',
+      telefono: PRIVADO.telVet,
+      email: PRIVADO.emailVet,
+      direccion: PRIVADO.dirVet,
+    })
+    .returning();
+  const titular = (i: number, localidad = 'Getafe') => ({
+    nombreEnc: c.encrypt(`${PRIVADO.nombre} ${i}`),
+    movilEnc: c.encrypt(PRIVADO.movil),
+    dniEnc: c.encrypt(`${PRIVADO.dni}${i}`),
+    direccionEnc: c.encrypt(`${PRIVADO.calle} ${i}, ${PRIVADO.cp} ${localidad}`),
+  });
+  const salida = {
+    canal: 'presencial',
+    cn: '570016',
+    nombreFarmaco: 'Clavubay de prueba',
+    lote: 'AN-1',
+    unidades: 2,
+    metodoCaptura: 'manual',
+    empleado: 'e',
+    fechaVenta: new Date('2025-06-10T10:00:00Z'),
+  };
+  const nuevaReceta = async (extra: object = {}) =>
+    (
+      await db
+        .insert(receta)
+        .values({
+          tipo: 'papel',
+          numero: PRIVADO.numero,
+          veterinarioId: vet!.id,
+          numColegiado: '28/777',
+          animalIdentificacion: PRIVADO.animal,
+          rega: PRIVADO.rega,
+          creadaPor: 'e',
+          ...extra,
+        })
+        .returning()
+    )[0]!.id;
+
+  // Cuatro titulares con ficha y uno solo en la confirmación cifrada de la receta: cinco en Getafe.
+  const props = await db
+    .insert(propietario)
+    .values([1, 2, 3, 4].map((i) => titular(i)))
+    .returning();
+  for (const p of props)
+    await db.insert(dispensacion).values({
+      ...salida,
+      conReceta: true,
+      especieTxt: 'Perro',
+      recetaId: await nuevaReceta(),
+      propietarioId: p.id,
+    });
+  await db.insert(dispensacion).values({
+    ...salida,
+    conReceta: true,
+    especieTxt: 'Gato',
+    recetaId: await nuevaReceta({
+      confirmacion: {
+        _cifrado: true,
+        titular: {
+          nombre: c.encrypt(`${PRIVADO.nombre} 5`),
+          telefono: c.encrypt(PRIVADO.movil),
+          dni: c.encrypt(`${PRIVADO.dni}5`),
+          direccion: c.encrypt(`${PRIVADO.calle}, ${PRIVADO.cp} Getafe`),
+        },
+      },
+    }),
+  });
+  await db.insert(dispensacion).values({ ...salida, conReceta: false, unidades: 1 });
+
+  const [imp] = await db
+    .insert(importacion)
+    .values({ tipo: 'salidas', fichero: 'a.csv', sha256: 'analisis-a', filas: 1, creadaPor: 'e' })
+    .returning();
+  const t = titular(6, 'Leganés');
+  await db.insert(salidaImportada).values({
+    importacionId: imp!.id,
+    fila: 1,
+    fecha: '2025-06-20',
+    plantilla: 'A',
+    nombreFarmaco: 'Importado de prueba',
+    unidades: 1,
+    unidadesTexto: '1 caja 20 comprimidos',
+    numeroReceta: PRIVADO.numero,
+    veterinario: 'Vet Inventado',
+    numColegiado: '28/777',
+    propietarioNombreEnc: t.nombreEnc,
+    propietarioMovilEnc: t.movilEnc,
+    propietarioDniEnc: t.dniEnc,
+    propietarioDireccionEnc: t.direccionEnc,
+  });
+
+  const [dist] = await db.insert(distribuidor).values({ nombre: 'Distribuidora Análisis' }).returning();
+  const [rec] = await db
+    .insert(recepcion)
+    .values({
+      distribuidorId: dist!.id,
+      albaran: 'AN-1',
+      fechaCompra: '2025-06-02',
+      fechaRecepcion: '2025-06-03',
+      empleado: 'e',
+    })
+    .returning();
+  await db.insert(recepcionLinea).values({
+    recepcionId: rec!.id,
+    numero: 1,
+    cn: '570016',
+    nombreFarmaco: 'Clavubay de prueba',
+    lote: 'AN-1',
+    caducidad: '2027-06-30',
+    unidades: 30,
+    origenDatos: 'manual',
+    empleado: 'e',
+  } as typeof recepcionLinea.$inferInsert);
+  await db.update(recepcion).set({ estado: 'FINALIZADA' }).where(eq(recepcion.id, rec!.id));
+
+  for (const i of [11, 12, 13, 14, 15]) {
+    const [v] = await db
+      .insert(veterinario)
+      .values({
+        nombre: `${PRIVADO.nombreVet} ${i}`,
+        numColegiado: `28/7770${i}`,
+        colegio: 'Madrid',
+        clinica: `${PRIVADO.centro} ${i}`,
+        direccion: `${PRIVADO.dirVet} ${i}, Alcobendas`,
+      })
+      .returning();
+    const [p] = await db.insert(propietario).values(titular(i)).returning();
+    await db.insert(dispensacion).values({
+      ...salida,
+      conReceta: true,
+      especieTxt: 'Perro',
+      recetaId: await nuevaReceta({ veterinarioId: v!.id, numColegiado: `28/7770${i}` }),
+      propietarioId: p!.id,
+      fechaVenta: new Date('2025-03-10T10:00:00Z'),
+    });
+  }
+
+  // Un titular que no se puede descifrar, en otro periodo.
+  const [roto] = await db
+    .insert(propietario)
+    .values({ nombreEnc: c.encrypt(PRIVADO.nombre), direccionEnc: `v1:${PRIVADO.calle}` })
+    .returning();
+  await db.insert(dispensacion).values({
+    ...salida,
+    conReceta: false,
+    propietarioId: roto!.id,
+    fechaVenta: new Date('2024-03-10T10:00:00Z'),
+  });
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe('acceso y validación', () => {
+  const RUTAS = ['actividad', 'movimientos', 'localidades', 'descarga'];
+  const query = (r: string) => (r === 'descarga' ? `${P}&bloque=recetados` : P);
+
+  it.each(RUTAS)('%s: 401 sin sesión, 403 como empleado, 200 con los roles permitidos', async (r) => {
+    expect((await ver(r, query(r), null)).status).toBe(401);
+    expect((await ver(r, query(r), 'dev-empleado')).status).toBe(403);
+    for (const u of ['dev-veterinaria', 'dev-admin'] as const) {
+      const ok = await ver(r, query(r), u);
+      expect(ok.status).toBe(200);
+      expect(ok.res.headers['cache-control']).toBe('no-store');
+    }
+  });
+
+  it('interruptor apagado: 404 en todas, y la configuración pública lo dice', async () => {
+    const apagado = await entorno();
+    for (const r of RUTAS) {
+      const x = await api(apagado.app, 'dev-admin', 'GET', `/api/analisis/${r}?${query(r)}`);
+      expect(x.status).toBe(404);
+      expect(x.json.error.code).toBe('NO_ENCONTRADO');
+    }
+    const publica = (app: Entorno['app']) => api(app, null, 'GET', '/api/config/publica');
+    expect((await publica(apagado.app)).json.analisisHabilitado).toBe(false);
+    expect((await publica(E.app)).json.analisisHabilitado).toBe(true);
+  });
+
+  it.each([
+    ['fechas invertidas', 'desde=2025-06-30&hasta=2025-06-01'],
+    ['fecha futura', 'desde=2026-10-01&hasta=2026-10-15'],
+    ['fecha que no existe', 'desde=2025-02-30&hasta=2025-03-01'],
+    ['más de 5 años', 'desde=2020-06-30&hasta=2025-06-30'],
+    ['sin fechas', ''],
+    ['parámetro desconocido', `${P}&titular=x`],
+  ])('%s → 400', async (_n, q) => {
+    for (const r of ['actividad', 'movimientos', 'localidades'])
+      expect((await ver(r, q)).json?.error?.code).toBe('VALIDACION');
+  });
+
+  it.each([
+    ['actividad', 'localidadCentro=nombre-en-claro'],
+    ['actividad', 'centro=a1b2c3d4e5f60718'],
+    ['actividad', 'profesional=a1b2c3d4e5f60718'],
+    ['actividad', 'localidadCliente=a1b2c3d4e5f60718&medicamento=570016'],
+    ['actividad', 'localidadCliente=a1b2c3d4e5f60718&localidadCentro=a1b2c3d4e5f60718'],
+    ['descarga', 'bloque=recetados&localidadCentro=a1b2c3d4e5f60718&tipo=receta'],
+    ['descarga', 'bloque=profesionales'],
+    ['descarga', 'bloque=centros'],
+    ['movimientos', 'tipo=receta'],
+    ['localidades', 'medicamento=570016'],
+    ['descarga', 'bloque=localidades-clientes&medicamento=570016'],
+    ['descarga', 'bloque=movimientos&tipo=receta'],
+    ['descarga', 'bloque=inventado'],
+  ])('%s con %s → 400', async (r, q) => {
+    expect((await ver(r, `${P}&${q}`)).status).toBe(400);
+  });
+});
+
+describe('cifras', () => {
+  it('actividad: recetas, envases, e importada sin cantidad', async () => {
+    const a = Actividad.parse((await ver('actividad')).json);
+    expect(a.cifras).toMatchObject({
+      recetas: { actual: 6, anterior: null },
+      envasesDispensados: { actual: 11, anterior: null },
+      sinEnvases: { actual: 1 },
+    });
+    expect(a.masRecetados.filas.map((f) => [f.cn, f.valor])).toEqual([
+      ['570016', 5],
+      [null, 1],
+    ]);
+    expect(a.antibioticos).toEqual({ si: 5, total: 5, sinClasificar: 1 });
+    expect(a.especies.filas.map((f) => [f.nombre, f.valor])).toEqual([
+      ['Perro', 4],
+      ['Gato', 1],
+    ]);
+    expect(a.generadoAt).toBe('2026-10-14T10:00:00Z');
+  });
+
+  it('filtro de localidad: por cliente y por centro, en pantalla y en Excel', async () => {
+    const o = Localidades.parse((await ver('localidades', GRANDE)).json);
+    expect(o.centros.filas).toEqual([{ nombre: 'Alcobendas', valor: 5, porcentaje: 100 }]);
+    const casos = [
+      [`localidadCliente=${o.opciones.clientes[0]!.clave}`, 'Getafe', o.opciones.clientes],
+      [`localidadCentro=${o.opciones.centros[0]!.clave}`, 'Alcobendas', o.opciones.centros],
+    ] as const;
+    for (const [filtro, nombre, opciones] of casos) {
+      expect(opciones.map((x) => x.nombre)).toEqual([nombre]);
+      const r = await ver('actividad', `${GRANDE}&${filtro}`);
+      sinPrivados(r.res.body);
+      const a = Actividad.parse(r.json);
+      expect(a).toMatchObject({
+        meses: { desde: '2025-03-01', hasta: '2025-03-31' },
+        cifras: { recetas: { actual: 5, anterior: null } },
+        especies: { filas: [{ nombre: 'Perro', valor: 5 }] },
+      });
+      const f = await hoja((await ver('descarga', `${GRANDE}&${filtro}&bloque=especies`)).res);
+      expect(f[1]).toEqual(['Perro', 5, 100]);
+    }
+  });
+
+  it('localidad sin el mínimo o sin mes completo: 400 con su explicación, también al descargar', async () => {
+    // Cinco clientes de Getafe, pero un solo veterinario.
+    const filtro = `localidadCliente=${claveLocalidad('Getafe')}`;
+    for (const r of [
+      await ver('actividad', `${P}&${filtro}`),
+      await ver('descarga', `${P}&${filtro}&bloque=recetados`),
+    ]) {
+      expect(r.status).toBe(400);
+      expect(r.json.error.mensaje).toContain('datos suficientes');
+    }
+    const corto = await ver('actividad', `desde=2025-03-01&hasta=2025-03-20&${filtro}`);
+    expect(corto.status).toBe(400);
+    expect(corto.json.error.mensaje).toContain('mes completo');
+  });
+
+  it('movimientos y localidades', async () => {
+    const m = MovimientosAnalisis.parse((await ver('movimientos', `${P}&medicamento=570016`)).json);
+    expect(m.cifras.envasesRecibidos.actual).toBe(30);
+    expect(m.porMedicamento).toMatchObject([{ cn: '570016', recibidos: 30, dispensados: 11 }]);
+    expect(m.proveedores.filas).toMatchObject([{ nombre: 'Distribuidora Análisis', valor: 30 }]);
+    const l = Localidades.parse((await ver('localidades')).json);
+    // Un solo veterinario: ni la localidad de su centro ni la opción de filtrar por él.
+    expect(l.centros.filas).toEqual([]);
+    expect(l.opciones).toEqual({ clientes: [], centros: [] });
+    expect(l.clientes).toMatchObject({
+      filas: [{ nombre: 'Getafe', valor: 5, porcentaje: 100 }],
+      otras: null,
+      ocultas: true,
+      cobertura: null,
+    });
+  });
+});
+
+describe('descargas', () => {
+  const ultima = async () =>
+    (
+      await E.deps.db
+        .select()
+        .from(auditEvent)
+        .where(and(eq(auditEvent.accion, 'exportar_analisis')))
+        .orderBy(desc(auditEvent.seq))
+        .limit(1)
+    )[0];
+
+  it.each(Object.keys(BLOQUES_ANALISIS) as BloqueAnalisis[])('%s: Excel y auditoría', async (bloque) => {
+    const r = await ver('descarga', `${P}&bloque=${bloque}`);
+    expect(r.status).toBe(200);
+    expect(r.res.headers['content-type']).toContain('spreadsheetml');
+    expect((await hoja(r.res)).length).toBeGreaterThan(0);
+    expect(await ultima()).toMatchObject({
+      actor: 'dev-veterinaria',
+      despues: { bloque, desde: '2025-06-01', hasta: '2025-06-30', filtros: {} },
+    });
+  });
+
+  it('las mismas cifras que la pantalla, con el mismo filtro', async () => {
+    const q = `${P}&medicamento=570016`;
+    const a = Actividad.parse((await ver('actividad', q)).json);
+    const [, ...filas] = await hoja((await ver('descarga', `${q}&bloque=recetados`)).res);
+    expect(filas).toEqual(
+      a.masRecetados.filas.map((f) => [f.cn, f.nombre, f.valor, f.porcentaje, f.acumulado]),
+    );
+    const resumen = await hoja((await ver('descarga', `${q}&bloque=resumen-actividad`)).res);
+    expect(resumen).toContainEqual(['Recetas atendidas', a.cifras.recetas.actual, 'Sin datos anteriores']);
+    expect(await ultima()).toMatchObject({ despues: { filtros: { medicamento: '570016' } } });
+  });
+
+  it('sin auditoría no hay descarga', async () => {
+    vi.spyOn(E.deps.db, 'transaction').mockRejectedValueOnce(new Error('sin auditoría'));
+    const r = await ver('descarga', `${P}&bloque=recetados`);
+    expect(r.status).toBe(500);
+    expect(r.res.headers['content-type']).toContain('json');
+  });
+});
+
+describe('privacidad (FR-019, SC-003)', () => {
+  it('ni las respuestas, ni los ficheros, ni la auditoría llevan datos del titular o de contacto', async () => {
+    for (const r of ['actividad', 'movimientos', 'localidades']) {
+      const x = await ver(r);
+      expect(x.status).toBe(200);
+      sinPrivados(x.res.body);
+    }
+    const ficheros = await Promise.all(
+      Object.keys(BLOQUES_ANALISIS).map(async (b) => hoja((await ver('descarga', `${P}&bloque=${b}`)).res)),
+    );
+    sinPrivados(JSON.stringify(ficheros));
+    const eventos = await E.deps.db
+      .select()
+      .from(auditEvent)
+      .where(eq(auditEvent.accion, 'exportar_analisis'));
+    sinPrivados(JSON.stringify(eventos));
+    // La localidad oculta tampoco se nombra.
+    expect((await ver('localidades')).res.body).not.toContain('Legan');
+  });
+
+  it('si no se puede descifrar: error genérico, y la traza no lleva el dato ni la causa', async () => {
+    const trazas: unknown[] = [];
+    for (const nivel of ['error', 'warn', 'info'] as const)
+      vi.spyOn(E.app.log, nivel).mockImplementation((...a: unknown[]) => void trazas.push(a));
+    const r = await ver('localidades', ROTO);
+    expect(r.status).toBe(500);
+    sinPrivados(r.res.body);
+    const texto = JSON.stringify(trazas);
+    expect(texto).toContain('No se han podido calcular las localidades');
+    expect(texto).not.toMatch(/causa|decrypt|auth/i);
+    sinPrivados(texto);
+    // Lo mismo con el filtro de localidad.
+    trazas.length = 0;
+    const f = await ver('actividad', `${ROTO}&localidadCliente=${claveLocalidad('Getafe')}`);
+    expect(f.status).toBe(500);
+    sinPrivados(f.res.body + JSON.stringify(trazas));
+    // Sin él, las salidas no necesitan datos del titular.
+    expect((await ver('actividad', ROTO)).status).toBe(200);
+  });
+});

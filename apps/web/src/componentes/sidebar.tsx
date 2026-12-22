@@ -1,6 +1,7 @@
 import { useRef, type ComponentType } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import {
+  BarChart3,
   BookOpen,
   Clock,
   FileText,
@@ -17,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { useFocusTrap } from '../lib/a11y';
+import { pantallaActiva } from '../lib/analisis';
 import { USUARIOS_DEV, useAuth } from '../lib/auth';
 
 export type ItemNavegacion =
@@ -122,6 +124,13 @@ export const SECCIONES_NAVEGACION: SeccionNavegacion[] = [
         roles: ['empleado', 'veterinaria_responsable', 'admin'],
       },
       {
+        id: 'analisis',
+        texto: 'Análisis',
+        a: '/analisis',
+        icono: BarChart3,
+        roles: ['veterinaria_responsable', 'admin'],
+      },
+      {
         id: 'vademecum',
         texto: 'Vademécum',
         a: '/vademecum',
@@ -170,6 +179,9 @@ export function Sidebar({ abiertoMovil, alCerrarMovil }: PropsSidebar) {
 
   useFocusTrap(cajonRef, abiertoMovil, alCerrarMovil);
 
+  const visible = (item: ItemNavegacion) =>
+    (!item.roles || tiene(...item.roles)) && pantallaActiva(item.id, config);
+
   return (
     <>
       {/* 1. Barra lateral fija en escritorio (>= 1024px) */}
@@ -211,7 +223,7 @@ export function Sidebar({ abiertoMovil, alCerrarMovil }: PropsSidebar) {
         {/* Navegación vertical categorizada por 4 secciones */}
         <nav className="flex-1 overflow-y-auto px-3.5 py-4 space-y-6" aria-label="Navegación principal">
           {SECCIONES_NAVEGACION.map((seccion) => {
-            const itemsVisibles = seccion.items.filter((item) => !item.roles || tiene(...item.roles));
+            const itemsVisibles = seccion.items.filter(visible);
             if (itemsVisibles.length === 0) return null;
 
             return (
@@ -307,7 +319,7 @@ export function Sidebar({ abiertoMovil, alCerrarMovil }: PropsSidebar) {
             {/* Navegación por secciones dentro del drawer móvil */}
             <nav className="mt-4 flex flex-col gap-5 flex-1" aria-label="Navegación móvil">
               {SECCIONES_NAVEGACION.map((seccion) => {
-                const itemsVisibles = seccion.items.filter((item) => !item.roles || tiene(...item.roles));
+                const itemsVisibles = seccion.items.filter(visible);
                 if (itemsVisibles.length === 0) return null;
 
                 return (

@@ -26,6 +26,9 @@ import { Vademecum } from './paginas/vademecum';
 import { NuevaRetirada, Retiradas } from './paginas/retiradas';
 import { RetiradaAlbaran } from './paginas/retirada-albaran';
 import { Trazabilidad } from './paginas/trazabilidad';
+import { Analisis } from './paginas/analisis';
+import { leerAnalisis } from './lib/analisis';
+import { hoyIso } from './lib/textos';
 
 const raiz = createRootRoute({ component: Layout });
 const r0 = createRoute({ getParentRoute: () => raiz, path: '/', component: Inicio });
@@ -138,6 +141,14 @@ const rTrazabilidad = createRoute({
     return /^\d{6,7}$/.test(cn) ? { cn, ...(lote ? { lote } : {}) } : {};
   },
 });
+// Panel de análisis (specs/026): periodo y filtros en la dirección, solo con claves, nunca nombres.
+const rAnalisis = createRoute({
+  getParentRoute: () => raiz,
+  path: '/analisis',
+  component: Analisis,
+  staticData: { anchoCompleto: true },
+  validateSearch: (s: Record<string, unknown>) => leerAnalisis(s, hoyIso()),
+});
 const rutas = [
   r0,
   r1,
@@ -160,6 +171,7 @@ const rutas = [
   rRetiradaNueva,
   rRetirada,
   rTrazabilidad,
+  rAnalisis,
 ];
 const router = createRouter({ routeTree: raiz.addChildren(rutas) });
 declare module '@tanstack/react-router' {

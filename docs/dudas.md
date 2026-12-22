@@ -45,4 +45,5 @@ Para una duda nueva: crear la tarea en Jira (hija de KAN-1, etiqueta `dudas`) y 
 | DUDA-28 | [KAN-30](https://mundomascotix.atlassian.net/browse/KAN-30) | Resuelta | El garante no usa la app |
 | DUDA-29 | [KAN-31](https://mundomascotix.atlassian.net/browse/KAN-31) | Parcial | Asistente de consultas: modelo, precios y banco de evaluación |
 | DUDA-30 | Pendiente de crear en Jira | Resuelta 2026-11-10: solo psicótropos, como ALTA (specs/011 FR-009e) | ¿Las justificaciones de entradas (devolución de cliente, recuento al alza) van al registro de movimientos? (specs/011) |
+| DUDA-31 | Pendiente de crear en Jira | Abierta: panel desactivado por defecto (D-16) | ¿Qué base jurídica permite el panel de análisis con localidades agregadas de clientes y centros (sin profesionales ni centros identificados), cómo se informa a los clientes y cómo se recoge en el RAT? (specs/026) |
 | D-19a | Pendiente de crear en Jira | Abierta: tarea manual | ¿Permitirá Siweb360 cambiar el IVA de un producto por la API? Hoy solo se puede leer (specs/019, ADR-20) |

@@ -17,6 +17,7 @@ export * from './schemas/retirada';
 export * from './schemas/movil';
 export * from './schemas/registros';
 export * from './schemas/trazabilidad';
+export * from './schemas/analisis';
 export * from './ayuda/preguntas-ejemplo';
 export * from './ayuda/secciones';
 export * from './recepciones';

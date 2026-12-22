@@ -41,6 +41,7 @@ export async function rutasSistema(app: App, d: AppDeps) {
       escrituraStock: d.config.SIWEB_STOCK_WRITE_MODE,
       modoRetrospectivoHabilitado: d.config.RETROSPECTIVE_DISPENSATION_MODE === 'enabled',
       altaManualHabilitada: d.config.MANUAL_PRESCRIPTION_ENTRY === 'enabled',
+      analisisHabilitado: d.config.ANALYTICS_DASHBOARD === 'enabled',
       fechaCorteEntradas: d.config.ENTRY_CUTOVER_DATE ?? null,
       telefonoFarmacia: d.telefonoFarmacia,
     }),

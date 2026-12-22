@@ -21,6 +21,7 @@ describe('loadConfig', () => {
     expect(c.EXTRACTOR).toBe('fake');
     expect(c.CIMAVET_RPS).toBe(3);
     expect(c.MANUAL_PRESCRIPTION_ENTRY).toBe('disabled');
+    expect(c.ANALYTICS_DASHBOARD).toBe('disabled');
   });
 
   it('prohíbe AUTH_MODE=dev en producción', () => {

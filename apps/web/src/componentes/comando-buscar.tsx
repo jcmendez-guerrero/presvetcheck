@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import {
+  BarChart3,
   BookOpen,
   Clock,
   FileText,
@@ -17,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { useFocusTrap } from '../lib/a11y';
+import { pantallaActiva } from '../lib/analisis';
 import { useAuth } from '../lib/auth';
 
 export interface DestinoComando {
@@ -114,6 +116,15 @@ export const DESTINOS_COMANDO: DestinoComando[] = [
     roles: ['empleado', 'veterinaria_responsable', 'admin'],
   },
   {
+    id: 'analisis',
+    titulo: 'Análisis',
+    seccion: 'Registros y Consultas',
+    descripcion: 'Totales de entradas y salidas: medicamentos, centros, profesionales y especies',
+    ruta: '/analisis',
+    icono: BarChart3,
+    roles: ['veterinaria_responsable', 'admin'],
+  },
+  {
     id: 'vademecum',
     titulo: 'Vademécum',
     seccion: 'Registros y Consultas',
@@ -156,7 +167,7 @@ interface Props {
 }
 
 export function ComandoBuscar({ abierto, alCerrar }: Props) {
-  const { tiene } = useAuth();
+  const { tiene, config } = useAuth();
   const navigate = useNavigate();
   const [consulta, setConsulta] = useState('');
   const [indiceActivo, setIndiceActivo] = useState(0);
@@ -167,8 +178,8 @@ export function ComandoBuscar({ abierto, alCerrar }: Props) {
 
   // Filtrar destinos accesibles para el usuario según sus roles
   const destinosAutorizados = useMemo(() => {
-    return DESTINOS_COMANDO.filter((d) => !d.roles || tiene(...d.roles));
-  }, [tiene]);
+    return DESTINOS_COMANDO.filter((d) => (!d.roles || tiene(...d.roles)) && pantallaActiva(d.id, config));
+  }, [tiene, config]);
 
   // Filtrar por término de búsqueda
   const destinosFiltrados = useMemo(() => {
