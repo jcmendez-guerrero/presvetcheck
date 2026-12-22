@@ -275,9 +275,14 @@ describe('filtro por código nacional (specs/022) en PostgreSQL 16', () => {
         createdAtSiweb: at,
         leidoAt: at,
       });
-      await h.db
-        .insert(movimientoJustificacion)
-        .values({ movimientoId: id, tipo: 'MOTIVO', motivo: 'ROTURA', nota: 'nota libre', actor: 'quien-justifica', at });
+      await h.db.insert(movimientoJustificacion).values({
+        movimientoId: id,
+        tipo: 'MOTIVO',
+        motivo: 'ROTURA',
+        nota: 'nota libre',
+        actor: 'quien-justifica',
+        at,
+      });
     }
   });
   const de = (xs: Array<{ lote: string | null }>) => xs.map((x) => x.lote).sort();

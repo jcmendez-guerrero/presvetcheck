@@ -740,7 +740,7 @@ Todas bajo `/api`, JSON, autenticación Entra, autorización por rol (sección 9
 | `GET /reportes`, `POST /reportes/:tipo/generar`                                                     | garante                       | Reportes                                                 |
 | `GET /retiradas/lotes?cn=`, `POST /retiradas`, `POST /retiradas/:id/anular`                         | empleado                      | Retiradas con albarán (specs/018)                        |
 | `GET /retiradas?desde=&hasta=&motivo=&proveedor=&cn=&lote=`, `GET /retiradas/:id`                   | empleado / admin              | Consulta de retiradas y albarán                          |
-| `POST /trazabilidad/buscar`, `GET /trazabilidad/recorrido?cn=&lote=&formato=json \| xlsx`                | empleado / admin              | Búsqueda y recorrido de un lote (specs/022)              |
+| `POST /trazabilidad/buscar`, `GET /trazabilidad/recorrido?cn=&lote=&formato=`                       | empleado / admin              | Búsqueda y recorrido de un lote (specs/022)              |
 | `POST /importaciones/vista-previa`, `POST /importaciones` (`tipo` entradas \| salidas \| retiradas) | veterinaria responsable       | Importación de registros anteriores                      |
 | `GET/PUT /admin/mapeo-siweb`, `/admin/distribuidores`, `/admin/reglas`, `/admin/outbox`             | admin / garante               | Administración                                           |
 | `GET /health`, `GET /ready`                                                                         | público                       | Sondas                                                   |

@@ -338,19 +338,19 @@ describe('rendimiento con 5 años de registros', () => {
       .returning();
     await g.db.execute(sql`insert into dispensacion
         (id, canal, con_receta, cn, nombre_farmaco, lote, unidades, serial, metodo_captura, empleado, fecha_venta,
-         propietario_id)
+        propietario_id)
       select gen_random_uuid(), 'presencial', false, ${cn('i')}, 'Medicamento ' || (i % 500), ${lote('i')}, 1,
         'SN-' || i, 'manual', 'e', ${dia('i')} + time '10:00', ${p!.id}::uuid
       from generate_series(0, 24999) i`);
     await g.db.execute(sql`insert into dispensacion
         (id, canal, con_receta, cn, nombre_farmaco, lote, unidades, serial, metodo_captura, empleado, fecha_venta,
-         propietario_id)
+        propietario_id)
       select gen_random_uuid(), 'presencial', false, '699999', 'Superventas', 'G-' || (i / 20 % 100), 1,
         'SG-' || i, 'manual', 'e', ${dia('i')} + time '10:00', ${p!.id}::uuid
       from generate_series(0, 5999) i`);
     await g.db.execute(sql`insert into dispensacion
         (id, canal, con_receta, cn, nombre_farmaco, lote, unidades, metodo_captura, empleado, fecha_venta,
-         anula_dispensacion_id)
+        anula_dispensacion_id)
       select gen_random_uuid(), canal, false, cn, nombre_farmaco, lote, unidades, 'manual', 'e', fecha_venta, id
       from dispensacion limit 500`);
     const [imp] = await g.db

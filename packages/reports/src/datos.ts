@@ -113,7 +113,7 @@ const MOVIMIENTOS_CONSERVADOS = sql`
   select l.cn, l.lote, l.nombre_farmaco as nombre, l.caducidad, coalesce(r.fecha_recepcion, r.fecha_compra) as fecha,
     di.nombre as proveedor, r.albaran as referencia, l.seriales
   from recepcion_linea l join recepcion r on r.id = l.recepcion_id join distribuidor di on di.id = r.distribuidor_id
-  where r.estado in ('FINALIZADA', 'SINCRONIZADA', 'ERROR_SINCRONIZACION') and l.tipo = 'medicamento'
+  where r.estado in ${ESTADOS_CON_ENTRADA} and l.tipo = 'medicamento'
   union all
   select e.cn, e.lote, e.nombre_farmaco, e.caducidad, coalesce(e.fecha_recepcion, e.fecha),
     e.distribuidor, e.albaran, null

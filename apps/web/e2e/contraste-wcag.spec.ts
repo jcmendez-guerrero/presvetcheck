@@ -227,18 +227,20 @@ test.describe('Contraste Cromático WCAG 2.1 AA en Modo Claro y Oscuro (AC 2.1)'
       await page.getByTestId('campo-escaneo').press('Enter');
       await expect(page.getByText(/Sin lote: está en el recorrido/)).toBeVisible();
       await page.waitForTimeout(400); // transición de color del cambio de tema
-      const textos = await page.locator('main h1, main h2, main p, main legend, main a, main li span').evaluateAll((els) =>
-        els.map((el) => {
-          let f: Element | null = el;
-          while (f && /^(transparent|rgba\(0, 0, 0, 0\))$/.test(getComputedStyle(f).backgroundColor))
-            f = f.parentElement;
-          return {
-            texto: el.textContent,
-            fg: getComputedStyle(el).color,
-            bg: getComputedStyle(f ?? document.body).backgroundColor,
-          };
-        }),
-      );
+      const textos = await page
+        .locator('main h1, main h2, main p, main legend, main a, main li span')
+        .evaluateAll((els) =>
+          els.map((el) => {
+            let f: Element | null = el;
+            while (f && /^(transparent|rgba\(0, 0, 0, 0\))$/.test(getComputedStyle(f).backgroundColor))
+              f = f.parentElement;
+            return {
+              texto: el.textContent,
+              fg: getComputedStyle(el).color,
+              bg: getComputedStyle(f ?? document.body).backgroundColor,
+            };
+          }),
+        );
       expect(textos.length).toBeGreaterThan(4);
       for (const t of textos) {
         const bg = parseColor(t.bg);
