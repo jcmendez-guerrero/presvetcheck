@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
+  MAX_RETIRADAS_LISTA,
   MOTIVOS_RETIRADA,
   TEXTO_MOTIVO_RETIRADA,
   type CrearRetiradaResponse,
@@ -11,10 +12,21 @@ import {
 } from '@mmx/shared';
 import { Pagina } from '../componentes/layout';
 import { CampoEscaneo } from '../componentes/escaner';
-import { Boton, Campo, Cargando, Etiqueta, Mensaje, Tarjeta } from '../componentes/ui';
+import {
+  Boton,
+  CabeceraOrden,
+  Campo,
+  Cargando,
+  Etiqueta,
+  FILA_TABLA,
+  Mensaje,
+  Tarjeta,
+  textoOrden,
+} from '../componentes/ui';
 import { ApiError, get, post } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { AYUDA_RETIRADA as AY } from '../lib/ayudas';
+import { ordenar, type Orden, type Tabla } from '../lib/registros-tabla';
 import { CN, fecha } from '../lib/textos';
 
 /** Retiradas de medicamentos con albarán (specs/018): lista con filtros y alta. */
@@ -417,19 +429,47 @@ export function NuevaRetirada() {
   );
 }
 
-/** Lista de retiradas con filtros (US3). */
+const SIN_FILTROS = { desde: '', hasta: '', motivo: '', proveedor: '', cn: '', lote: '' };
+
+/** Las celdas tal como se ven, para ordenarlas como en Registros (specs/025). */
+const tablaRetiradas = (rs: RetiradaResumen[]): Tabla => ({
+  nombre: 'Retiradas',
+  columnas: ['Albarán', 'Fecha', 'Motivos', 'Proveedores', 'Líneas', 'Estado'],
+  filas: rs.map((r) => [
+    r.numero,
+    fecha(r.fecha),
+    r.motivos.map((m) => TEXTO_MOTIVO_RETIRADA[m]).join(', '),
+    r.proveedores.join(', '),
+    r.lineas,
+    r.estado === 'anulada'
+      ? 'Anulada'
+      : r.pendienteSiweb
+        ? 'Pendiente de dar de baja en Siweb360'
+        : r.importada
+          ? 'Importada'
+          : 'Vigente',
+  ]),
+});
+
+/** Lista de retiradas con filtros (US3), orden y recuento (specs/025). */
 export function Retiradas() {
   const { tiene } = useAuth();
-  const [f, setF] = useState({ desde: '', hasta: '', motivo: '', proveedor: '', cn: '', lote: '' });
+  const [f, setF] = useState(SIN_FILTROS);
+  const [orden, setOrden] = useState<Orden | null>(null);
+  const primero = useRef<HTMLInputElement>(null);
   const qs = new URLSearchParams(
     Object.entries(f).filter(([, v]) => v.trim()) as [string, string][],
   ).toString();
   const q = useQuery({
     queryKey: ['retiradas', qs],
     queryFn: () => get<RetiradaResumen[]>(`/api/retiradas${qs ? `?${qs}` : ''}`),
+    placeholderData: keepPreviousData,
   });
+  const tabla = useMemo(() => tablaRetiradas(q.data ?? []), [q.data]);
+  const filas = ordenar(tabla, [...tabla.filas.keys()], orden);
   const campo = (k: keyof typeof f, etiqueta: string, tipo = 'text') => (
     <Campo
+      ref={k === 'desde' ? primero : undefined}
       etiqueta={etiqueta}
       type={tipo}
       value={f[k]}
@@ -471,57 +511,94 @@ export function Retiradas() {
           {campo('lote', 'Lote')}
         </div>
       </Tarjeta>
-      {q.isLoading ? (
-        <Cargando />
-      ) : q.error ? (
-        <Mensaje tipo="error">{(q.error as Error).message}</Mensaje>
-      ) : !q.data?.length ? (
-        <Mensaje tipo="info">No hay retiradas con estos filtros.</Mensaje>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="border-b border-borde text-left">
-              <tr>
-                <th className="p-2">Albarán</th>
-                <th className="p-2">Fecha</th>
-                <th className="p-2">Motivos</th>
-                <th className="p-2">Proveedores</th>
-                <th className="p-2">Líneas</th>
-                <th className="p-2">Estado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {q.data.map((r) => (
-                <tr key={r.id} className="border-b border-borde">
-                  <td className="p-2">
-                    <Link
-                      to="/retiradas/$id"
-                      params={{ id: r.id }}
-                      search={{}}
-                      className="font-medium underline"
-                    >
-                      {r.numero}
-                    </Link>
-                  </td>
-                  <td className="p-2">{fecha(r.fecha)}</td>
-                  <td className="p-2">{r.motivos.map((m) => TEXTO_MOTIVO_RETIRADA[m]).join(', ')}</td>
-                  <td className="p-2">{r.proveedores.join(', ')}</td>
-                  <td className="p-2">{r.lineas}</td>
-                  <td className="p-2">
-                    {r.estado === 'anulada'
-                      ? 'Anulada'
-                      : r.pendienteSiweb
-                        ? 'Pendiente de dar de baja en Siweb360'
-                        : r.importada
-                          ? 'Importada'
-                          : 'Vigente'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      <div className="flex flex-wrap items-center gap-3">
+        {/* Siempre en la página, también vacío: si apareciera con la tabla, el cambio no se anunciaría. */}
+        <p role="status" className="py-2 text-sm font-medium">
+          {q.data && `${q.data.length} ${q.data.length === 1 ? 'retirada' : 'retiradas'}`}
+          {q.data && orden && ` · ${textoOrden(tabla.columnas[orden.columna]!, orden.sentido)}`}
+          {q.isPlaceholderData && ' · Actualizando…'}
+        </p>
+        {qs && (
+          <Boton
+            variante="texto"
+            onClick={() => {
+              setF(SIN_FILTROS);
+              primero.current?.focus();
+            }}
+          >
+            Quitar filtros
+          </Boton>
+        )}
+      </div>
+      {q.data?.length === MAX_RETIRADAS_LISTA && (
+        <Mensaje tipo="info">
+          Se muestran las {MAX_RETIRADAS_LISTA} más recientes. Usa los filtros para ver las anteriores.
+        </Mensaje>
       )}
+      {/* Las filas de la consulta anterior siguen a la vista, atenuadas para no tomarlas por el resultado. */}
+      <div
+        aria-busy={q.isPlaceholderData}
+        className={`transition-opacity ${q.isPlaceholderData ? 'opacity-50' : ''}`}
+      >
+        {q.isLoading ? (
+          <Cargando />
+        ) : q.error ? (
+          <Mensaje tipo="error">{(q.error as Error).message}</Mensaje>
+        ) : !q.data?.length ? (
+          <Mensaje tipo="info">No hay retiradas con estos filtros.</Mensaje>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <caption className="sr-only">
+                Retiradas de medicamentos. Pulsa una cabecera para ordenar.
+              </caption>
+              <thead className="border-b border-borde text-left">
+                <tr>
+                  {tabla.columnas.map((c, i) => {
+                    const sentido = orden?.columna === i ? orden.sentido : null;
+                    return (
+                      <CabeceraOrden
+                        key={c}
+                        nombre={c}
+                        sentido={sentido}
+                        className="whitespace-nowrap p-2"
+                        onOrdenar={() =>
+                          setOrden({ columna: i, sentido: sentido === 'asc' ? 'desc' : 'asc' })
+                        }
+                      />
+                    );
+                  })}
+                </tr>
+              </thead>
+              <tbody>
+                {filas.map((i) => {
+                  const { id } = q.data![i]!;
+                  const [numero, ...resto] = tabla.filas[i]!;
+                  return (
+                    <tr key={id} className={FILA_TABLA}>
+                      <td className="p-2">
+                        <Link
+                          to="/retiradas/$id"
+                          params={{ id }}
+                          search={{}}
+                          className="font-medium underline"
+                        >
+                          {numero}
+                        </Link>
+                      </td>
+                      {resto.map((v, j) => (
+                        <td key={j} className="p-2">
+                          {v}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </Pagina>
   );
 }

@@ -22,7 +22,16 @@ import {
   type FiltrosRecepciones,
   type Orden,
 } from '../lib/recepciones-filtros';
-import { Boton, Campo, Cargando, Etiqueta, Mensaje, Tarjeta } from '../componentes/ui';
+import {
+  Boton,
+  CabeceraOrden,
+  Campo,
+  Cargando,
+  Etiqueta,
+  FILA_TABLA,
+  Mensaje,
+  Tarjeta,
+} from '../componentes/ui';
 
 /** Respuesta de `GET /api/recepciones` (contracts/api-recepciones-lista.md). */
 export type ListaRecepciones = {
@@ -229,42 +238,35 @@ export function TablaRecepciones() {
               <thead>
                 <tr className="border-b border-borde text-left">
                   {COLUMNAS.map(([c, titulo]) => (
-                    <th
+                    <CabeceraOrden
                       key={c}
-                      scope="col"
-                      className="whitespace-nowrap py-2 pr-3"
-                      aria-sort={c === orden ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                    >
-                      <button
-                        type="button"
-                        className="font-semibold hover:underline"
-                        onClick={() => ordenar(c)}
-                      >
-                        {titulo} <span aria-hidden>{c === orden ? (dir === 'asc' ? '↑' : '↓') : '↕'}</span>
-                      </button>
-                    </th>
+                      nombre={titulo}
+                      sentido={c === orden ? dir : null}
+                      className="whitespace-nowrap p-2"
+                      onOrdenar={() => ordenar(c)}
+                    />
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-borde">
+              <tbody>
                 {d.filas.map((r) => {
                   const est = ESTADO_RECEPCION[r.estado];
                   return (
                     <tr
                       key={r.id}
-                      className="cursor-pointer hover:bg-pedir-bg dark:hover:bg-pedir-bg/20"
+                      className={`cursor-pointer ${FILA_TABLA}`}
                       onClick={() => void navegar({ to: '/recepciones/$id', params: { id: r.id } })}
                     >
-                      <td className="py-2 pr-3">
+                      <td className="p-2">
                         <Link to="/recepciones/$id" params={{ id: r.id }} className="text-marca underline">
                           {r.albaran ?? 'Sin albarán'}
                         </Link>
                       </td>
-                      <td className="py-2 pr-3">{r.proveedor}</td>
-                      <td className="whitespace-nowrap py-2 pr-3">{fecha(r.fechaRecepcion)}</td>
-                      <td className="whitespace-nowrap py-2 pr-3">{fecha(r.fechaCompra)}</td>
-                      <td className="whitespace-nowrap py-2 pr-3">{fecha(diaMadrid(r.registradaAt))}</td>
-                      <td className={`whitespace-nowrap py-2 pr-3 ${est.atencion ? 'font-semibold' : ''}`}>
+                      <td className="p-2">{r.proveedor}</td>
+                      <td className="whitespace-nowrap p-2">{fecha(r.fechaRecepcion)}</td>
+                      <td className="whitespace-nowrap p-2">{fecha(r.fechaCompra)}</td>
+                      <td className="whitespace-nowrap p-2">{fecha(diaMadrid(r.registradaAt))}</td>
+                      <td className={`whitespace-nowrap p-2 ${est.atencion ? 'font-semibold' : ''}`}>
                         {est.atencion && (
                           <AlertTriangle aria-hidden className="mr-1 inline h-4 w-4 align-text-bottom" />
                         )}

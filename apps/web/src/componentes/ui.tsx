@@ -1,5 +1,59 @@
-import { useId, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
+import {
+  useId,
+  useState,
+  type ButtonHTMLAttributes,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import { Info as IconoInfo, Loader2 } from 'lucide-react';
+import type { Orden } from '../lib/registros-tabla';
+
+/**
+ * Fila de las tablas de consulta (specs/025). Los tres fondos son opacos: una celda fija los hereda y no transparenta.
+ * Casi no se distinguen entre sí, así que la fila activa lleva además una línea de marca, puesta en las celdas porque
+ * la celda fija se pinta por encima de la fila. Los colores forzados del sistema quitan fondo y sombra: ahí, contorno.
+ */
+export const FILA_TABLA =
+  'group border-t border-borde bg-superficie even:bg-fondo hover:bg-pedir-bg focus-within:bg-pedir-bg hover:*:[box-shadow:inset_0_2px_var(--color-marca),inset_0_-2px_var(--color-marca)] focus-within:*:[box-shadow:inset_0_2px_var(--color-marca),inset_0_-2px_var(--color-marca)] forced-colors:hover:*:outline-2 forced-colors:hover:*:-outline-offset-2 forced-colors:focus-within:*:outline-2 forced-colors:focus-within:*:-outline-offset-2';
+
+/** «Orden: Fecha, ascendente», para el texto que se anuncia. */
+export const textoOrden = (columna: string, sentido: Orden['sentido']) =>
+  `Orden: ${columna}, ${sentido === 'asc' ? 'ascendente' : 'descendente'}`;
+
+/** Cabecera que ordena al pulsarla. `children` va tras el botón. */
+export function CabeceraOrden({
+  nombre,
+  sentido,
+  onOrdenar,
+  className = '',
+  classNameBoton = '',
+  children,
+}: {
+  nombre: string;
+  sentido: Orden['sentido'] | null;
+  onOrdenar: () => void;
+  className?: string;
+  classNameBoton?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <th
+      scope="col"
+      className={className}
+      aria-sort={sentido === 'asc' ? 'ascending' : sentido ? 'descending' : 'none'}
+    >
+      <button
+        type="button"
+        className={`cursor-pointer font-semibold hover:underline ${classNameBoton}`}
+        onClick={onOrdenar}
+      >
+        {nombre} <span aria-hidden>{sentido === 'asc' ? '↑' : sentido ? '↓' : '↕'}</span>
+      </button>
+      {children}
+    </th>
+  );
+}
 
 export type VarianteBoton = 'principal' | 'secundario' | 'contorno' | 'peligro' | 'texto';
 export type TamanoBoton = 'sm' | 'md' | 'lg';
@@ -122,6 +176,7 @@ export function Campo({
   error,
   ...p
 }: InputHTMLAttributes<HTMLInputElement> & {
+  ref?: Ref<HTMLInputElement> | undefined;
   etiqueta: string;
   dudoso?: boolean | undefined;
   ayuda?: string | undefined;

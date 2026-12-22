@@ -334,6 +334,12 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
       },
       {
         p: [
+          { b: 'Buscar una retirada' },
+          ': filtra la lista por fechas, motivo, proveedor, código nacional o lote; «Quitar filtros» vuelve a enseñarlas todas. Pulsa una cabecera para ordenar. Se muestran como mucho las 500 más recientes.',
+        ],
+      },
+      {
+        p: [
           'Las retiradas aparecen en el registro de bajas (con caducidad y proveedor) y, si son psicótropos, en su registro. Si pasados unos días Siweb360 no tiene la salida, la retirada aparece en Pendientes y en el reporte semanal. Si diste la salida de otra forma (en varias veces, varias retiradas juntas o sin lote), vincúlala a su retirada en Pendientes, «Movimientos de Siweb360 sin justificar»: si la explicas con un motivo, la baja se cuenta dos veces. Las retiradas anteriores a la app se pueden importar desde Registros (Importar datos anteriores → Retiradas); las importadas nunca cambian el stock.',
         ],
       },
@@ -367,19 +373,31 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
       {
         p: [
           { b: 'Buscar en un registro' },
-          ': al verlo en pantalla, escribe en «Buscar en toda la tabla» o en el filtro de una columna; no importan las mayúsculas ni las tildes. Pulsa una cabecera para ordenar. Los filtros no cambian los ficheros que se descargan, que salen completos.',
+          ': al verlo en pantalla, escribe en «Buscar en toda la tabla» o en el filtro de una columna; no importan las mayúsculas ni las tildes. Pulsa una cabecera para ordenar. Los filtros puestos se leen encima de la tabla: pulsa uno para quitarlo o «Quitar filtros» para quitarlos todos. Los filtros no cambian los ficheros que se descargan, que salen completos.',
+        ],
+      },
+      {
+        p: [
+          { b: 'Moverse por la tabla' },
+          ': el medicamento y sus botones se quedan fijos a la izquierda al desplazarla. Si hay varias páginas, puedes ir a la primera, a la última o escribir un número en «Ir a la página».',
+        ],
+      },
+      {
+        p: [
+          { b: 'Columnas' },
+          ': elige las que quieres ver, o pulsa «Solo lo esencial». Es solo para la pantalla: la búsqueda, la copia de una fila y los ficheros usan siempre todas. Al salir de Registros vuelven a verse todas.',
         ],
       },
       {
         p: [
           { b: 'Copiar una fila' },
-          ': el primer botón de la fila la copia para una hoja de cálculo (con cabecera o sin ella) o como texto.',
+          ': el botón «Copiar fila», junto al nombre del medicamento, la copia para una hoja de cálculo (con cabecera o sin ella) o como texto.',
         ],
       },
       {
         p: [
           { b: 'Ver un medicamento' },
-          ': el segundo botón de la fila abre su ficha, con sus datos y sus entradas, salidas y bajas del periodo agrupadas por lote. Son los movimientos registrados en esas fechas, no el stock actual.',
+          ': el botón de la pastilla, junto al nombre, abre su ficha, con sus datos y sus entradas, salidas y bajas del periodo agrupadas por lote. Son los movimientos registrados en esas fechas, no el stock actual.',
         ],
       },
     ],
