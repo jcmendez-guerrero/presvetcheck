@@ -545,14 +545,14 @@ test.describe('filtros activos (specs/025, historia 2)', () => {
     await expect(recuento(page)).toHaveText('300 de 600 filas');
     await expect(lista(page).getByRole('button')).toHaveText(['Búsqueda: Amoxi']);
     await expect(page.getByLabel('Filtrar por LOTE')).toHaveValue('');
-    await expect(buscador(page)).toBeFocused();
+    await expect(estado(page)).toBeFocused();
 
     await page.getByLabel('Filtrar por LOTE').fill('a59');
     await page.getByRole('button', { name: 'Quitar filtros' }).click();
     await expect(recuento(page)).toHaveText('600 de 600 filas');
     await expect(lista(page)).toHaveCount(0);
     await expect(buscador(page)).toHaveValue('');
-    await expect(buscador(page)).toBeFocused();
+    await expect(estado(page)).toBeFocused();
     await expect(estado(page)).toContainText('Orden: CADUCIDAD, descendente');
   });
 
@@ -757,6 +757,34 @@ test.describe('páginas (specs/025, historia 5)', () => {
     await expect(recuento(page)).toHaveText('1 de 5000 filas');
     for (const b of ['Primera', 'Anterior', 'Siguiente', 'Última', 'Ir'])
       await expect(boton(page, b)).toHaveCount(0);
+  });
+
+  test('con el teclado, el foco no se pierde al desactivarse el botón pulsado', async ({ page }) => {
+    await abrir(page, MUCHAS.slice(0, 300));
+    const paginaActual = page.getByRole('status').filter({ hasText: /^Página/ });
+    const campo = page.getByLabel('Ir a la página');
+    const pulsar = async (nombre: string, pagina: number) => {
+      await boton(page, nombre).focus();
+      await page.keyboard.press('Enter');
+      await expect(paginaActual).toHaveText(`Página ${pagina} de 3`);
+    };
+    await pulsar('Última', 3);
+    await expect(paginaActual).toBeFocused();
+    // En una página intermedia el botón sigue activo y conserva el foco.
+    await pulsar('Anterior', 2);
+    await expect(boton(page, 'Anterior')).toBeFocused();
+    await pulsar('Anterior', 1);
+    await expect(paginaActual).toBeFocused();
+    await pulsar('Siguiente', 2);
+    await expect(boton(page, 'Siguiente')).toBeFocused();
+    await pulsar('Siguiente', 3);
+    await expect(paginaActual).toBeFocused();
+    await pulsar('Primera', 1);
+    await expect(paginaActual).toBeFocused();
+    await campo.fill('3');
+    await campo.press('Enter');
+    await expect(paginaActual).toHaveText('Página 3 de 3');
+    await expect(campo).toBeFocused();
   });
 });
 

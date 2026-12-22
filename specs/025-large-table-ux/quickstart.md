@@ -27,7 +27,7 @@ pnpm lint && pnpm typecheck && pnpm test
 | 1 | Abrir cada registro y desplazar hasta la última columna y hacia abajo | Medicamento, acciones y cabecera siempre a la vista, sin textos superpuestos | US1-1/2/3 |
 | 2 | Pasar el ratón por una fila y recorrerla con Tab | Fila resaltada entera, con línea de color arriba y abajo; el nombre largo se despliega con el foco. Con Tab y Mayús+Tab por filtros y botones, el control enfocado nunca queda tapado | US1-4, FR-016 |
 | 3 | Mirar unidades, precios, código nacional y lote | Los dos primeros a la derecha; los otros a la izquierda | US1-5 |
-| 4 | Filtrar por lote y por veterinario y desplazar la tabla | Los dos filtros se ven encima; se quitan por separado y el foco va al buscador | US2 |
+| 4 | Filtrar por lote y por veterinario y desplazar la tabla | Los dos filtros se ven encima; se quitan por separado y el foco va al recuento | US2 |
 | 5 | «Columnas» → «Solo lo esencial» → «Mostrar todas» | Columnas según [research](./research.md) R4; aviso de ocultas; vuelven en su orden | US3-1/2/3/4 |
 | 6 | Con columnas ocultas, copiar con cabecera y descargar el XLSX | Todas las columnas en orden oficial; el diálogo lo avisa | US3-5, US1-6 |
 | 7 | Filtrar y ordenar por una columna y ocultarla | Mismas filas; filtro y orden se siguen leyendo encima | US3-6 |

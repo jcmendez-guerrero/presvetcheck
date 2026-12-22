@@ -227,7 +227,8 @@ export function TablaRegistro({
   const [copiada, setCopiada] = useState(false);
   const [cn, setCn] = useState<string | null>(null);
   const marco = useRef<HTMLDivElement>(null);
-  const buscador = useRef<HTMLInputElement>(null);
+  const textoRecuento = useRef<HTMLParagraphElement>(null);
+  const textoPagina = useRef<HTMLSpanElement>(null);
 
   const indice = useMemo(() => indexar(tabla), [tabla]);
   const aplicados = useDeferredValue(filtros);
@@ -253,10 +254,15 @@ export function TablaRegistro({
     setFiltros(f);
     irA(1);
   };
-  /** El botón que se ha pulsado desaparece: el foco pasa al buscador. */
+  /** En la primera y en la última, el botón pulsado se desactiva y perdería el foco: pasa al texto de la página. */
+  const irConBoton = (p: number) => {
+    irA(p);
+    if (p === 1 || p === paginas) textoPagina.current?.focus();
+  };
+  /** El botón pulsado desaparece: el foco pasa al recuento; un campo de texto abriría el teclado en una tableta. */
   const quitar = (f: Filtros) => {
     cambiar(f);
-    buscador.current?.focus();
+    textoRecuento.current?.focus();
   };
   const cerrarCopia = useCallback((hecha?: boolean) => {
     setCopiando(null);
@@ -274,13 +280,12 @@ export function TablaRegistro({
     <Tarjeta titulo={tabla.nombre}>
       <div className="mb-3 flex flex-wrap items-end gap-3">
         <Campo
-          ref={buscador}
           etiqueta="Buscar en toda la tabla"
           type="search"
           value={filtros.general}
           onChange={(e) => cambiar({ ...filtros, general: e.target.value })}
         />
-        <p role="status" className="py-2 text-sm font-medium">
+        <p ref={textoRecuento} tabIndex={-1} role="status" className="py-2 text-sm font-medium">
           <span data-testid="recuento">
             {filas.length} de {tabla.filas.length} filas
           </span>
@@ -398,19 +403,19 @@ export function TablaRegistro({
       )}
       {paginas > 1 && (
         <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
-          <Boton variante="texto" disabled={pagina <= 1} onClick={() => irA(1)}>
+          <Boton variante="texto" disabled={pagina <= 1} onClick={() => irConBoton(1)}>
             Primera
           </Boton>
-          <Boton variante="texto" disabled={pagina <= 1} onClick={() => irA(pagina - 1)}>
+          <Boton variante="texto" disabled={pagina <= 1} onClick={() => irConBoton(pagina - 1)}>
             Anterior
           </Boton>
-          <span role="status">
+          <span ref={textoPagina} tabIndex={-1} role="status">
             Página {pagina} de {paginas}
           </span>
-          <Boton variante="texto" disabled={pagina >= paginas} onClick={() => irA(pagina + 1)}>
+          <Boton variante="texto" disabled={pagina >= paginas} onClick={() => irConBoton(pagina + 1)}>
             Siguiente
           </Boton>
-          <Boton variante="texto" disabled={pagina >= paginas} onClick={() => irA(paginas)}>
+          <Boton variante="texto" disabled={pagina >= paginas} onClick={() => irConBoton(paginas)}>
             Última
           </Boton>
           <IrAPagina paginas={paginas} error={errorPagina} onError={() => setErrorPagina(true)} onIr={irA} />

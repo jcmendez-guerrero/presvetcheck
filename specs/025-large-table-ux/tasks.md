@@ -179,3 +179,13 @@ Incluye los cinco hallazgos de la revisión del código (ponytail). Las pruebas 
 - [X] T029 Corregir el comentario de `onFocus` en `apps/web/src/componentes/tabla-registro.tsx`: los botones solo se desplazan con el teclado, pero los campos de texto también al pulsarlos con el ratón, per FR-016 y research R1 (partial)
 - [X] T030 Quitar el tipo repetido: usar `Orden['sentido']` de `apps/web/src/lib/registros-tabla.ts` o `Sentido` de `apps/web/src/componentes/ui.tsx`, pero solo uno, per plan: compartir solo lo que usan varias tablas (unrequested)
 - [X] T031 Ejecutar `pnpm lint && pnpm typecheck && pnpm test` y las pruebas `registros-tabla` y `retiradas` de `pnpm --filter @mmx/web test:e2e`, todo en verde, per Constitution II (partial)
+
+## Fase 11: Convergence
+
+Incluye los cuatro hallazgos de la segunda revisión del código (ponytail). Las pruebas van primero y deben fallar.
+
+- [X] T032 En `apps/web/src/componentes/tabla-registro.tsx`, al desactivarse el botón de página que se acaba de pulsar («Primera» y «Última» siempre; «Anterior» y «Siguiente» en los extremos), llevar el foco al texto «Página N de M», con `tabIndex={-1}`; hoy se pierde. Comprobarlo con el teclado para los cuatro botones en `apps/web/e2e/registros-tabla.spec.ts` y anotarlo en `specs/025-large-table-ux/contracts/ui-tablas.md`, per FR-016 y FR-019 (partial)
+- [X] T033 En `apps/web/src/paginas/retiradas.tsx`, poner «Actualizando…» en un `<span aria-hidden>` dentro del `role="status"`: se sigue viendo, pero el lector de pantalla no lo repite con cada tecla. Comprobar el `aria-hidden` en `apps/web/e2e/retiradas.spec.ts` y anotarlo en `contracts/ui-tablas.md`, per FR-016 (partial)
+- [X] T034 Al quitar filtros, llevar el foco al recuento, con `tabIndex={-1}`, y no a un campo de texto, que en una tableta puede abrir el teclado en pantalla: `quitar` en `apps/web/src/componentes/tabla-registro.tsx` y «Quitar filtros» en `apps/web/src/paginas/retiradas.tsx`. Quitar las referencias `buscador` y `primero` y, si nadie más la usa, la propiedad `ref` de `Campo` en `apps/web/src/componentes/ui.tsx`. Cambiar el destino del foco en `contracts/ui-tablas.md`, `registros-tabla.spec.ts` y `retiradas.spec.ts`, per US2/AC4 y FR-016 (partial)
+- [X] T035 En `apps/web/src/paginas/retiradas.tsx`, sin filtros y sin retiradas, decir «Todavía no hay retiradas.», como en Recepciones; «No hay retiradas con estos filtros.» queda solo para cuando hay alguno. Añadir el caso a `apps/web/e2e/retiradas.spec.ts`, per historia 4 (partial)
+- [X] T036 Ejecutar `pnpm lint && pnpm typecheck && pnpm test` y las pruebas `registros-tabla`, `retiradas`, `foco-visible` y `contraste` de `pnpm --filter @mmx/web test:e2e`, todo en verde, per Constitution II (partial)

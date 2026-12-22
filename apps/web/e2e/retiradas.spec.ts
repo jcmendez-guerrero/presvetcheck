@@ -315,6 +315,8 @@ test.describe('lista de retiradas (specs/025, historia 4)', () => {
     await expect(filas(page)).toHaveCount(3);
     // Las filas son las de antes: se dice y se atenúan hasta que llega la respuesta.
     await expect(estado(page)).toHaveText('3 retiradas · Orden: Fecha, ascendente · Actualizando…');
+    // Se ve, pero no se anuncia con cada tecla.
+    await expect(estado(page).locator('[aria-hidden="true"]')).toHaveText('· Actualizando…');
     const ocupada = page.locator('[aria-busy="true"]').filter({ has: page.locator('table') });
     await expect(ocupada).toHaveCSS('opacity', '0.5');
     soltar();
@@ -330,9 +332,17 @@ test.describe('lista de retiradas (specs/025, historia 4)', () => {
     await expect(filas(page)).toHaveCount(3);
     await expect(page.getByLabel('Lote')).toHaveValue('');
     await expect(page.getByLabel('Motivo')).toHaveValue('');
-    await expect(page.getByLabel('Desde')).toBeFocused();
+    await expect(estado(page)).toBeFocused();
     await expect(estado(page)).toHaveText('3 retiradas · Orden: Fecha, ascendente');
     await expect(quitar).toHaveCount(0);
+  });
+
+  test('sin retiradas ni filtros no habla de filtros', async ({ page }) => {
+    await abrir(page, []);
+    await expect(page.getByText('Todavía no hay retiradas.')).toBeVisible();
+    await page.getByLabel('Lote').fill('nada');
+    await expect(page.getByText('No hay retiradas con estos filtros.')).toBeVisible();
+    await expect(page.getByText('Todavía no hay retiradas.')).toHaveCount(0);
   });
 
   for (const n of [499, 500])

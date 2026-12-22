@@ -456,7 +456,7 @@ export function Retiradas() {
   const { tiene } = useAuth();
   const [f, setF] = useState(SIN_FILTROS);
   const [orden, setOrden] = useState<Orden | null>(null);
-  const primero = useRef<HTMLInputElement>(null);
+  const textoRecuento = useRef<HTMLParagraphElement>(null);
   const qs = new URLSearchParams(
     Object.entries(f).filter(([, v]) => v.trim()) as [string, string][],
   ).toString();
@@ -469,7 +469,6 @@ export function Retiradas() {
   const filas = ordenar(tabla, [...tabla.filas.keys()], orden);
   const campo = (k: keyof typeof f, etiqueta: string, tipo = 'text') => (
     <Campo
-      ref={k === 'desde' ? primero : undefined}
       etiqueta={etiqueta}
       type={tipo}
       value={f[k]}
@@ -513,17 +512,18 @@ export function Retiradas() {
       </Tarjeta>
       <div className="flex flex-wrap items-center gap-3">
         {/* Siempre en la página, también vacío: si apareciera con la tabla, el cambio no se anunciaría. */}
-        <p role="status" className="py-2 text-sm font-medium">
+        <p ref={textoRecuento} tabIndex={-1} role="status" className="py-2 text-sm font-medium">
           {q.data && `${q.data.length} ${q.data.length === 1 ? 'retirada' : 'retiradas'}`}
           {q.data && orden && ` · ${textoOrden(tabla.columnas[orden.columna]!, orden.sentido)}`}
-          {q.isPlaceholderData && ' · Actualizando…'}
+          {/* Oculto al lector de pantalla: lo repetiría con cada tecla. */}
+          {q.isPlaceholderData && <span aria-hidden> · Actualizando…</span>}
         </p>
         {qs && (
           <Boton
             variante="texto"
             onClick={() => {
               setF(SIN_FILTROS);
-              primero.current?.focus();
+              textoRecuento.current?.focus();
             }}
           >
             Quitar filtros
@@ -545,7 +545,9 @@ export function Retiradas() {
         ) : q.error ? (
           <Mensaje tipo="error">{(q.error as Error).message}</Mensaje>
         ) : !q.data?.length ? (
-          <Mensaje tipo="info">No hay retiradas con estos filtros.</Mensaje>
+          <Mensaje tipo="info">
+            {qs || q.isPlaceholderData ? 'No hay retiradas con estos filtros.' : 'Todavía no hay retiradas.'}
+          </Mensaje>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">

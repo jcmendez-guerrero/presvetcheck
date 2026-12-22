@@ -13,7 +13,7 @@ aquí no cambia.
 | Aviso de búsqueda | Búsqueda general y columnas ocultas | «La búsqueda incluye las columnas ocultas.» |
 | «Columnas» | Siempre | Desplegable con una casilla por columna, «Solo lo esencial» y «Mostrar todas» |
 
-- Al quitar un filtro, el foco va a «Buscar en toda la tabla».
+- Al quitar un filtro, el foco va al recuento, no a un campo de texto: en una tableta abriría el teclado en pantalla.
 - Un filtro con solo espacios no filtra: no aparece en la lista ni enseña «Quitar filtros».
 - La casilla del medicamento está marcada y desactivada.
 
@@ -32,7 +32,8 @@ aquí no cambia.
 
 «Primera», «Anterior», «Página N de M» (`role="status"`), «Siguiente», «Última» y «Ir a la página» con «Ir».
 
-- Los botones que no llevan a ninguna parte están desactivados.
+- Los botones que no llevan a ninguna parte están desactivados. Si el que se acaba de pulsar se desactiva, el foco va a
+  «Página N de M».
 - Al cambiar de página se vuelve a la primera fila de la página.
 - Error (`role="alert"`): «Escribe un número entre 1 y {M}.» No cambia de página.
 
@@ -49,6 +50,7 @@ Solo el estilo de fila común. La fila sigue abriendo la recepción al pulsarla.
 - **Orden**: todas las cabeceras son botones con `aria-sort`; ascendente y, al repetir, descendente.
 - **Recuento** (`role="status"`): «1 retirada» o «N retiradas», y «Orden: {columna}, ascendente» o «descendente» si se ha
   elegido uno. Sigue en la página mientras se carga otro filtro y cuando no hay resultados («0 retiradas»). Mientras
-  carga añade «Actualizando…» y la tabla se atenúa.
-- **«Quitar filtros»**: si hay alguno, también cuando no hay resultados. Conserva el orden y lleva el foco a «Desde».
+  carga añade «Actualizando…», oculto al lector de pantalla para no repetirlo con cada tecla, y la tabla se atenúa.
+- **«Quitar filtros»**: si hay alguno, también cuando no hay resultados. Conserva el orden y lleva el foco al recuento.
+- **Sin retiradas**: «No hay retiradas con estos filtros.» o, si no hay filtros, «Todavía no hay retiradas.»
 - **Con 500 filas**: «Se muestran las 500 más recientes. Usa los filtros para ver las anteriores.»

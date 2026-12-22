@@ -1,11 +1,4 @@
-import {
-  useId,
-  useState,
-  type ButtonHTMLAttributes,
-  type InputHTMLAttributes,
-  type ReactNode,
-  type Ref,
-} from 'react';
+import { useId, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Info as IconoInfo, Loader2 } from 'lucide-react';
 import type { Orden } from '../lib/registros-tabla';
 
@@ -176,7 +169,6 @@ export function Campo({
   error,
   ...p
 }: InputHTMLAttributes<HTMLInputElement> & {
-  ref?: Ref<HTMLInputElement> | undefined;
   etiqueta: string;
   dudoso?: boolean | undefined;
   ayuda?: string | undefined;
