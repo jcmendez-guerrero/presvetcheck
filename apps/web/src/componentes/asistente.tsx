@@ -97,7 +97,7 @@ export function ProveedorAsistente({ children }: { children: ReactNode }) {
           type="button"
           data-testid="asistente-abrir"
           onClick={() => abrir({ tipo: 'general' })}
-          className="fixed bottom-4 right-4 z-40 flex min-h-12 items-center gap-2 rounded-full bg-marca px-5 font-semibold text-white shadow-lg hover:bg-marca-2"
+          className="fixed bottom-4 right-4 z-40 flex min-h-12 items-center gap-2 rounded-full bg-marca px-5 font-semibold text-white shadow-lg hover:bg-marca-2 print:hidden"
         >
           <MessageCircleQuestion aria-hidden className="h-5 w-5" />
           Preguntar

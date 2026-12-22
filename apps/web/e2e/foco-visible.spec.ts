@@ -104,4 +104,21 @@ test.describe('Navegación por Teclado y Foco Visible (AC 2.3)', () => {
       }
     }
   });
+
+  test('en Trazabilidad, del campo de búsqueda a las fechas, con el foco visible', async ({ page }) => {
+    await page.goto('/trazabilidad');
+    await page.getByTestId('campo-escaneo').focus();
+    const conAnillo = () =>
+      page.evaluate(() => {
+        const cs = getComputedStyle(document.activeElement!);
+        return (parseFloat(cs.outlineWidth) >= 1 && cs.outlineStyle !== 'none') || cs.boxShadow !== 'none';
+      });
+    const desde = page.getByLabel('Desde');
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press('Tab');
+      expect(await conAnillo(), `pulsación ${i + 1}`).toBe(true);
+      if (await desde.evaluate((el) => el === document.activeElement)) return;
+    }
+    throw new Error('No se llega a «Desde» con el teclado');
+  });
 });

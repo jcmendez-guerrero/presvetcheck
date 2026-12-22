@@ -380,6 +380,38 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
     ],
   },
   {
+    id: 'trazabilidad',
+    titulo: 'Trazabilidad',
+    bloques: [
+      {
+        p: [
+          'Para saber de dónde vino un medicamento o un lote y a dónde ha ido, por ejemplo ante una alerta sanitaria o una inspección. Busca en todos los registros conservados, sin elegir periodo.',
+        ],
+      },
+      {
+        lista: [
+          [
+            { b: 'Buscar' },
+            ': escanea el envase o escribe el lote, el código nacional, el medicamento, el proveedor, el albarán, el número de receta o el de retirada. Si el código escaneado lleva el lote, se abre directamente. No se puede buscar por datos del propietario.',
+          ],
+          [
+            { b: 'Recorrido' },
+            ': proveedores y albaranes de entrada, salidas, bajas y todos los movimientos por fecha. El saldo sale de los registros: no es el stock actual.',
+          ],
+          [
+            { b: 'Si no sabes el lote' },
+            ': «Ver el medicamento completo» reúne todos sus lotes y también los movimientos que no lo tienen, con un resumen por lote para abrir cada uno. Si el envase escaneado no lleva lote, se abre directamente.',
+          ],
+          [
+            { b: 'Avisos' },
+            ': la app avisa si no consta la entrada, si ha salido más de lo que entró, si el lote aparece con varias caducidades o si hay movimientos de ese medicamento sin lote. No supone ningún proveedor.',
+          ],
+          [{ b: 'Informe' }, ': «Imprimir» o «Descargar Excel». No lleva datos del propietario.'],
+        ],
+      },
+    ],
+  },
+  {
     id: 'importar',
     titulo: 'Importar datos anteriores',
     bloques: [

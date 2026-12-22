@@ -163,7 +163,13 @@ export interface Baja {
   proveedor?: string | null;
   /** Retirada importada de registros anteriores. */
   origen?: 'app' | 'importado';
+  /** Enlace a la retirada y quién la registró: para la trazabilidad, no se exportan (specs/022). */
+  retiradaId?: string;
+  empleado?: string | null;
 }
+
+/** Movimiento de stock justificado con un motivo: de salida (baja) o de entrada (alta). */
+export type JustificacionStock = Omit<Baja, 'tipo'> & { tipo: Baja['tipo'] | 'ALTA' | 'ANULACIÓN ALTA' };
 
 export function tablaBajas(bajas: Baja[]): Tabla {
   // Por fecha del movimiento; de una misma justificación, la baja antes que su anulación.

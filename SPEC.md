@@ -739,6 +739,7 @@ Todas bajo `/api`, JSON, autenticación Entra, autorización por rol (sección 9
 | `GET /reportes`, `POST /reportes/:tipo/generar`                                                     | garante                       | Reportes                                                 |
 | `GET /retiradas/lotes?cn=`, `POST /retiradas`, `POST /retiradas/:id/anular`                         | empleado                      | Retiradas con albarán (specs/018)                        |
 | `GET /retiradas?desde=&hasta=&motivo=&proveedor=&cn=&lote=`, `GET /retiradas/:id`                   | empleado / admin              | Consulta de retiradas y albarán                          |
+| `POST /trazabilidad/buscar`, `GET /trazabilidad/recorrido?cn=&lote=&formato=json \| xlsx`                | empleado / admin              | Búsqueda y recorrido de un lote (specs/022)              |
 | `POST /importaciones/vista-previa`, `POST /importaciones` (`tipo` entradas \| salidas \| retiradas) | veterinaria responsable       | Importación de registros anteriores                      |
 | `GET/PUT /admin/mapeo-siweb`, `/admin/distribuidores`, `/admin/reglas`, `/admin/outbox`             | admin / garante               | Administración                                           |
 | `GET /health`, `GET /ready`                                                                         | público                       | Sondas                                                   |
@@ -759,6 +760,7 @@ Todas bajo `/api`, JSON, autenticación Entra, autorización por rol (sección 9
 10. **Registros y reportes:** filtros por fechas, plantilla, exportación.
 10a. **Retiradas** (specs/018): albarán de retirada con varias líneas (código nacional con escaneo, lote y caducidad propuestos del registro de entradas, unidades, motivo, proveedor y casilla «Actualizar stock en Siweb360»), listado filtrable y vista imprimible (original al confirmar, «COPIA» después; anulación con motivo). El registro de bajas añade las columnas CADUCIDAD y PROVEEDOR.
 10b. **Alta manual de receta** (solo veterinaria responsable, `specs/011`): motivo y dónde está el papel → revisión sin imagen con medicamento y especie de CIMAVet y «Fecha en que se entregó» → resultado (validez en esa fecha) → entrega retrospectiva con lote y caducidad, sin stock. En Registros, columna interna `ALTA MANUAL (S/N)` y filtro; hoja «8 Altas manuales» en el reporte semanal.
+10c. **Trazabilidad** (specs/022): buscador por escaneo o texto (lote, código nacional, medicamento, proveedor, albarán, receta, retirada o serie; nunca por datos del propietario) y recorrido de un lote, o de un medicamento completo si no se conoce el lote, con proveedores, destinos, saldo según los registros, avisos y movimientos; imprimible y en Excel.
 11. **Administración:** mapeo CN↔Siweb360, distribuidores, reglas (solo lectura del YAML activo y su aprobación), exclusiones de sustitución, outbox y reconciliación, estado de sincronización CIMAVet y consumo mensual del asistente.
 12. **Asistente de consultas:** botón «Preguntar» y panel lateral en cualquier pantalla (y «Preguntar sobre esta línea» en Resultado y Dispensación, sin quitar el foco del campo de escaneo al cerrarse); respuestas con fuentes citadas y su versión, tarjetas «Simulación» y «Resultado de la aplicación»
     pintadas desde el motor, valoración útil/incorrecta y página «Consultas al asistente» (cada persona ve las suyas; veterinaria responsable y administración, las de todos).
@@ -775,6 +777,7 @@ Requisitos transversales: textos en español y comprensibles para personal no t�
 - `farmaceutico_garante`: autorizaciones de sustitución, bandeja de no conformes, anulaciones, exportaciones, aprobación de versiones de reglas.
 - `veterinaria_responsable`: lo mismo que empleado + lectura de registros e informes + **alta manual de recetas sin imagen** ya dispensadas fuera de la app, con `MANUAL_PRESCRIPTION_ENTRY=enabled` (por defecto `disabled`; `specs/011-manual-prescription-entry`). Solo ella abre, confirma, dispensa o anula esas recetas.
 - `admin`: configuración técnica, mapeos, outbox. No puede autorizar sustituciones.
+- Trazabilidad por lote (specs/022): la consultan `empleado`, `veterinaria_responsable` y `admin`, sin datos del propietario; `admin` no tiene enlaces a recetas ni recepciones.
   MFA obligatorio para `farmaceutico_garante` y `admin` (acceso condicional o, si no hay licencia, _security defaults_).
 
 ### 9.2 Datos personales (RGPD/LOPDGDD)
