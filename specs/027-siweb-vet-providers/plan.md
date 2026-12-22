@@ -36,7 +36,9 @@ trazas; apagado por defecto.
 
 **Scale/Scope**: una farmacia, cientos de veterinarios. 1 operación de outbox, 1 job, 11 rutas, 1 pantalla nueva.
 
-**Sin resolver**: si Siweb360 devuelve `notas` y `direccion`. No bloquea: el diseño funciona en ambos casos (R4).
+**Comprobado**: Siweb360 devuelve `notas` y dirección (R4). Las notas escritas se leen idénticas. Un contacto pasado a proveedor sale en la lista de
+proveedores, pero también en la de clientes, porque el `PUT` no cambia `tipos_relacion`. **Por comprobar** en la prueba de
+R5: qué tipos deja un alta hecha por la API.
 
 ## Constitution Check
 
@@ -86,7 +88,7 @@ packages/db/
 ├── migrations/00NN_contactos_veterinarios.sql
 └── src/schema/recetas.ts     # veterinario ampliado, clinica, veterinario_clinica, diferencia, conciliación
 packages/siweb/src/
-├── client.ts, schemas.ts     # buscar, inactivos, crear, actualizar
+├── client.ts, schemas.ts     # buscar, crear, actualizar
 ├── contactos.ts              # nuevo: ContactosService (encolar, despachar, conciliar)
 ├── prueba-contactos.ts       # nuevo
 └── outbox.ts                 # excluir la operación nueva
@@ -124,13 +126,14 @@ clínica no debe enviar (R9). La pantalla de revisión empieza en el PR 2 y crec
 
 ## Riesgos
 
-| Riesgo                                                       | Respuesta                                                                                                                                                             |
-| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Sin colegio no hay alta, y la revisión no avisa si falta** | Resaltarlo en la revisión y proponerlo si el número es de un único veterinario conocido. Medir cuántas veces se lee. Si aun así faltan muchos, no se alcanzará SC-003 |
-| Siweb360 no devuelve notas ni dirección                      | Notas solo en contactos creados por la app; más casos dudosos al buscar clínicas                                                                                      |
-| Contacto existente escrito de otra forma                     | Puede duplicarse; se fusiona a mano en Siweb360                                                                                                                       |
-| Otra rama usa el mismo número de migración                   | Renumerar al fusionar                                                                                                                                                 |
-| La 026 cuenta clínicas a partir de texto libre               | Coordinar: podrá usar `clinica` tras el PR 2                                                                                                                          |
+| Riesgo                                                            | Respuesta                                                                                                                                                             |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Sin colegio no hay alta, y la revisión no avisa si falta**      | Resaltarlo en la revisión y proponerlo si el número es de un único veterinario conocido. Medir cuántas veces se lee. Si aun así faltan muchos, no se alcanzará SC-003 |
+| Siweb360 deja de devolver notas o dirección (no está documentado) | Se detecta en cada lectura y no se toca texto ajeno (R4)                                                                                                              |
+| Las altas pueden verse también como clientes en Siweb360          | Comprobarlo en la prueba de R5; si ocurre, avisar en ella y corregir el tipo a mano en Siweb360 (R4)                                                                  |
+| Contacto existente escrito de otra forma                          | Puede duplicarse; se fusiona a mano en Siweb360                                                                                                                       |
+| Otra rama usa el mismo número de migración                        | Renumerar al fusionar                                                                                                                                                 |
+| La 026 cuenta clínicas a partir de texto libre                    | Coordinar: podrá usar `clinica` tras el PR 2                                                                                                                          |
 
 ## Complexity Tracking
 

@@ -2,26 +2,29 @@
 
 Fuente: `docs/ref/siweb360-openapi.json` 1.3.0. Las lecturas se reintentan; las escrituras, nunca.
 
-| Método del cliente               | Llamada                            | Notas                                                           |
-| -------------------------------- | ---------------------------------- | --------------------------------------------------------------- |
-| `buscarContactos(texto, limite)` | `GET contacts?search=&limit=`      | Nombre o correo. Sin CIF ni colegiado. Devuelve también `total` |
-| `contactosInactivos()`           | `GET contacts?activo=false&limit=` | Incompleta si `total` supera lo devuelto                        |
-| `contacto(id)` (existente)       | `GET contacts/{id}`                | Se amplía con campos **opcionales** (ausente ≠ vacío)           |
-| `crearContacto(body)`            | `POST contacts`                    | Obligatorios `nombre` y `email`; `tipo: cliente`                |
-| `actualizarContacto(id, body)`   | `PUT contacts/{id}`                | Solo modifica lo enviado                                        |
+| Método del cliente               | Llamada                       | Notas                                                                    |
+| -------------------------------- | ----------------------------- | ------------------------------------------------------------------------ |
+| `buscarContactos(texto, limite)` | `GET contacts?search=&limit=` | Nombre o correo. No busca por CIF ni colegiado. Devuelve también `total` |
+| `contacto(id)` (existente)       | `GET contacts/{id}`           | Se amplía con campos **opcionales** (ausente ≠ vacío)                    |
+| `crearContacto(body)`            | `POST contacts`               | Obligatorios `nombre` y `email`; `tipo: cliente`                         |
+| `actualizarContacto(id, body)`   | `PUT contacts/{id}`           | Solo modifica lo enviado                                                 |
 
 ## Diferencias de nombres entre llamadas
 
-| Dato          | `POST`              | `PUT`                              | `GET` detalle        |
-| ------------- | ------------------- | ---------------------------------- | -------------------- |
-| Nombre        | `nombre`            | `nombre`                           | `nombre_empresa`     |
-| Correo        | `email`             | `email`                            | `email_general`      |
-| Teléfono      | `telefono`          | `telefono`                         | `telefono_principal` |
-| Código postal | `cp`                | `codigo_postal`                    | no documentado       |
-| Dirección     | `direccion`         | `direccion`                        | no documentado       |
-| Provincia     | no admite           | `provincia`                        | `provincia`          |
-| Tipo          | `cliente` \| `lead` | `Cliente` \| `Proveedor` \| `Lead` | `tipo_relacion`      |
-| Notas         | no admite           | `notas`                            | no documentado       |
+| Dato          | `POST`              | `PUT`                              | `GET` detalle                               |
+| ------------- | ------------------- | ---------------------------------- | ------------------------------------------- |
+| Nombre        | `nombre`            | `nombre`                           | `nombre_empresa`                            |
+| Correo        | `email`             | `email`                            | `email_general`                             |
+| Teléfono      | `telefono`          | `telefono`                         | `telefono_principal`                        |
+| Código postal | `cp`                | `codigo_postal`                    | `codigo_postal` ¹                           |
+| Dirección     | `direccion`         | `direccion`                        | `direccion` ¹                               |
+| Provincia     | no admite           | `provincia`                        | `provincia`                                 |
+| Tipo          | `cliente` \| `lead` | `Cliente` \| `Proveedor` \| `Lead` | `tipo_relacion`; `tipos_relacion` (lista) ¹ |
+| Notas         | no admite           | `notas`                            | `notas` ¹                                   |
+
+¹ No documentado; comprobado el 2026-12-22. La lista devuelve también `cif`, dirección y notas. El detalle trae además
+`archived_at`. Un campo ausente se trata como «no legible». El `PUT` de `tipo` cambia `tipo_relacion`, no `tipos_relacion`:
+se lee siempre `tipo_relacion`.
 
 ## Reglas de escritura
 

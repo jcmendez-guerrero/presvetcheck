@@ -75,5 +75,7 @@ pnpm worker siweb-contacts-reconciliation
 
 1. Actualizar el RAT.
 2. Ejecutar la prueba de contactos. Crea un contacto `TEST-PRESVETCHECK` que la API no permite borrar.
-3. Anotar en `docs/ref/` si `notas` y `direccion` son legibles y añadir una respuesta anonimizada a `fixtures/siweb/`.
+3. Comprobar en el resultado que las notas se leen igual que se escribieron y que
+   `tipo_relacion` es `Proveedor`. Abrir el contacto en la pantalla de Siweb360 y ver si figura como proveedor. Añadir una
+   respuesta anonimizada a `fixtures/siweb/` y los campos no documentados a `docs/ref/`.
 4. Activar `SIWEB_CONTACTS_WRITE` y revisar las primeras altas en Siweb360.

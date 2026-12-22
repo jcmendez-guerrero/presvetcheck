@@ -30,8 +30,10 @@ Hechos comprobados que condicionan la funcionalidad:
   la app y las salidas anteriores pasan a mostrar la clínica nueva. Un cambio de clínica altera así el registro
   oficial, y hay que corregirlo antes de automatizar esos cambios. Además, un dato vacío en la receta nueva borra el
   que ya se conocía.
-- **Según su documentación, Siweb360 no devuelve las notas ni la dirección al consultar un contacto**, aunque permite
-  escribirlas. Si es así, no se puede saber si hay notas de otra persona antes de reemplazarlas, ni leer la relación.
+- **Un contacto pasado a proveedor puede seguir saliendo también como cliente en Siweb360** (comprobado el 2026-12-22). La
+  app no puede corregirlo; se cambia a mano en su ficha.
+- **Siweb360 devuelve las notas y la dirección de un contacto**, aunque su documentación no lo dice (comprobado el
+  2026-12-22 con un contacto de prueba). Se puede leer la relación y ver si hay notas de otra persona antes de cambiarlas.
 - **Siweb360 no permite crear un contacto directamente como proveedor**, ni con notas: hay que crearlo y completarlo
   después. El alta puede quedarse a medias.
 - **El correo es obligatorio al crear un contacto** y solo se puede buscar por nombre o correo, no por número de
@@ -298,9 +300,8 @@ conciliación dos veces y comprobar el resultado de cada caso sin avisos duplica
 
 ### Dependencies
 
-- **Comprobar con Siweb360 si la consulta de un contacto devuelve las notas y la dirección.** Si no lo hace, la relación
-  no puede leerse desde allí: las notas solo se escriben en contactos creados por la app y esos campos quedan como «no
-  comparables».
+- **Lectura de notas y dirección en Siweb360**: comprobada, pero no documentada. Si dejara de devolverlas, valen las
+  reglas para notas que no se pueden leer.
 - **Prueba de escritura de contactos** en Siweb360 (alta, paso a proveedor y notas) antes de activarla en producción.
 - **Registro de Actividades de Tratamiento**: incluir el envío de datos profesionales de veterinarios a Siweb360 y
   validar la base jurídica y la información a los interesados antes de activarlo.

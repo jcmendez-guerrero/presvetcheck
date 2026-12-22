@@ -2,8 +2,8 @@
 
 **Feature**: `027-siweb-vet-providers` | **Date**: 2026-12-22 | **Spec**: [spec.md](./spec.md)
 
-Fuentes: código en `c6066c6`, `docs/ref/siweb360-openapi.json` (1.3.0) y specs/016, 018 y 019. No se ha llamado a
-Siweb360: lo que solo puede confirmarse allí está en R4 y R5.
+Fuentes: código en `c6066c6`, `docs/ref/siweb360-openapi.json` (1.3.0) y specs/016, 018 y 019. El
+2026-12-22 se leyó, sin escribir nada, un contacto de prueba de Siweb360 (R4).
 
 ## R1. Historial: leer de la receta, no de la ficha
 
@@ -44,8 +44,26 @@ Siweb360: lo que solo puede confirmarse allí está en R4 y R5.
 
 - **Decision**: al leer un contacto se distingue entre campo **ausente** (no legible: «no comparable») y **vacío**
   (`null` o `""`). Vale para `notas`, `direccion`, `codigo_postal`, `activo` y cualquier otro.
-- **Rationale**: el esquema del detalle no incluye notas ni dirección, pero puede ser una omisión de la documentación.
-  Así el mismo código es correcto en ambos casos y no hace falta decidirlo hoy.
+- **Comprobado el 2026-12-22**: la lista y el detalle devuelven `notas`, `cif`, `direccion`, `ciudad`, `provincia` y
+  `codigo_postal`. El detalle añade `archived_at` y `tipos_relacion` (una lista). La documentación solo
+  recoge `cif`, `ciudad` y `provincia`, y solo en el detalle.
+- **Rationale**: al no estar documentado, puede cambiar sin aviso. Distinguir ausente de vacío cuesta poco y evita borrar
+  notas ajenas si ocurre. La primera fila de la tabla es el caso normal; las demás, la protección.
+- **Escritura comprobada el 2026-12-22** con el mismo contacto, después restaurado: las notas se leen idénticas (saltos de
+  línea, tildes, comillas, `<`, `&` y el bloque JSON) y se vacían con `""`.
+- **`PUT` con `tipo: Proveedor` cambia `tipo_relacion`, pero no `tipos_relacion`**, que siguió en `["Cliente"]`. El filtro
+  `tipo` de la lista usa `tipo_relacion`: el contacto salía como proveedor y dejaba de salir como cliente. Por eso el tipo se
+  lee de `tipo_relacion` y nunca se cambia en un contacto preexistente.
+- **En la pantalla de Siweb360** (visto por el usuario el 2026-12-22, contacto creado a mano como cliente y pasado a
+  proveedor por la API): aparece en la lista de proveedores **y** en la de clientes, y su ficha indica solo «Cliente».
+  Se puede elegir como proveedor en una compra.
+- **Consecuencia**: el alta sirve, pero veterinarios y clínicas pueden verse también como clientes. La API no documenta
+  cómo escribir `tipos_relacion`; quien quiera corregirlo lo hace en la ficha de Siweb360.
+- **Sin comprobar**: qué `tipos_relacion` deja el `POST` (el contacto de prueba no se creó por la API) y si guardar la ficha
+  en Siweb360 devuelve `tipo_relacion` a `Cliente`. Lo primero lo
+  responde la prueba de R5.
+- **Datos de más**: las respuestas incluyen IBAN, banco y cuentas contables. Los esquemas de lectura descartan lo que no se
+  usa (`z.object`, no `z.looseObject`), y la copia solo guarda los campos comparables.
 - **Regla de las notas**:
 
   | Notas legibles | Contacto                               | Qué se hace                                                      |
@@ -80,11 +98,11 @@ Siweb360: lo que solo puede confirmarse allí está en R4 y R5.
 
 - **Decision (en la app)**: el veterinario se identifica por una clave normalizada de número y colegio, única. La clínica
   por CIF o por nombre junto con dirección o teléfono.
-- **Decision (en Siweb360)**: se busca por nombre, nombre sin tildes y correo real, y se lee el detalle de un máximo de
-  10 candidatos. Se relaciona solo con **nombre igual más otra prueba**: CIF, teléfono, correo real, dirección o número
+- **Decision (en Siweb360)**: se busca por nombre, nombre sin tildes y correo real, con un máximo de
+  10 candidatos. La lista ya trae los datos para compararlos. Se relaciona solo con **nombre igual más otra prueba**: CIF, teléfono, correo real, dirección o número
   de colegiado y colegio en las notas. Un único candidato con prueba se relaciona. Si solo coincide el nombre, si hay
   varios o si la búsqueda llega a su límite, queda **dudoso**. Sin candidatos, se crea.
-- **Rationale**: Siweb360 no busca por colegiado ni devuelve el CIF en la lista (igual que en specs/016).
+- **Rationale**: Siweb360 solo busca por nombre o correo, no por colegiado.
 - **Límite aceptado**: un contacto escrito de otra forma («Dr. J. Pérez») no aparece en la búsqueda y puede duplicarse.
   Antes de comparar se quitan tratamientos («Dr.», «Dra.», «D.», «Dña.») y se acepta otro orden de palabras.
 - **Clave perezosa**: las fichas antiguas reciben su clave cuando llega una receta suya. Evita que duplicados antiguos
@@ -123,9 +141,10 @@ Siweb360: lo que solo puede confirmarse allí está en R4 y R5.
 ## R11. Conciliación semanal
 
 - **Decision**: job `siweb-contacts-reconciliation`, lunes 05:30 UTC, y botón «Conciliar ahora» que ejecuta lo mismo en
-  segundo plano. Lee uno a uno los contactos relacionados y, en una llamada, la lista de inactivos.
-- **Rationale**: la lista no trae CIF, ciudad ni notas y no documenta paginación. A 5 lecturas por segundo, 300 contactos
-  son un minuto. Si `total` supera lo devuelto, la comprobación de inactivos consta como incompleta.
+  segundo plano. Lee uno a uno los contactos relacionados.
+- **Rationale**: la lista trae los mismos datos, pero no documenta paginación y descargaría todos los proveedores con sus
+  datos bancarios. A 5 lecturas por segundo, 300 contactos son un minuto. Un contacto inactivo se reconoce por
+  `archived_at`; que ese campo cambie al desactivarlo está por confirmar.
 - 404 → «ya no existe», sin volver a crearlo. Error de red → «no comparado» y ejecución incompleta.
 - Una sola ejecución a la vez (índice único parcial sobre `en_curso`; pasada una hora se da por cortada).
 
@@ -149,4 +168,4 @@ Siweb360: lo que solo puede confirmarse allí está en R4 y R5.
 
 ## Aclaraciones pendientes
 
-Ninguna bloquea el diseño. R5 confirma en el entorno real qué campos se pueden leer.
+Ninguna bloquea el diseño. Antes de activar los envíos hay que ver qué tipos tiene un contacto creado por la API (R4, R5).
