@@ -289,7 +289,7 @@ test('el medicamento completo enseña lo que no tiene lote y los lotes sin entra
   await expect(movimientos.getByRole('cell', { name: 'Sin lote' })).toBeVisible();
 });
 
-test('un medicamento con 6.000 movimientos se muestra completo en menos de 3 s (SC-003)', async ({
+test('un medicamento con 6.000 movimientos se muestra completo en menos de 3 s (SC-003) @rendimiento', async ({
   page,
 }) => {
   const venta = MEDICAMENTO.movimientos[1]!;
