@@ -20,6 +20,11 @@ import {
   recepcion,
   recepcionLinea,
   reportRun,
+  retirada,
+  retiradaAnulacion,
+  retiradaLinea,
+  siwebMovimiento,
+  movimientoJustificacion,
   auditEvent,
   type DbHandle,
 } from '@mmx/db';
@@ -383,6 +388,87 @@ describe('worker', () => {
         await tx.delete(dispensacion).where(eq(dispensacion.id, x!.id));
       }),
     ).rejects.toThrow();
+  });
+
+  // Retirada antigua de una línea; `importacionId` si viene de un fichero.
+  async function retiradaVieja(secuencia: number, importacionId: string | null = null) {
+    const viejo = new Date('2020-01-10T10:00:00Z');
+    const [r] = await h.db
+      .insert(retirada)
+      .values({
+        anio: 2020,
+        secuencia,
+        numero: `RET-2020-${secuencia}`,
+        fecha: '2020-01-10',
+        importacionId,
+        creadaPor: 'e',
+        confirmadaAt: viejo,
+      })
+      .returning();
+    const [l] = await h.db
+      .insert(retiradaLinea)
+      .values({
+        retiradaId: r!.id,
+        numero: 1,
+        cn: '570016',
+        nombre: 'X',
+        lote: 'L',
+        caducidad: '2019-12-31',
+        unidades: 1,
+        motivo: 'CADUCADO',
+        origenDatos: 'manual',
+        actualizarStock: false,
+      })
+      .returning();
+    return { id: r!.id, lineaId: l!.id };
+  }
+
+  it('retention-sweep elimina las retiradas de más de 5 años con su anulación y su movimiento vinculado', async () => {
+    const viejo = new Date('2020-01-11T10:00:00Z');
+    const r = await retiradaVieja(1);
+    await h.db.insert(retiradaAnulacion).values({ retiradaId: r.id, motivo: 'x', actor: 'e', at: viejo });
+    await h.db.insert(siwebMovimiento).values({
+      id: 1,
+      variantId: 1,
+      cn: '570016',
+      quantity: -1,
+      reason: 'expiry',
+      createdAtSiweb: viejo,
+      leidoAt: viejo,
+    });
+    await h.db.insert(movimientoJustificacion).values({
+      movimientoId: 1,
+      tipo: 'AUTO_RETIRADA',
+      retiradaLineaId: r.lineaId,
+      actor: 'sales-reconciliation',
+      at: viejo,
+    });
+    const res = await JOBS['retention-sweep']!(ctx, {});
+    expect(await h.db.select().from(retirada).where(eq(retirada.id, r.id))).toEqual([]);
+    expect(await h.db.select().from(siwebMovimiento)).toEqual([]);
+    expect(res).toMatchObject({ retiradas: 1, movimientosRetirada: 1 });
+  });
+
+  it('retention-sweep conserva la importación de una retirada que sigue guardada', async () => {
+    const [imp] = await h.db
+      .insert(importacion)
+      .values({
+        tipo: 'retiradas',
+        fichero: 'retiradas.xlsx',
+        sha256: 'r',
+        filas: 1,
+        creadaPor: 'e',
+        createdAt: new Date('2020-01-10T10:00:00Z'),
+      })
+      .returning();
+    const r = await retiradaVieja(2, imp!.id);
+    // Anulada hace menos de 5 años: la retirada y su anulación se conservan, y con ellas la importación.
+    await h.db
+      .insert(retiradaAnulacion)
+      .values({ retiradaId: r.id, motivo: 'x', actor: 'e', at: new Date('2026-01-01T00:00:00Z') });
+    await JOBS['retention-sweep']!(ctx, {});
+    expect(await h.db.select().from(retirada).where(eq(retirada.id, r.id))).toHaveLength(1);
+    expect(await h.db.select().from(importacion).where(eq(importacion.id, imp!.id))).toHaveLength(1);
   });
 
   it('nomenclator-import exige fichero o muestra', async () => {
