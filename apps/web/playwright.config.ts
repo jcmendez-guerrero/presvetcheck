@@ -1,8 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const NODE = process.execPath;
-/** Pruebas que miden tiempos: criterio SC-003 de specs/022. */
-const RENDIMIENTO = /\(SC-003\)/;
+/** Etiqueta de las pruebas que miden lo que tarda en cargarse una página. */
+const RENDIMIENTO = /@rendimiento/;
 
 /** Test de humo de la UI (SPEC §12.1.8, AGENTS.md): API con EXTRACTOR=fake y PGlite, sin Docker. */
 export default defineConfig({
@@ -11,6 +11,7 @@ export default defineConfig({
   workers: 1,
   retries: process.env.CI ? 1 : 0,
   use: {
+    ...devices['Desktop Chrome'],
     baseURL: 'http://localhost:5174',
     viewport: { width: 1024, height: 768 },
     locale: 'es-ES',
@@ -18,19 +19,13 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: [
-    {
-      name: 'tablet',
-      grepInvert: RENDIMIENTO,
-      use: { ...devices['Desktop Chrome'], viewport: { width: 1024, height: 768 } },
-    },
+    { name: 'tablet', grepInvert: RENDIMIENTO },
     {
       // Los tiempos se miden con la aplicación compilada, como en producción, y sin grabar la traza: la grabación copia
       // toda la página en cada paso y, con miles de filas, sumaba un tercio del tiempo medido.
       name: 'rendimiento',
       grep: RENDIMIENTO,
       use: {
-        ...devices['Desktop Chrome'],
-        viewport: { width: 1024, height: 768 },
         baseURL: 'http://localhost:5175',
         trace: 'off',
         serviceWorkers: 'block',
