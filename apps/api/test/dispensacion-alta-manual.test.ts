@@ -140,6 +140,17 @@ describe('Dispensación de una receta de alta manual en su fecha original', () =
     await app.close();
   });
 
+  it('no admite un lote «confirmado desde las ventas»: aquí no se consultan (specs/021)', async () => {
+    const { app, id } = await recetaManualConfirmada('RM-VENTAS');
+    const cuerpo = entrega(id, '2026-10-03');
+    const r = await api(app, 'dev-veterinaria', 'POST', '/api/dispensaciones', {
+      ...cuerpo,
+      envases: cuerpo.envases.map((e) => ({ ...e, metodoCaptura: 'ventas_dia' })),
+    });
+    expect(r.status).toBe(400);
+    expect(r.json.error.code).toBe('VALIDACION');
+  });
+
   it('un empleado no puede registrar la entrega de una receta de alta manual', async () => {
     const { app, id } = await recetaManualConfirmada('RM-EMPL');
     const r = await api(app, 'dev-empleado', 'POST', '/api/dispensaciones', entrega(id, '2026-10-03'));

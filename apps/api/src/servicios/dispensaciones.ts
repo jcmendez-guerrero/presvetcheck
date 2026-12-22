@@ -17,7 +17,9 @@ import {
   type DbOrTx,
 } from '@mmx/db';
 import {
+  buscarLoteVendido,
   evaluarMovimientosRetrospectivos,
+  lotesVendidos,
   incidencia,
   puedeDispensarSustitucion,
   transicionSustitucion,
@@ -48,7 +50,11 @@ import {
   type EstadoReceta,
   type MetodoCaptura,
   type ConsultaStockRetrospectivoBody,
+  type ConsultaStockRetrospectivoResponse,
+  type LoteVendido,
+  type MotivoSinLotes,
 } from '@mmx/shared';
+import type { StockMovement } from '@mmx/siweb';
 import { ahoraDe, hoyDe, politica, type AppDeps } from '../deps';
 import { RecetasService, exigirAltaManual, fechaOriginalValida, type ContextoPeticion } from './recetas';
 import { LIMITE_VERIFICACION_MS } from './medicamentos';
@@ -156,6 +162,30 @@ export class DispensacionesService {
     });
     escaneo.push(...r.incidencias);
     return r;
+  }
+
+  /**
+   * Un envase «confirmado desde las ventas» (`ventas_dia`, specs/021) tiene que constar en las ventas que consulta el
+   * servidor, y no más envases de los vendidos. Sin esa consulta (en vivo, alta manual) no se admite.
+   */
+  private comprobarLotesDeVentas(envases: EnvaseDispensado[], vendidos: LoteVendido[]): void {
+    const usados = new Map<LoteVendido, number>();
+    for (const e of envases) {
+      if (e.metodoCaptura !== 'ventas_dia') continue;
+      const opcion = buscarLoteVendido(vendidos, e);
+      if (!opcion)
+        throw new DomainError(
+          'VALIDACION',
+          'El lote confirmado no consta en las ventas de ese día. Escanéalo o escríbelo a mano.',
+        );
+      const total = (usados.get(opcion) ?? 0) + e.unidades;
+      if (total > opcion.unidades)
+        throw new DomainError(
+          'VALIDACION',
+          'Hay más envases confirmados de un lote que los vendidos ese día. Escribe el resto a mano.',
+        );
+      usados.set(opcion, total);
+    }
   }
 
   /** Estado de la receta según sus líneas, tras dispensar o anular. */
@@ -448,6 +478,7 @@ export class DispensacionesService {
     // Alta manual: sin consulta de ventas en Siweb360 (el stock no cuenta) y todo defecto del envase es aviso.
     const escaneo = manual ? comoAvisosAltaManual(escaneoVivo) : escaneoVivo;
     const retro = manual ? null : await this.retrospectivoDe(s, cnPermitido, escaneo);
+    this.comprobarLotesDeVentas(s.envases, retro?.lotes ?? []);
     if (manual) {
       if (med.psicotropo && !dniValido)
         escaneo.push(incidencia('DNI_RETIRA_NO_INDICADO', politica(this.d), { linea: s.lineaOrden }));
@@ -783,6 +814,7 @@ export class DispensacionesService {
       ...(formacion && s.fechaOriginal ? { hoy: s.fechaOriginal } : {}),
     });
     const retro = await this.retrospectivoDe(s, s.cn, escaneo);
+    this.comprobarLotesDeVentas(s.envases, retro?.lotes ?? []);
     const forzados = this.comprobarBloqueos(productoIncs, escaneo, s.forzado);
     const forma = await this.recetas.med.nombreMaestra(MAESTRA.FORMAS, med.formaId);
     const especie = especieVentaSinReceta(s.especie, await this.recetas.med.nombresEspecies(med.especieIds));
@@ -922,7 +954,10 @@ export class DispensacionesService {
   }
 
   /** Consulta movimientos de stock históricos para una dispensación retrospectiva (D-14). */
-  async consultarMovimientosRetrospectivos(body: ConsultaStockRetrospectivoBody, _c: ContextoPeticion) {
+  async consultarMovimientosRetrospectivos(
+    body: ConsultaStockRetrospectivoBody,
+    _c: ContextoPeticion,
+  ): Promise<ConsultaStockRetrospectivoResponse> {
     if (this.d.config.RETROSPECTIVE_DISPENSATION_MODE !== 'enabled') {
       throw new DomainError('MODO_RETROSPECTIVO_DESHABILITADO');
     }
@@ -934,6 +969,10 @@ export class DispensacionesService {
       unidadesEncontradas: r.unidadesEncontradas,
       unidadesRequeridas: body.unidadesRequeridas,
       movimientos: r.movimientos,
+      lotes: r.lotes,
+      propuesto: r.propuesto,
+      unidadesSinLote: r.unidadesSinLote,
+      motivoSinLotes: r.motivoSinLotes,
     };
   }
 
@@ -942,48 +981,53 @@ export class DispensacionesService {
    * guardado: la evidencia y el bloqueo salen siempre de esta comprobación, nunca de lo que diga el cliente.
    */
   private async revisarRetrospectivo(body: ConsultaStockRetrospectivoBody) {
-    const [mapa] = await this.d.db
+    // Un código nacional puede tener varios artículos en el TPV: cuentan las ventas de todos.
+    const mapas = await this.d.db
       .select({ variantId: siwebVariantMap.variantId })
       .from(siwebVariantMap)
       .where(eq(siwebVariantMap.cn, body.cn))
-      .limit(1);
+      .orderBy(siwebVariantMap.variantId);
 
-    const variantId = mapa?.variantId ?? null;
-    let movimientosRaw: Array<{
-      id: number;
-      variant_id: number;
-      quantity: number;
-      reason: string;
-      reference_number?: string | null;
-    }> = [];
-
-    if (this.d.siweb?.client && variantId) {
+    let ventas: StockMovement[] = [];
+    const client = this.d.siweb?.client;
+    if (client) {
       try {
-        const res = await this.d.siweb.client.movements({
-          variant_id: variantId,
-          date_from: body.fechaOriginal,
-          date_to: body.fechaOriginal,
-          reason: 'sale_shipment',
-        });
-        movimientosRaw = res.map((m) => ({
-          id: m.id,
-          variant_id: m.variant_id,
-          quantity: m.quantity,
-          reason: m.reason,
-          reference_number: m.reference_number ?? m.reference_id,
-        }));
+        const porArticulo = await Promise.all(
+          mapas.map((m) =>
+            client.movements({
+              variant_id: m.variantId,
+              date_from: body.fechaOriginal,
+              date_to: body.fechaOriginal,
+              reason: 'sale_shipment',
+            }),
+          ),
+        );
+        ventas = porArticulo.flat();
       } catch {
         // Sin respuesta no se sabe si hubo venta: no se presenta como «sin movimientos».
         throw new DomainError('SIWEB_NO_DISPONIBLE');
       }
     }
 
-    const simple = movimientosRaw.map((m) => ({
+    const movimientosRaw = ventas.map((m) => ({
+      id: m.id,
+      variant_id: m.variant_id,
+      quantity: m.quantity,
+      reason: m.reason,
+      reference_number: m.reference_number ?? m.reference_id,
+      batch_number: m.batch_number ?? null,
+      expiry_date: m.expiry_date ?? null,
+    }));
+    const simple = ventas.map((m) => ({
       id: m.id,
       variantId: m.variant_id,
       quantity: m.quantity,
       reason: m.reason,
       date: body.fechaOriginal,
+      lote: m.batch_number,
+      caducidad: m.expiry_date,
+      // Solo el número de documento: `reference_id` es interno y no le sirve a la persona para reconocer la venta.
+      documento: m.reference_number,
     }));
 
     const resEvaluacion = evaluarMovimientosRetrospectivos({
@@ -996,6 +1040,15 @@ export class DispensacionesService {
       pol: politica(this.d),
     });
 
-    return { ...resEvaluacion, variantId, movimientos: movimientosRaw };
+    const vendidos = lotesVendidos(simple);
+    let motivoSinLotes: MotivoSinLotes | null = null;
+    if (!vendidos.lotes.length) {
+      if (!client) motivoSinLotes = 'CONSULTA_NO_DISPONIBLE';
+      else if (!mapas.length) motivoSinLotes = 'PRODUCTO_SIN_RELACION';
+      else motivoSinLotes = vendidos.unidadesSinLote ? 'VENTAS_SIN_LOTE' : 'SIN_VENTAS';
+    }
+    // La evidencia guarda un artículo: el de la venta si la hubo. Cada movimiento lleva además el suyo.
+    const variantId = ventas[0]?.variant_id ?? mapas[0]?.variantId ?? null;
+    return { ...resEvaluacion, ...vendidos, motivoSinLotes, variantId, movimientos: movimientosRaw };
   }
 }
