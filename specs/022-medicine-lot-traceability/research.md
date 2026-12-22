@@ -54,8 +54,8 @@ stock explicadas con un motivo en la conciliación) se muestran aparte para cual
 
 **Por qué**: hoy solo salen en el registro de psicótropos (DUDA-30). Si aquí se ocultaran, el saldo daría negativo sin
 explicación. Como van en su propia línea, los totales de entradas, salidas y bajas siguen coincidiendo con esos registros. El saldo
-puede no coincidir con el del registro de psicótropos, que hoy no incluye las entradas y salidas importadas y cuenta las
-recepciones descartadas. No son un origen: no dicen de qué proveedor vino el envase.
+puede no coincidir con el del registro de psicótropos, que hoy no incluye las entradas y salidas importadas.
+Las altas no son un origen: no dicen de qué proveedor vino el envase.
 
 ## R6. Ajustes de entrada
 
