@@ -762,7 +762,8 @@ Todas bajo `/api`, JSON, autenticación Entra, autorización por rol (sección 9
 | `POST /importaciones/vista-previa`, `POST /importaciones` (`tipo` entradas \| salidas \| retiradas) | veterinaria responsable       | Importación de registros anteriores                      |
 | `GET /veterinarios/conocido`, `GET /contactos/buscar`, `GET /contactos/:id/datos`                   | empleado                      | Datos para rellenar una receta (specs/027)               |
 | `GET /contactos/pendientes`                                                                         | empleado / admin              | Veterinarios y clínicas por revisar, y diferencias       |
-| `PUT /contactos/:entidad/:id`, `POST /contactos/:entidad/:id/resolver`, `POST /contactos/diferencias/:id/resolver` | admin / garante | Completar una ficha y resolver casos (specs/027) |
+| `PUT /contactos/:entidad/:id`, `POST /contactos/:entidad/:id/resolver`                              | admin / garante               | Completar una ficha y resolver casos (specs/027)         |
+| `POST /contactos/diferencias/:id/resolver`                                                          | admin / garante               | Resolver una diferencia (specs/027)                      |
 | `GET /contactos/conciliaciones`, `POST /contactos/conciliar` (solo admin)                           | admin / garante               | Conciliación con Siweb360 (specs/027)                    |
 | `GET/PUT /admin/mapeo-siweb`, `/admin/distribuidores`, `/admin/reglas`, `/admin/outbox`             | admin / garante               | Administración                                           |
 | `GET /health`, `GET /ready`                                                                         | público                       | Sondas                                                   |

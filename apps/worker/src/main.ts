@@ -30,7 +30,11 @@ export const JOBS: Record<string, (ctx: Contexto, args: Record<string, string>) 
   'procedimiento-cargar': cargarProcedimiento,
   'importaciones-corregir': corregirImportaciones,
   'db-migrate': async (ctx) => {
-    await runMigrations({ db: ctx.db, kind: ctx.config.DATABASE_URL.startsWith('pglite://') ? 'pglite' : 'postgres', close: async () => {} });
+    await runMigrations({
+      db: ctx.db,
+      kind: ctx.config.DATABASE_URL.startsWith('pglite://') ? 'pglite' : 'postgres',
+      close: async () => {},
+    });
     return { ok: true };
   },
 };
@@ -71,7 +75,11 @@ async function main() {
   const inicio = Date.now();
   try {
     const r = await fn(ctx, args);
-    logJson(`job ${job} terminado`, { job, ms: Date.now() - inicio, resultado: r as Record<string, unknown> });
+    logJson(`job ${job} terminado`, {
+      job,
+      ms: Date.now() - inicio,
+      resultado: r as Record<string, unknown>,
+    });
   } catch (e) {
     logJson(`job ${job} fallido`, { job, error: (e as Error).message });
     process.exitCode = 1;
@@ -80,4 +88,9 @@ async function main() {
   }
 }
 
-if (process.argv[1]?.endsWith('main.ts') || process.argv[1]?.endsWith('main.js') || process.argv[1]?.endsWith('worker.js')) void main();
+if (
+  process.argv[1]?.endsWith('main.ts') ||
+  process.argv[1]?.endsWith('main.js') ||
+  process.argv[1]?.endsWith('worker.js')
+)
+  void main();

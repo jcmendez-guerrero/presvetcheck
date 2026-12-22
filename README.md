@@ -39,8 +39,9 @@ se abre en el PC para revisarla y los códigos llegan a la pantalla de escaneo a
 móvil lee el código de una foto; con HTTPS (Azure), también con la cámara en vivo.
 
 ## Comandos
+
 | Comando | Qué hace |
-|---|---|
+| --- | --- |
 | `pnpm nomenclator:fetch [--si-falta]` | Descarga el Nomenclátor de CIMAVet y genera la muestra de tests |
 | `pnpm lint && pnpm typecheck && pnpm test` | Puerta de calidad |
 | `pnpm test:int` | Integración con Testcontainers (PostgreSQL 16) |

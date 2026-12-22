@@ -54,10 +54,10 @@ CREATE TABLE IF NOT EXISTS "veterinario_clinica" (
   "creada_por" text NOT NULL,
   "created_at" timestamp with time zone DEFAULT now() NOT NULL,
   "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-  CONSTRAINT "veterinario_clinica_fechas_check" CHECK ("hasta" IS NULL OR "hasta" >= "desde")
+  CONSTRAINT "veterinario_clinica_fechas_check" CHECK ("hasta" IS null OR "hasta" >= "desde")
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX IF NOT EXISTS "veterinario_clinica_vigente" ON "veterinario_clinica" USING btree ("veterinario_id", "clinica_id") WHERE "hasta" IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS "veterinario_clinica_vigente" ON "veterinario_clinica" USING btree ("veterinario_id", "clinica_id") WHERE "hasta" IS null;
 --> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "veterinario_clinica_clinica_id_index" ON "veterinario_clinica" USING btree ("clinica_id");
 --> statement-breakpoint
