@@ -236,10 +236,7 @@ export function PorRevisar({
       </p>
       <p className="text-sm">
         {ESTADO[c.estado]}.{c.motivo && ` ${textoMotivoContacto(c.motivo)}`}
-        {c.notasPendientes &&
-          c.motivo !== 'NOTAS_NO_LEGIBLES' &&
-          c.motivo !== 'NOTAS_DANADAS' &&
-          ' Sus notas en Siweb360 están sin actualizar.'}
+        {c.notasPendientes && c.motivo !== 'NOTAS_DANADAS' && ' Sus notas en Siweb360 están sin actualizar.'}
       </p>
       {gestion && c.estado === 'incompleto' && (
         <Completar c={c} ruta={ruta} ocupado={ocupado} hacer={hacer} />

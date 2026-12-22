@@ -66,7 +66,6 @@ const TEXTOS_MOTIVO_CONTACTO: Record<MotivoContacto, string> = {
   CONTACTO_DE_OTRO: 'El contacto que coincide en Siweb360 ya corresponde a otra ficha.',
   CLINICA_POR_CONFIRMAR: 'Hay que confirmar si el veterinario trabaja en esta clínica.',
   YA_ES_CLIENTE: 'Ya es cliente en Siweb360. No se ha cambiado su tipo.',
-  NOTAS_NO_LEGIBLES: 'No se pueden leer sus notas en Siweb360: revísalas antes de escribir.',
   NOTAS_DANADAS: 'Los datos de la app en sus notas de Siweb360 están dañados: revísalas.',
   RESPUESTA_DUDOSA: 'Siweb360 no confirmó el envío: comprueba si se ha guardado.',
   RECHAZADO: 'Siweb360 no ha aceptado los datos.',

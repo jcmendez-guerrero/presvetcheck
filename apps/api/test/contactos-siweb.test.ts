@@ -265,6 +265,27 @@ describe('Coincidencias por decidir', () => {
     expect((await fichaV(v)).siwebEstado).toBe('registrado');
   });
 
+  it('«Mantener» se cumple aunque su envío falle y haya que reintentarlo', async () => {
+    const v = caso({ clinica: null, direccion: null });
+    await receta(v);
+    const f = await fichaV(v);
+    const contacto = S.sim.contactos.get(f.siwebContactId!)!;
+    contacto.telefono_principal = '699999999';
+    const { contactos } = E.deps.siweb!;
+    await contactos!.conciliar(await contactos!.iniciarConciliacion('manual', 'prueba'));
+    const d = (await pendientes()).diferencias.find((x) => x.entidadId === f.id)!;
+    expect(d).toMatchObject({ campo: 'telefono', valorNuevo: '699999999', origen: 'siweb' });
+    S.sim.fallar('PUT', Response.json({}, { status: 503 }));
+    await api(E.app, 'dev-veterinaria', 'POST', `/api/contactos/diferencias/${d.id}/resolver`, {
+      decision: 'mantener',
+    });
+    await S.esperar();
+    expect((await fichaV(v)).siwebEstado).toBe('por_comprobar');
+    expect(contacto.telefono_principal).toBe('699999999');
+    expect((await resolver('veterinario', f.id, { accion: 'reintentar' })).status).toBe(200);
+    expect(contacto.telefono_principal).toBe(v.telefono);
+  });
+
   it('las notas no legibles se escriben solo si la persona declara haberlas revisado', async () => {
     const v = caso();
     await receta(v);

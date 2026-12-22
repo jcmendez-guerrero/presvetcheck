@@ -55,6 +55,7 @@ export interface SiwebClientOptions extends Partial<HttpOptions> {
   token: string | (() => Promise<string>);
   pageLimit?: number;
   maxPaginas?: number;
+  log?: (mensaje: string) => void;
 }
 
 export type FiltrosVariantes = {
@@ -193,13 +194,16 @@ export class SiwebClient {
     return this.get(VariantSchema.partial().array(), 'inventory/stock/low', { warehouse_id: warehouseId });
   }
   /** Proveedores dados de alta en Siweb360 (`GET contacts?tipo=Proveedor`), para proponer el distribuidor. */
-  proveedores(search?: string, limit = 200): Promise<Contact[]> {
-    return this.get(ContactSchema.array(), 'contacts', {
+  async proveedores(search?: string, limit = 200): Promise<Contact[]> {
+    const { data, total } = await this.getConMeta(ContactSchema.array(), 'contacts', {
       tipo: 'Proveedor',
       activo: true,
       search,
       limit,
     });
+    if (total !== null && total > data.length)
+      this.opts.log?.(`AVISO: Siweb360 solo ha devuelto ${data.length} de ${total} proveedores`);
+    return data;
   }
 
   /**

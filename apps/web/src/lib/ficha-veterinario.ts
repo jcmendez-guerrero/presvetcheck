@@ -46,6 +46,10 @@ export function propuestasDe(vet: VeterinarioConocido, v: DatosVeterinario): Pro
   return [misma ? con(misma) : { ...base, clinica: vet.clinicas.map((c) => c.nombre).join(' / ') }];
 }
 
+/** El contacto elegido en el buscador deja de valer al escribir el número de otro veterinario. */
+export const sigueElegido = (e: { num: string; propuestas: PropuestaFicha[] }, num: string) =>
+  num === e.num || num === e.propuestas[0]?.numColegiado?.trim();
+
 /** Campos vacíos que la propuesta puede rellenar. Nunca el nombre ni el número: los identifica la persona. */
 export function huecos(v: DatosVeterinario, p: PropuestaFicha): CampoDeFicha[] {
   return CAMPOS.filter((k) => {

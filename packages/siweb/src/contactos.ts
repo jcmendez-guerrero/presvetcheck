@@ -86,7 +86,6 @@ export interface FichaContacto {
   siwebCreadoPorApp: boolean;
   siwebEstado: EstadoContacto;
   siwebMotivo: MotivoContacto | null;
-  siwebCopia: Partial<Record<CampoContacto, string | null>> | null;
   siwebNotasAt: Date | null;
   siwebNotasPendientes: boolean;
   siwebRevision: number;
@@ -584,8 +583,6 @@ export class ContactosService {
               : actual.siwebMotivo === 'YA_ES_CLIENTE'
                 ? 'YA_ES_CLIENTE'
                 : null,
-            siwebCopia: { ...comp.copia, ...comp.paraSiweb },
-            siwebLeidoAt: this.now(),
             siwebNotasPendientes: notas.pendientes,
             ...(notas.texto !== undefined ? { siwebNotasAt: this.now() } : {}),
           })
@@ -732,7 +729,6 @@ export class ContactosService {
   ) {
     const siweb = datosDeContacto(contacto);
     const r = {
-      copia: {} as Copia,
       paraSiweb: {} as Record<string, string>,
       paraApp: {} as Partial<Record<CampoContacto, string>>,
       distintos: [] as { campo: CampoContacto; app: string; siweb: string }[],
@@ -740,10 +736,10 @@ export class ContactosService {
     };
     // Contacto compartido: sus datos son los de la clínica; compararlos con los del veterinario daría avisos falsos.
     if (entidad === 'veterinario' && (await this.companera(this.db, entidad, contacto.id))) return r;
+    const mantenidas = await this.mantenidas(entidad, f.id);
     for (const campo of CAMPOS_ENTIDAD[entidad]) {
       const app = texto(f[campo]) ?? null;
       const s = siweb[campo];
-      if (s !== undefined) r.copia[campo] = s;
       const res = compararCampo(entidad, campo, app, s);
       const enviable = app !== null && (campo !== 'email' || correoValido(app));
       if (res === 'no_comparable') r.noComparables.push(campo);
@@ -752,11 +748,32 @@ export class ContactosService {
       } else if (res === 'completar_siweb') {
         if (enviable) r.paraSiweb[campo] = app;
       } else if (res === 'distinto') {
-        if (sobrescribir.includes(campo) && enviable) r.paraSiweb[campo] = app;
+        const decidido =
+          sobrescribir.includes(campo) ||
+          mantenidas.some((m) => m.campo === campo && m.valor === claveCampo(entidad, campo, s!));
+        if (decidido && enviable) r.paraSiweb[campo] = app;
         else r.distintos.push({ campo, app: app!, siweb: s!.trim() });
       }
     }
     return r;
+  }
+
+  /**
+   * Valores de Siweb360 que una persona rechazó con «Mantener». Se leen de la diferencia y no del envío: así la decisión
+   * se cumple aunque aquel envío fallara o estuviera apagado.
+   */
+  private async mantenidas(entidad: EntidadContacto, id: string) {
+    return this.db
+      .select({ campo: contactoDiferencia.campo, valor: contactoDiferencia.valorClave })
+      .from(contactoDiferencia)
+      .where(
+        and(
+          eq(contactoDiferencia.entidad, entidad),
+          eq(contactoDiferencia.entidadId, id),
+          eq(contactoDiferencia.origen, 'siweb'),
+          eq(contactoDiferencia.decision, 'mantener'),
+        ),
+      );
   }
 
   private async cifEnUso(id: string, cif: string) {
@@ -1000,10 +1017,7 @@ export class ContactosService {
         : escribirNotas(contacto.notas, await this.bloque(entidad, f, contacto.id));
     if (nuevas !== null && nuevas !== contacto.notas) camposSiweb.push('notas');
     await this.db.transaction(async (tx) => {
-      await tx
-        .update(t)
-        .set({ ...soloHuecos(entidad, comp.paraApp), siwebCopia: comp.copia, siwebLeidoAt: this.now() })
-        .where(eq(t.id, id));
+      if (camposApp.length) await tx.update(t).set(soloHuecos(entidad, comp.paraApp)).where(eq(t.id, id));
       r.diferencias += await this.guardarDiferencias(tx, entidad, f, comp.distintos);
       const deNotas = await this.diferenciasDeNotas(tx, entidad, f, contacto);
       r.diferencias += deNotas;

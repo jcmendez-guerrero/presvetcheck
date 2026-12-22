@@ -95,7 +95,7 @@ export async function crearDeps(
   let ventas: AppDeps['ventas'] = new NotConfiguredSalesMovementsSource();
   const deps0 = { config, rules: { bundle: rules.bundle, files: rules.files } };
   if (tokenSiweb) {
-    const sc = new SiwebClient({ baseUrl: config.SIWEB_BASE_URL, token: tokenSiweb });
+    const sc = new SiwebClient({ baseUrl: config.SIWEB_BASE_URL, token: tokenSiweb, log });
     let almacen: number | null = null;
     const almacenId = async () =>
       (almacen ??= (

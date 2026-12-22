@@ -18,6 +18,7 @@ import {
   huecos,
   propuestasDe,
   rellenar,
+  sigueElegido,
   type DatosVeterinario,
   type PropuestaFicha,
 } from '../lib/ficha-veterinario';
@@ -98,7 +99,12 @@ export function FichaVeterinario({
     enabled: num !== '' && clave === estable,
     retry: false,
   });
-  const [elegido, setElegido] = useState<{ nombre: string; propuestas: PropuestaFicha[] } | null>(null);
+  const [ultimo, setUltimo] = useState<{
+    nombre: string;
+    num: string;
+    propuestas: PropuestaFicha[];
+  } | null>(null);
+  const elegido = ultimo && sigueElegido(ultimo, num) ? ultimo : null;
   const propuestas = elegido?.propuestas ?? (q.data ? propuestasDe(q.data, v) : []);
   const rellenables = propuestas.filter((p) => huecos(v, p).length > 0);
   const primera = propuestas[0];
@@ -157,8 +163,8 @@ export function FichaVeterinario({
       )}
       <BuscadorContactos
         v={v}
-        onElegir={(nombre, p) => setElegido({ nombre, propuestas: p })}
-        onAbrir={() => setElegido(null)}
+        onElegir={(nombre, p) => setUltimo({ nombre, num, propuestas: p })}
+        onAbrir={() => setUltimo(null)}
       />
     </div>
   );

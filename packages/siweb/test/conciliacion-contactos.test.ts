@@ -112,10 +112,19 @@ describe('Conciliación de contactos', () => {
     expect(difs).toMatchObject([
       { entidadId: v.id, campo: 'telefono', valorConocido: '600111222', valorNuevo: '699999999' },
     ]);
-    // Si una persona mantiene el suyo, ese valor no vuelve a proponerse.
-    await h.db.update(contactoDiferencia).set({ estado: 'descartada' });
-    expect((await conciliar()).diferencias).toBe(0);
+    // Descartada por una receta: no vuelve a proponerse, y tampoco autoriza a cambiar Siweb360.
+    await h.db
+      .update(contactoDiferencia)
+      .set({ estado: 'descartada', decision: 'mantener', origen: 'receta' });
+    const sv = svc();
+    expect((await conciliar(sv)).diferencias).toBe(0);
+    await sv.despachar();
     expect(sim.escrituras()).toEqual([]);
+    // Si una persona mantiene el suyo frente al de Siweb360 (aunque el envío estuviera apagado), se corrige allí.
+    await h.db.update(contactoDiferencia).set({ origen: 'siweb' });
+    expect((await conciliar(sv)).diferencias).toBe(0);
+    await sv.despachar();
+    expect(sim.escrituras('PUT').map((p) => p.cuerpo)).toEqual([{ telefono: '600111222' }]);
     expect((await ejecuciones()).every((e) => e.estado === 'completa')).toBe(true);
   });
 
@@ -137,12 +146,11 @@ describe('Conciliación de contactos', () => {
   });
 
   it('apagado compara y abre diferencias, pero no encola ni escribe', async () => {
-    const { v } = await registrado({}, { email_general: '', telefono_principal: '699999999' });
+    await registrado({}, { email_general: '', telefono_principal: '699999999' });
     await conciliar(svc(false));
     expect(await h.db.select().from(contactoDiferencia)).toHaveLength(1);
     expect(await h.db.select().from(outbox)).toEqual([]);
     expect(sim.escrituras()).toEqual([]);
-    expect((await leer(v.id)).siwebLeidoAt).toEqual(AHORA);
   });
 
   it('un campo que Siweb360 no devuelve consta como no comparable', async () => {

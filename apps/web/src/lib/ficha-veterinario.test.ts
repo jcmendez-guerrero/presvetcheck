@@ -7,6 +7,7 @@ import {
   huecos,
   propuestasDe,
   rellenar,
+  sigueElegido,
   type DatosVeterinario,
 } from './ficha-veterinario';
 
@@ -61,6 +62,17 @@ describe('Rellenar desde la ficha (specs/027)', () => {
       telefono: '699',
       deFicha: ['colegio', 'clinica', 'direccion'],
     });
+  });
+
+  it('el contacto elegido vale hasta que se escribe el número de otro veterinario', () => {
+    const e = { num: '', propuestas: [{ nombre: 'Ana Prueba', numColegiado: '28/1' }] };
+    expect(sigueElegido(e, '')).toBe(true);
+    expect(sigueElegido(e, '28/1')).toBe(true);
+    expect(sigueElegido(e, '28/2')).toBe(false);
+    // Una clínica no trae número: vale mientras no se cambie el que había.
+    const c = { num: '28/2', propuestas: [{ clinica: 'Clínica Alfa' }] };
+    expect(sigueElegido(c, '28/2')).toBe(true);
+    expect(sigueElegido(c, '28/3')).toBe(false);
   });
 
   it('con otra clínica se va su dirección; con otro veterinario, todo lo que vino de la ficha', () => {

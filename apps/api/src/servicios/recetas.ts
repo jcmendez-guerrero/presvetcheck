@@ -600,8 +600,11 @@ export class RecetasService {
     const [r] = await this.d.db.select().from(receta).where(eq(receta.id, id));
     if (!r) throw new DomainError('NO_ENCONTRADO');
     if (r.estado === 'DISPENSADA') throw new DomainError('CONFLICTO', 'La receta ya está dispensada');
-    const input = r.origen === 'manual' ? await this.datosManuales(r, entrada) : entrada;
     const anterior = this.descifrarConfirmacion(r.confirmacion);
+    let input = r.origen === 'manual' ? await this.datosManuales(r, entrada) : entrada;
+    // Ya se ha entregado una parte: un borrador no da por hecho el registro que quedó para después.
+    if (r.estado === 'DISPENSADA_PARCIAL' && !input.comprobadoConOriginal)
+      input = { ...input, registroDiferido: anterior?.registroDiferido ?? false };
     const extraido = this.extraccion(r.extraccion)?.borrador ?? null;
     const base = aplanar(anterior ?? extraido ?? {});
     const nuevo = aplanar(input);

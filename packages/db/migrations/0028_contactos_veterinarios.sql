@@ -7,8 +7,6 @@ ALTER TABLE "veterinario"
   ADD COLUMN IF NOT EXISTS "siweb_creado_por_app" boolean DEFAULT false NOT NULL,
   ADD COLUMN IF NOT EXISTS "siweb_estado" text DEFAULT 'sin_registrar' NOT NULL,
   ADD COLUMN IF NOT EXISTS "siweb_motivo" text,
-  ADD COLUMN IF NOT EXISTS "siweb_copia" jsonb,
-  ADD COLUMN IF NOT EXISTS "siweb_leido_at" timestamp with time zone,
   ADD COLUMN IF NOT EXISTS "siweb_notas_at" timestamp with time zone,
   ADD COLUMN IF NOT EXISTS "siweb_notas_pendientes" boolean DEFAULT false NOT NULL,
   ADD COLUMN IF NOT EXISTS "siweb_revision" integer DEFAULT 0 NOT NULL;
@@ -32,8 +30,6 @@ CREATE TABLE IF NOT EXISTS "clinica" (
   "siweb_creado_por_app" boolean DEFAULT false NOT NULL,
   "siweb_estado" text DEFAULT 'sin_registrar' NOT NULL,
   "siweb_motivo" text,
-  "siweb_copia" jsonb,
-  "siweb_leido_at" timestamp with time zone,
   "siweb_notas_at" timestamp with time zone,
   "siweb_notas_pendientes" boolean DEFAULT false NOT NULL,
   "siweb_revision" integer DEFAULT 0 NOT NULL,

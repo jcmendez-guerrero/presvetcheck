@@ -31,9 +31,6 @@ const contactoSiweb = () => ({
   siwebCreadoPorApp: boolean().notNull().default(false),
   siwebEstado: text().$type<EstadoContacto>().notNull().default('sin_registrar'),
   siwebMotivo: text().$type<MotivoContacto>(),
-  /** Última lectura de los campos comparables. Un campo ausente es que Siweb360 no lo devolvió. */
-  siwebCopia: jsonb().$type<Partial<Record<CampoContacto, string | null>>>(),
-  siwebLeidoAt: timestamp({ withTimezone: true }),
   siwebNotasAt: timestamp({ withTimezone: true }),
   siwebNotasPendientes: boolean().notNull().default(false),
   siwebRevision: integer().notNull().default(0),

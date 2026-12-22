@@ -461,7 +461,6 @@ describe('Contactos que ya existen', () => {
     expect(await diferencias(c.id)).toMatchObject([
       { campo: 'telefono', valorConocido: '911111111', valorNuevo: '910000000', origen: 'siweb' },
     ]);
-    expect((await leer('clinica', c.id)).siwebCopia).toMatchObject({ ciudad: 'Madrid' });
     // Sin cambios no hay PUT ni otra diferencia.
     await enviar('clinica', c.id);
     expect(sim.escrituras('PUT')).toHaveLength(1);

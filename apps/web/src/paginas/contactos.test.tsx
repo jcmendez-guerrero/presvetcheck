@@ -79,7 +79,7 @@ describe('Por revisar', () => {
     const cliente = { estado: 'registrado', motivo: 'YA_ES_CLIENTE' } as const;
     expect(revisar(cliente)).toContain('Visto');
     expect(revisar(cliente, { gestion: true, admin: false })).not.toContain('Visto');
-    const notas = revisar({ estado: 'registrado', motivo: 'NOTAS_NO_LEGIBLES', notasPendientes: true });
+    const notas = revisar({ estado: 'registrado', motivo: 'NOTAS_DANADAS', notasPendientes: true });
     expect(notas).toMatch(/<button[^>]*disabled=""[^>]*>Escribir las notas/);
   });
 });

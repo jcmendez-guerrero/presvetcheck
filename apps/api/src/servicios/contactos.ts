@@ -967,8 +967,6 @@ export class ContactosApp {
 const SIN_CONTACTO = {
   siwebContactId: null,
   siwebCreadoPorApp: false,
-  siwebCopia: null,
-  siwebLeidoAt: null,
   siwebNotasAt: null,
   siwebNotasPendientes: false,
 } satisfies Partial<Clinica>;
