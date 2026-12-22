@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const NODE = process.execPath;
+/** Etiqueta de las pruebas que miden lo que tarda en cargarse una página. */
+const RENDIMIENTO = /@rendimiento/;
 
 /** Test de humo de la UI (SPEC §12.1.8, AGENTS.md): API con EXTRACTOR=fake y PGlite, sin Docker. */
 export default defineConfig({
@@ -9,6 +11,7 @@ export default defineConfig({
   workers: 1,
   retries: process.env.CI ? 1 : 0,
   use: {
+    ...devices['Desktop Chrome'],
     baseURL: 'http://localhost:5174',
     viewport: { width: 1024, height: 768 },
     locale: 'es-ES',
@@ -16,7 +19,18 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: [
-    { name: 'tablet', use: { ...devices['Desktop Chrome'], viewport: { width: 1024, height: 768 } } },
+    { name: 'tablet', grepInvert: RENDIMIENTO },
+    {
+      // Los tiempos se miden con la aplicación compilada, como en producción, y sin grabar la traza: la grabación copia
+      // toda la página en cada paso y, con miles de filas, sumaba un tercio del tiempo medido.
+      name: 'rendimiento',
+      grep: RENDIMIENTO,
+      use: {
+        baseURL: 'http://localhost:5175',
+        trace: 'off',
+        serviceWorkers: 'block',
+      },
+    },
   ],
   webServer: [
     {
@@ -55,6 +69,13 @@ export default defineConfig({
       command: `${NODE} node_modules/vite/bin/vite.js --port 5174 --strictPort`,
       url: 'http://localhost:5174',
       timeout: 60_000,
+      reuseExistingServer: false,
+      env: { VITE_API_PROXY: 'http://localhost:3101' },
+    },
+    {
+      command: `${NODE} node_modules/vite/bin/vite.js build && ${NODE} node_modules/vite/bin/vite.js preview --port 5175 --strictPort`,
+      url: 'http://localhost:5175',
+      timeout: 120_000,
       reuseExistingServer: false,
       env: { VITE_API_PROXY: 'http://localhost:3101' },
     },
