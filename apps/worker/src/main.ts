@@ -1,13 +1,15 @@
 /**
  * Entrypoint de los jobs (Container Apps Jobs y `pnpm worker <job>` en local):
  *   cimavet-delta · cimavet-full [--descargar | --fichero] · outbox-dispatcher · sales-reconciliation [--fecha] ·
- *   weekly-reports [--desde --hasta] · nomenclator-import (--descargar | --fichero | --muestra) · retention-sweep [--anios]
+ *   weekly-reports [--desde --hasta] · siweb-contacts-reconciliation ·
+ *   nomenclator-import (--descargar | --fichero | --muestra) · retention-sweep [--anios]
  */
 import { ConfigError } from '@mmx/shared';
 import { loadConfigFromProcess } from '@mmx/shared/node';
 import { crearContexto, logJson, type Contexto } from './contexto';
 import { cimavetDelta, cimavetFull, nomenclatorImport } from './jobs/cimavet';
 import { outboxDispatcher } from './jobs/outbox';
+import { siwebContactsReconciliation } from './jobs/contactos';
 import { salesReconciliation } from './jobs/conciliacion';
 import { cargarProcedimiento } from './jobs/procedimiento';
 import { corregirImportaciones } from './jobs/importaciones';
@@ -21,6 +23,7 @@ export const JOBS: Record<string, (ctx: Contexto, args: Record<string, string>) 
   'nomenclator-import': nomenclatorImport,
   'outbox-dispatcher': outboxDispatcher,
   'sales-reconciliation': salesReconciliation,
+  'siweb-contacts-reconciliation': siwebContactsReconciliation,
   'weekly-reports': weeklyReports,
   'retention-sweep': retentionSweep,
   /** Se ejecuta antes de activar una nueva revisión (SPEC §10.3). */

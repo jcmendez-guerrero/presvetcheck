@@ -44,6 +44,9 @@ export const RecetaLineaConfirmada = z.object({
 });
 export type RecetaLineaConfirmada = z.output<typeof RecetaLineaConfirmada>;
 
+export const CampoDeFicha = z.enum(['colegio', 'telefono', 'email', 'clinica', 'direccion']);
+export type CampoDeFicha = z.infer<typeof CampoDeFicha>;
+
 export const RecetaConfirmada = z.object({
   tipo: TipoReceta,
   plataformaId: z.string().nullable().default(null),
@@ -84,6 +87,8 @@ export const RecetaConfirmada = z.object({
       colegio: texto,
       clinica: texto,
       direccion: texto,
+      /** Campos rellenados desde la ficha que no constan en el documento (specs/027): cuentan como ausentes. */
+      deFicha: z.array(CampoDeFicha).default([]),
     })
     .default({
       nombre: null,
@@ -93,6 +98,7 @@ export const RecetaConfirmada = z.object({
       colegio: null,
       clinica: null,
       direccion: null,
+      deFicha: [],
     }),
   talonarioColegial: z.boolean().default(false),
   /** Papel: firma manuscrita en el original (no copia). Electrónica: registro de emisión en plataforma. */

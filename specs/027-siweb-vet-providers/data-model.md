@@ -16,24 +16,24 @@ tablas y columnas. Decisiones en [research.md](./research.md).
 
 ## `clinica` (nueva)
 
-`id`, `nombre` (obligatorio), `nombre_clave` (normalizado, índice), `cif`, `direccion`, `ciudad`, `provincia`,
+`id`, `nombre` (obligatorio), `nombre_clave` (normalizado, índice no único; ver el bloqueo de R7), `cif`, `direccion`, `ciudad`, `provincia`,
 `codigo_postal`, `telefono`, `email`, columnas de contacto y fechas. Único `cif` si no es nulo.
 
 El teléfono de la receta es del veterinario: sirve como prueba al buscar la clínica, pero no se guarda como suyo.
 
 ## Columnas de contacto (en `veterinario` y `clinica`)
 
-| Columna                  | Tipo                  | Uso                                                                                                                              |
-| ------------------------ | --------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `siweb_contact_id`       | integer null          | Contacto relacionado. Único en cada tabla; una clínica y un veterinario pueden compartirlo                                       |
-| `siweb_creado_por_app`   | boolean, `false`      | Creado por la app (R4, R12)                                                                                                      |
-| `siweb_estado`           | text, `sin_registrar` | Ver transiciones                                                                                                                 |
-| `siweb_motivo`           | text null             | Código: `FALTA_COLEGIADO`, `FALTA_COLEGIO`, `CLINICA_SIN_DATOS`, `SOLO_NOMBRE`, `VARIAS_COINCIDENCIAS`, `CLINICA_POR_CONFIRMAR`… |
-| `siweb_copia`            | jsonb null            | Última lectura de los campos comparables, sin facturación. Campo ausente = no legible                                            |
-| `siweb_leido_at`         | timestamptz null      | Fecha de esa lectura                                                                                                             |
-| `siweb_notas_at`         | timestamptz null      | Última escritura de notas                                                                                                        |
-| `siweb_notas_pendientes` | boolean, `false`      | Hay que actualizar las notas y no se pueden leer (R4)                                                                            |
-| `siweb_revision`         | integer, `0`          | Sube con cada cambio por enviar; forma parte de la clave de idempotencia                                                         |
+| Columna                  | Tipo                  | Uso                                                                                                                                                                         |
+| ------------------------ | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `siweb_contact_id`       | integer null          | Contacto relacionado. Único en cada tabla; una clínica y un veterinario pueden compartirlo                                                                                  |
+| `siweb_creado_por_app`   | boolean, `false`      | Creado por la app (R4, R12)                                                                                                                                                 |
+| `siweb_estado`           | text, `sin_registrar` | Ver transiciones                                                                                                                                                            |
+| `siweb_motivo`           | text null             | Código: `FALTA_COLEGIADO`, `FALTA_COLEGIO`, `CLINICA_SIN_DATOS`, `SOLO_NOMBRE`, `VARIAS_COINCIDENCIAS`, `CLINICA_POR_CONFIRMAR`, `YA_ES_CLIENTE` (con estado `registrado`)… |
+| `siweb_copia`            | jsonb null            | Última lectura de los campos comparables, sin facturación. Campo ausente = no legible                                                                                       |
+| `siweb_leido_at`         | timestamptz null      | Fecha de esa lectura                                                                                                                                                        |
+| `siweb_notas_at`         | timestamptz null      | Última escritura de notas                                                                                                                                                   |
+| `siweb_notas_pendientes` | boolean, `false`      | Hay que actualizar las notas y no se pueden leer (R4)                                                                                                                       |
+| `siweb_revision`         | integer, `0`          | Sube con cada cambio por enviar; forma parte de la clave de idempotencia                                                                                                    |
 
 ### Transiciones de `siweb_estado`
 
@@ -47,7 +47,8 @@ sin_registrar ──datos mínimos──▶ pendiente ──relacionado o creado
 registrado ──404 o inactivo en la conciliación──▶ no_disponible ──persona──▶ pendiente (otro contacto) | registrado
 ```
 
-`registrado` admite nuevos envíos sin cambiar de estado. Con el interruptor apagado todo queda en `sin_registrar` o
+`registrado` admite nuevos envíos sin cambiar de estado. Al relacionar por primera vez un contacto preexistente de tipo
+cliente se anota `YA_ES_CLIENTE`; se borra cuando administración lo da por visto y no se vuelve a anotar. Con el interruptor apagado todo queda en `sin_registrar` o
 `incompleto` y se retoma con la siguiente receta.
 
 ## `veterinario_clinica` (nueva)
@@ -84,13 +85,14 @@ y fechas. Única por veterinario y clínica mientras `hasta` sea nula. Volver a 
 
 - `operation`: `siweb_sincronizar_contacto`. `entidad`: `veterinario` \| `clinica`.
 - `idempotency_key`: `MMX-CTO-{VET|CLI}-{id}-{siweb_revision}`.
-- `payload`: `{ entidad, id, sobrescribir: campo[], escribir_notas: boolean }`. **Sin valores** (R13).
+- `payload`: `{ entidad, id, sobrescribir: campo[], escribir_notas: boolean, crear: boolean }`. **Sin valores** (R13). `crear`
+  es la decisión de una persona de dar de alta un contacto nuevo aunque haya parecidos.
 - `response`: `{ contact_id, creado, campos: campo[] }`.
 
 ## `receta.confirmacion.veterinario` (JSON existente)
 
 Se añade `deFicha: ('colegio'|'telefono'|'email'|'clinica'|'direccion')[]`, por defecto `[]`. Las recetas anteriores son
-válidas sin él.
+válidas sin él. El registro de salidas deja vacíos esos campos.
 
 ## Comparación (funciones puras, `packages/domain/src/contactos.ts`)
 
@@ -102,6 +104,8 @@ válidas sin él.
 | Teléfono                                      | Mismas cifras sin prefijo `+34` o `0034`                                                                        |
 | Correo                                        | Igual en minúsculas; la dirección técnica cuenta como vacía                                                     |
 | CIF                                           | `normalizarCif` (existente)                                                                                     |
+
+La misma fecha que `ultima_receta` cuenta como reciente. Mismo nombre de clínica y otra dirección: ver R7.
 
 Resultado por campo: `igual`, `completar_app`, `completar_siweb`, `distinto` o `no_comparable`.
 

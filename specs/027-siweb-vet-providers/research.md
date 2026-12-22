@@ -3,7 +3,7 @@
 **Feature**: `027-siweb-vet-providers` | **Date**: 2026-12-22 | **Spec**: [spec.md](./spec.md)
 
 Fuentes: código en `c6066c6`, `docs/ref/siweb360-openapi.json` (1.3.0) y specs/016, 018 y 019. El
-2026-12-22 se leyó, sin escribir nada, un contacto de prueba de Siweb360 (R4).
+2026-12-22 se leyó, modificó y restauró un contacto de prueba de Siweb360 (R4).
 
 ## R1. Historial: leer de la receta, no de la ficha
 
@@ -20,7 +20,10 @@ Fuentes: código en `c6066c6`, `docs/ref/siweb360-openapi.json` (1.3.0) y specs/
 ## R2. Cuándo se tratan los datos
 
 - **Decision**: al confirmar con `comprobadoConOriginal` y en `completarRegistro`, dentro de la misma transacción y sin
-  red. No se actúa con el borrador ni con `modo = retrospectivo`, que tampoco crea ficha.
+  red. Con el registro diferido (dispensación ágil) solo cuenta `completarRegistro`: al confirmar, esos datos son
+  todavía los leídos por la IA y Siweb360 no permite borrar un contacto. No se actúa con el borrador (que la revisión guarda
+  siempre sin marcar como comprobado: solo el botón confirma) ni en modo formación, que tampoco crea ficha. Modo formación es `entregaPasada(...)` (que ya exige `RETROSPECTIVE_DISPENSATION_MODE=enabled`) **con `origen` distinto de `manual`**: las altas manuales se guardan siempre con ese modo y sí
+  cuentan (specs/011).
 - **Rationale**: la dispensación ágil transcribe después nombre, colegio y clínica, así que engancharse solo a la
   confirmación los perdería. `confirmar` también guarda recetas aún no comprobadas.
 
@@ -88,6 +91,11 @@ Fuentes: código en `c6066c6`, `docs/ref/siweb360-openapi.json` (1.3.0) y specs/
 
 - **Decision**: `POST contacts` → se guarda el identificador **antes** de seguir → `PUT contacts/{id}` con
   `tipo: Proveedor`, provincia y notas. Al retomar, si ya hay identificador, se salta el `POST`.
+- **Un solo envío a la vez por ficha**: el despachador bloquea la fila del veterinario o de la clínica al tomar el envío,
+  no toma otro si esa ficha, o la que comparte su contacto, ya tiene uno en curso o está `por_comprobar`, y vuelve a leer
+  `siweb_contact_id` después del bloqueo. Sin esto, dos revisiones en cola harían dos `POST`.
+- **Envíos cortados**: como el despachador de stock no los toca (R3), el de contactos pasa a `needs_reconciliation` los
+  suyos con más de 10 minutos de bloqueo.
 - **Rationale**: el `POST` solo admite `cliente` o `lead` y no acepta notas ni provincia.
 - **Errores**: 4xx → `failed`; tiempo agotado, red, 5xx o respuesta ilegible en una **escritura** →
   `needs_reconciliation`, sin reintento (FR-010); un fallo en las **lecturas previas** deja la fila en `pending` con
@@ -107,11 +115,20 @@ Fuentes: código en `c6066c6`, `docs/ref/siweb360-openapi.json` (1.3.0) y specs/
   Antes de comparar se quitan tratamientos («Dr.», «Dra.», «D.», «Dña.») y se acepta otro orden de palabras.
 - **Clave perezosa**: las fichas antiguas reciben su clave cuando llega una receta suya. Evita que duplicados antiguos
   hagan fallar la migración. La inserción usa `ON CONFLICT`, así dos recetas simultáneas no chocan.
+- **Clínicas simultáneas**: sin CIF no hay clave única, porque dos clínicas pueden llamarse igual. Antes de buscar o crear
+  una clínica se toma `pg_advisory_xact_lock(hashtextextended(nombre_clave, 0))` en la misma transacción, como ya hace
+  `packages/siweb/src/conciliacion-movimientos.ts`.
+- **Mismo nombre y otra dirección**: si el veterinario ya está en esa clínica, es la misma y se abre una diferencia de
+  `direccion`. Si no lo está, es otra clínica. Si falta la dirección y no hay otra prueba, queda dudosa (`SOLO_NOMBRE`).
+  Dos CIF distintos son siempre dos clínicas.
 - **El colegio puede faltar sin que nadie lo note**: el modelo de lectura tiene el campo `veterinarioColegio`, pero la
   revisión no lo resalta si falta o es dudoso, y sin él no hay alta. No hay datos de con qué frecuencia se lee bien:
-  medirlo con `pnpm eval:extraction` en el PR 3. Se resalta como los demás campos y, si el
+  medirlo con `pnpm eval:extraction` en el PR 3, con recetas
+  reales sin versionar: las de `fixtures/recetas/` son de demostración y no lo reflejan. Se resalta como los demás campos y, si el
   número corresponde a **un solo** veterinario conocido, se propone su colegio; si no, se avisa en la revisión de que
   hace falta para registrarlo. No se deduce del prefijo del número: no hay fuente que lo respalde.
+  **Sin medir** (2026-12-22): no había recetas reales disponibles. Queda por saber con qué frecuencia faltará el colegio;
+  hasta medirlo, SC-003 no está confirmado.
 
 ## R8. Rellenar el formulario sin ocultar un defecto
 
@@ -121,6 +138,9 @@ Fuentes: código en `c6066c6`, `docs/ref/siweb360-openapi.json` (1.3.0) y specs/
 - **Rationale**: hoy la regla `veterinario_telefono` solo mira si hay valor. Rellenarlo desde la ficha haría desaparecer
   el aviso «falta el teléfono», contra FR-008. Es un cambio en `packages/domain` y necesita su tabla de casos.
 - `nombre` y `numColegiado` nunca se rellenan sin elección expresa de la persona.
+- **Registro de salidas**: los campos de `deFicha` salen vacíos, en pantalla y en las exportaciones, salvo que se marque
+  «Consta en la receta». Es un registro oficial y solo recoge lo que consta en el documento (R1).
+- El colegio rellenado desde la ficha sí sirve para reconocer al veterinario, porque su número es de una sola ficha.
 
 ## R9. Clínica nueva de un veterinario conocido
 
@@ -161,7 +181,7 @@ Fuentes: código en `c6066c6`, `docs/ref/siweb360-openapi.json` (1.3.0) y specs/
 
 - **Decision**: el `payload` y la `response` del outbox guardan solo identificadores y nombres de campo; los valores se
   leen de la ficha al enviar. `last_error` guarda el código HTTP, nunca el cuerpo. La auditoría registra identificadores
-  y campos.
+  y campos en cada alta, modificación, relación y resolución, también las automáticas y las de la conciliación (FR-023).
 - **Rationale**: hoy un 4xx guarda 500 caracteres del cuerpo, que podría repetir el correo o el teléfono enviados.
 - **Retención**: `retention-sweep` no borra hoy la tabla `veterinario`. Se añade tras borrar las recetas.
 - **RAT**: actualizarlo en Confluence antes de activar en producción (tarea de administración).

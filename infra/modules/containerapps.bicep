@@ -109,6 +109,8 @@ var jobs = [
   { nombre: 'outbox-dispatcher', cron: '*/5 8-19 * * 1-6', manual: false, args: [] }
   { nombre: 'sales-reconciliation', cron: '0 19 * * *', manual: false, args: [] }
   { nombre: 'weekly-reports', cron: '0 5 * * 1', manual: false, args: [] }
+  // `recurso` da el nombre del job en Azure (32 caracteres como máximo) cuando el del job no cabe.
+  { nombre: 'siweb-contacts-reconciliation', recurso: 'siweb-contacts', cron: '30 5 * * 1', manual: false, args: [] }
   { nombre: 'retention-sweep', cron: '0 2 1 * *', manual: false, args: [] }
   { nombre: 'nomenclator-import', cron: '', manual: true, args: ['--descargar'] }
   { nombre: 'db-migrate', cron: '', manual: true, args: [] }
@@ -116,7 +118,7 @@ var jobs = [
 
 resource job 'Microsoft.App/jobs@2024-03-01' = [
   for j in jobs: {
-    name: 'job-${j.nombre}'
+    name: 'job-${j.?recurso ?? j.nombre}'
     location: location
     tags: tags
     identity: { type: 'UserAssigned', userAssignedIdentities: { '${identidadId}': {} } }

@@ -70,7 +70,7 @@ UI navegable de los flujos principales, IaC Bicep y CI. Criterios de aceptación
   │   └─ outbox ─► Siweb360 API (stock)                                      │
   │  jobs: cimavet-delta (diario) · cimavet-full (semanal) ·                  │
   │        outbox-dispatcher (entradas) · sales-reconciliation (diario) ·     │
-  │        weekly-reports (lunes)                                            │
+  │        weekly-reports · siweb-contacts-reconciliation (lunes)            │
   └───────┬───────────────────────┬──────────────────────┬───────────────────┘
           ▼                       ▼                      ▼
    PostgreSQL Flexible     Blob Storage (inmutable)   Key Vault
@@ -630,6 +630,22 @@ retirada se anula, la entrada dada a mano después se vincula a la misma línea 
   motivo en `last_error`), visible en administración y en la recepción, y se reactiva al vincular el proveedor o en el
   barrido diario. Valor enviado: `coste_proveedor_base` de `config/rules/precios.v2.yaml`, Decisión D-15: `precio_coste` (ver §13).
 
+#### 5.2.6 Veterinarios y clínicas como proveedores (specs/027, ADR-21)
+
+- Al guardar una receta comprobada con el original (o al completar su registro, si se dejó para después), la app actualiza las fichas del veterinario
+  y de su clínica y encola `siweb_sincronizar_contacto` para cada una. No se espera a Siweb360 ni se bloquea la
+  dispensación. En modo formación no se toca nada.
+- **Interruptor.** `SIWEB_CONTACTS_WRITE` (apagado por defecto), con `SIWEB_STOCK_WRITE_MODE` distinto de `off` y la prueba
+  de contactos de Administración superada. Apagado, la app sigue guardando fichas y diferencias, pero no envía nada.
+- **Outbox propio.** Las filas de contacto no las tocan el despachador de stock, su bandeja ni sus avisos.
+- **Identificación.** Contacto ya relacionado → clave de las notas o CIF → nombre y otro dato. Si solo coincide el nombre,
+  o hay varios, queda «dudoso» y decide una persona. Nunca se crea un segundo contacto tras una respuesta dudosa.
+- **Qué se escribe.** Solo huecos; un valor que ya está en Siweb360 se cambia si una persona lo decide. La relación entre
+  veterinario y clínica va en un bloque propio de `notas`; el resto de las notas se conserva. Si Siweb360 no devuelve las
+  notas, no se escriben. El tipo de un contacto que ya existía no se cambia.
+- **Conciliación.** El job `siweb-contacts-reconciliation` (lunes) compara lo guardado con Siweb360: completa huecos, abre
+  una diferencia por cada dato distinto y avisa de los contactos que ya no están.
+
 ### 5.3 Extracción de recetas (`packages/extraction`)
 
 Puerto en `domain`:
@@ -685,7 +701,9 @@ Convenciones: `snake_case`, PK `uuid` (v7), `created_at/updated_at timestamptz`,
 
 **Recetas y dispensación**
 
-- `veterinario` (id, nombre, num_colegiado, colegio, telefono, email, clinica, direccion) — único (num_colegiado, colegio)
+- `veterinario` (id, nombre, num_colegiado, colegio, telefono, email, clinica, direccion, clave único, ultima_receta, columnas `siweb_*` de su contacto) — único (num_colegiado, colegio). El registro de salidas toma sus datos de la receta, no de esta ficha
+- `clinica` (id, nombre, nombre_clave, cif único, direccion, ciudad, provincia, codigo_postal, telefono, email, columnas `siweb_*`) y `veterinario_clinica` (veterinario_id, clinica_id, desde, hasta null, origen, receta_id) — specs/027
+- `contacto_diferencia` (entidad, entidad_id, campo, valor_conocido, valor_nuevo, origen receta|siweb, receta_id null, estado, decision) y `contacto_conciliacion` (origen, inicio, fin, estado, resumen jsonb) — specs/027
 - `propietario` (id, nombre, movil, dni, direccion) — columnas personales **cifradas a nivel de aplicación** (AES-256-GCM, clave en Key Vault) + `dni_hash` para búsqueda
 - `receta` (id, tipo papel|electronica, plataforma_id, id_plataforma, numero, fecha_emision, tipo_dispensacion, clase_prescripcion, tipo_tratamiento, veterinario_id, especie_id, especie_produccion bool, animal_identificacion, num_animales, rega, indicacion, decl_antimicrobianos jsonb,
   plazo_validez_declarado, validez_efectiva date, propietario_id null, firma_confirmada bool, talonario_colegial bool, estado, sha256, phash, extraccion jsonb, confirmacion jsonb, evaluacion jsonb, regla_version_id, creada_por)
@@ -742,6 +760,10 @@ Todas bajo `/api`, JSON, autenticación Entra, autorización por rol (sección 9
 | `GET /retiradas?desde=&hasta=&motivo=&proveedor=&cn=&lote=`, `GET /retiradas/:id`                   | empleado / admin              | Consulta de retiradas y albarán                          |
 | `POST /trazabilidad/buscar`, `GET /trazabilidad/recorrido?cn=&lote=&formato=`                       | empleado / admin              | Búsqueda y recorrido de un lote (specs/022)              |
 | `POST /importaciones/vista-previa`, `POST /importaciones` (`tipo` entradas \| salidas \| retiradas) | veterinaria responsable       | Importación de registros anteriores                      |
+| `GET /veterinarios/conocido`, `GET /contactos/buscar`, `GET /contactos/:id/datos`                   | empleado                      | Datos para rellenar una receta (specs/027)               |
+| `GET /contactos/pendientes`                                                                         | empleado / admin              | Veterinarios y clínicas por revisar, y diferencias       |
+| `PUT /contactos/:entidad/:id`, `POST /contactos/:entidad/:id/resolver`, `POST /contactos/diferencias/:id/resolver` | admin / garante | Completar una ficha y resolver casos (specs/027) |
+| `GET /contactos/conciliaciones`, `POST /contactos/conciliar` (solo admin)                           | admin / garante               | Conciliación con Siweb360 (specs/027)                    |
 | `GET/PUT /admin/mapeo-siweb`, `/admin/distribuidores`, `/admin/reglas`, `/admin/outbox`             | admin / garante               | Administración                                           |
 | `GET /health`, `GET /ready`                                                                         | público                       | Sondas                                                   |
 
@@ -762,6 +784,7 @@ Todas bajo `/api`, JSON, autenticación Entra, autorización por rol (sección 9
 10a. **Retiradas** (specs/018): albarán de retirada con varias líneas (código nacional con escaneo, lote y caducidad propuestos del registro de entradas, unidades, motivo, proveedor y casilla «Actualizar stock en Siweb360»), listado filtrable y vista imprimible (original al confirmar, «COPIA» después; anulación con motivo). El registro de bajas añade las columnas CADUCIDAD y PROVEEDOR.
 10b. **Alta manual de receta** (solo veterinaria responsable, `specs/011`): motivo y dónde está el papel → revisión sin imagen con medicamento y especie de CIMAVet y «Fecha en que se entregó» → resultado (validez en esa fecha) → entrega retrospectiva con lote y caducidad, sin stock. En Registros, columna interna `ALTA MANUAL (S/N)` y filtro; hoja «8 Altas manuales» en el reporte semanal.
 10c. **Trazabilidad** (specs/022): buscador por escaneo o texto (lote, código nacional, medicamento, proveedor, albarán, receta, retirada o serie; nunca por datos del propietario) y recorrido de un lote, o de un medicamento completo si no se conoce el lote, con proveedores, destinos, saldo según los registros, avisos y movimientos; imprimible y en Excel.
+10d. **Veterinarios y clínicas** (specs/027): por revisar (datos que faltan, contactos dudosos o rechazados), diferencias con su receta o con Siweb360 y conciliaciones. En la revisión de la receta y en el registro diferido se pueden rellenar los huecos con la ficha o con un contacto de Siweb360; esos campos llevan la marca «No consta en la receta».
 11. **Administración:** mapeo CN↔Siweb360, distribuidores, reglas (solo lectura del YAML activo y su aprobación), exclusiones de sustitución, outbox y reconciliación, estado de sincronización CIMAVet y consumo mensual del asistente.
 12. **Asistente de consultas:** botón «Preguntar» y panel lateral en cualquier pantalla (y «Preguntar sobre esta línea» en Resultado y Dispensación, sin quitar el foco del campo de escaneo al cerrarse); respuestas con fuentes citadas y su versión, tarjetas «Simulación» y «Resultado de la aplicación»
     pintadas desde el motor, valoración útil/incorrecta y página «Consultas al asistente» (cada persona ve las suyas; veterinaria responsable y administración, las de todos).
@@ -811,7 +834,7 @@ Todo cambio de estado relevante genera `audit_event` (quién, cuándo, antes/des
 - **Log Analytics** con límite diario de ingesta (p. ej. 0,15 GB/día) + **Application Insights** (muestreo).
 - **Container Apps Environment** (_workload profiles_, solo perfil Consumo) integrado en una **VNet** propia.
   - App `mmx-api`: 0,5 vCPU / 1 GiB, `minReplicas=0`, `maxReplicas=2`, escalado HTTP; autenticación integrada con Entra.
-  - Jobs programados (cron en UTC, documentar equivalencia con hora de Madrid): `cimavet-delta`, `cimavet-full`, `outbox-dispatcher`, `weekly-reports`, `retention-sweep`; job manual `nomenclator-import`.
+  - Jobs programados (cron en UTC, documentar equivalencia con hora de Madrid): `cimavet-delta`, `cimavet-full`, `outbox-dispatcher`, `weekly-reports`, `siweb-contacts-reconciliation`, `retention-sweep`; job manual `nomenclator-import`.
   - **Réplica caliente en horario comercial (D-08, resuelta):** regla de escalado `cron` (KEDA) que fija `minReplicas=1` de lunes a viernes de 10:15 a 20:15 y los sábados de 10:15 a 14:15, hora de Madrid (zona `Europe/Madrid` en la regla). Fuera de ese horario, `minReplicas=0`. En reposo la réplica se factura a tarifa reducida.
 - **PostgreSQL Flexible Server** B1ms, PostgreSQL 16, 32 GB, acceso privado (subred delegada en la VNet), copias de seguridad 7–14 días, extensiones `pg_trgm`, `unaccent`, `pgcrypto`. Alerta de créditos de CPU bajos.
 - **Storage Account** (StorageV2, LRS): contenedores `recetas` (inmutabilidad temporal 5 años + ciclo de vida Hot→Cool a 30 días→Cold a 180 días) y `reportes`.

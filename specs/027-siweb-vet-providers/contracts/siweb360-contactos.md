@@ -51,3 +51,6 @@ del contacto de Siweb360, o `null` si aún no lo tiene. Solo incluye relaciones 
 - `leerNotas(texto)` → `{ ajeno, bloque | null, motivo? }`. Nunca lanza un error.
 - `escribirNotas(texto, bloque)` conserva `ajeno` carácter a carácter, antes y después del bloque.
 - Con JSON dañado, versión desconocida, más de un bloque o sin cierre no se escribe y se avisa.
+- **Contacto compartido** por un veterinario y su clínica: un único bloque con `"tipo":"veterinario_y_clinica"` y los
+  campos de ambos (`numColegiado`, `colegio`, `clinicas`, `veterinarios`). Se genera igual desde cualquiera de las dos
+  fichas, así una no borra lo de la otra.

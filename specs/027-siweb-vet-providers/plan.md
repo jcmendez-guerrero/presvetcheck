@@ -101,7 +101,7 @@ apps/api/src/
 └── crear-deps.ts
 apps/worker/src/jobs/{contactos,outbox,retencion}.ts
 apps/web/src/paginas/{revision,contactos,admin}.tsx
-infra/np/main.bicep, infra/README.md
+infra/np/main.bicep, infra/modules/containerapps.bicep, infra/README.md, .github/workflows/ci.yml
 docs/adr/0021-contactos-proveedor-en-siweb.md, docs/glosario.md, SPEC.md, AGENTS.md, .env.example
 fixtures/siweb/doc-contact-*.json
 ```

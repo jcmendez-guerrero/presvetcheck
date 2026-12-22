@@ -32,6 +32,11 @@ import {
   ContactDetailSchema,
   type ProveedorProducto,
   type ContactDetail,
+  ContactoGuardadoSchema,
+  CrearContactoSchema,
+  ActualizarContactoSchema,
+  type CrearContacto,
+  type ActualizarContacto,
 } from './schemas';
 
 export class SiwebValidationError extends Error {
@@ -122,8 +127,16 @@ export class SiwebClient {
         path,
         r.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`),
       );
-    const d = r.data as { data: z.output<S>; pagination?: { pages?: number | null } | null };
-    return { data: d.data, paginas: d.pagination?.pages ?? null };
+    const d = r.data as {
+      data: z.output<S>;
+      pagination?: { pages?: number | null } | null;
+      total?: unknown;
+    };
+    return {
+      data: d.data,
+      paginas: d.pagination?.pages ?? null,
+      total: typeof d.total === 'number' ? d.total : null,
+    };
   }
 
   private async get<S extends z.ZodTypeAny>(
@@ -180,13 +193,47 @@ export class SiwebClient {
     return this.get(VariantSchema.partial().array(), 'inventory/stock/low', { warehouse_id: warehouseId });
   }
   /** Proveedores dados de alta en Siweb360 (`GET contacts?tipo=Proveedor`), para proponer el distribuidor. */
-  proveedores(search?: string): Promise<Contact[]> {
+  proveedores(search?: string, limit = 200): Promise<Contact[]> {
     return this.get(ContactSchema.array(), 'contacts', {
       tipo: 'Proveedor',
       activo: true,
       search,
-      limit: 200,
+      limit,
     });
+  }
+
+  /**
+   * Contactos de cualquier tipo por nombre o correo (specs/027; la API no busca por CIF ni por colegiado).
+   * `completa` es falso si puede haber más de los devueltos.
+   */
+  async buscarContactos(
+    texto: string,
+    limite = 10,
+  ): Promise<{ contactos: ContactDetail[]; completa: boolean }> {
+    const { data, total } = await this.getConMeta(ContactDetailSchema.array(), 'contacts', {
+      search: texto,
+      limit: limite,
+    });
+    return { contactos: data, completa: data.length < limite && (total === null || total <= data.length) };
+  }
+
+  /** `POST contacts` (specs/027). Sin reintentos. Devuelve el identificador del contacto creado. */
+  async crearContacto(body: CrearContacto): Promise<number> {
+    return this.guardarContacto('POST', 'contacts', CrearContactoSchema.parse(body));
+  }
+
+  /** `PUT contacts/{id}` (specs/027). Sin reintentos. Solo modifica lo enviado. */
+  async actualizarContacto(id: number, body: ActualizarContacto): Promise<number> {
+    return this.guardarContacto('PUT', `contacts/${Number(id)}`, ActualizarContactoSchema.parse(body));
+  }
+
+  private async guardarContacto(method: 'POST' | 'PUT', path: string, body: object): Promise<number> {
+    const { json } = await this.http.request(
+      this.url(path),
+      { method, headers: await this.headers(), body: JSON.stringify(body) },
+      false,
+    );
+    return this.parse(ContactoGuardadoSchema, json, method === 'POST' ? path : 'contacts/{id}').id;
   }
 
   warehouses(search?: string): Promise<Warehouse[]> {

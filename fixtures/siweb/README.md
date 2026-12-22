@@ -15,6 +15,9 @@ de prueba.
 | `doc-adjustment.json`, `doc-transfer.json` | `POST inventory/stock/adjustments` / `transfers` |
 | `doc-contacts-proveedores.json` | `GET contacts?tipo=Proveedor` (mismos campos que el ejemplo de la especificación) |
 | `doc-contact-detail.json` | `GET contacts/{id}` (es el único que devuelve `cif`; la lista no lo trae). Valores de prueba |
+| `doc-contact-lista-completa.json`, `doc-contact-completo.json` | `GET contacts` y `GET contacts/{id}` con los campos **no documentados** comprobados en vivo el 22/12/2026 (`notas`, `direccion`, `codigo_postal`; el detalle añade `tipos_relacion` y `archived_at`). Valores inventados (specs/027) |
+| `doc-contact-sin-notas.json` | El mismo detalle con solo los campos documentados: comprueba que «ausente» no se trata como «vacío» (specs/027) |
+| `doc-contact-alta.json`, `doc-contact-actualizado.json` | `POST contacts` y `PUT contacts/{id}`: la app solo usa `data.id` (specs/027) |
 | `doc-product-suppliers.json` | `GET inventory/products/{id}/suppliers` (proveedores del **producto**, con `supplier_cif` y `purchase_cost_cents`). Valores de prueba (specs/016) |
 | `doc-supplier-update.json` | `PUT inventory/products/{id}/suppliers/{contact_id}` (coste de compra de un proveedor; specs/016) |
 | `doc-movements.json` | `GET inventory/movements` (ejemplo literal de la especificación 1.3.0; `reference_id` es cadena y `created_at` no lleva zona horaria) |

@@ -46,7 +46,7 @@ móvil lee el código de una foto; con HTTPS (Azure), también con la cámara en
 | `pnpm test:int` | Integración con Testcontainers (PostgreSQL 16) |
 | `pnpm test:e2e` | Humo de la UI con Playwright (receta → dispensación, `EXTRACTOR=fake`) |
 | `pnpm db:migrate` / `pnpm db:seed` | Migraciones y maestros desde `fixtures/nomenclator/` |
-| `pnpm worker <job>` | `cimavet-delta`, `cimavet-full`, `outbox-dispatcher`, `sales-reconciliation`, `weekly-reports`, `nomenclator-import --descargar\|--muestra\|--fichero`, `retention-sweep`, `db-migrate` |
+| `pnpm worker <job>` | `cimavet-delta`, `cimavet-full`, `outbox-dispatcher`, `sales-reconciliation`, `weekly-reports`, `siweb-contacts-reconciliation`, `nomenclator-import --descargar\|--muestra\|--fichero`, `retention-sweep`, `db-migrate` |
 | `pnpm eval:extraction` | Banco de evaluación de la extracción (`fixtures/recetas/`) |
 | `pnpm --filter @mmx/api openapi` | Regenera `apps/api/openapi.json` (documentación en `/api/docs`) |
 | `pnpm --filter @mmx/worker spike:siweb -- --sku TEST-…` | Spike de escritura en Siweb360 (SPEC §12.3, lo ejecuta una persona) |

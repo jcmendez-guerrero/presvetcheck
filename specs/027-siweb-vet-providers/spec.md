@@ -132,7 +132,7 @@ una de las tres opciones.
 
 **Acceptance Scenarios**:
 
-1. **Given** un veterinario de la clínica A, **When** se confirma una receta más reciente con la clínica B, **Then** se
+1. **Given** un veterinario de la clínica A, **When** se confirma con la clínica B una receta de fecha igual o posterior a la última, **Then** se
    abre una diferencia con ambos valores y la receta que la originó, sin detener la dispensación.
 2. **Given** esa diferencia, **When** se elige «Ha cambiado de clínica», **Then** la relación con A se cierra con fecha,
    se abre la de B y se actualiza Siweb360.
@@ -176,9 +176,10 @@ conciliación dos veces y comprobar el resultado de cada caso sin avisos duplica
   no hay identificación segura: no se da de alta automáticamente y queda para revisar.
 - **Clínica sin CIF** (la receta no suele traerlo): se compara por nombre y dirección o teléfono; una coincidencia solo
   de nombre nunca basta.
-- **Veterinario autónomo** cuya clínica lleva su propio nombre: se puede indicar que ambos son el mismo contacto.
+- **Veterinario autónomo** cuya clínica lleva su propio nombre: se puede indicar que ambos son el mismo contacto, y las notas
+  recogen entonces los dos papeles.
 - **Contacto que ya es cliente**: se relaciona y se completan sus huecos, pero no se cambia su tipo automáticamente;
-  queda señalado para que administración decida.
+  queda señalado como «Ya es cliente» para que administración decida; el tipo se cambia, si procede, en Siweb360.
 - **Sin correo**: se usa la dirección técnica acordada en la especificación 006 y se sustituye al conocer la real. Una
   dirección técnica nunca se propone en una receta ni cuenta como diferencia.
 - **Clínica que también es distribuidor**: se reutiliza el contacto y sigue disponible en las recepciones.
@@ -186,7 +187,9 @@ conciliación dos veces y comprobar el resultado de cada caso sin avisos duplica
   no haya creado la app.
 - **Notas creadas por la app y editadas después a mano**: si no se pueden leer, no se reescriben sin confirmación.
 - **Bloque de datos de las notas dañado o de una versión desconocida**: se ignora, se avisa y vale la copia de la app.
-- **Dos recetas simultáneas** del mismo veterinario nuevo: un solo proveedor.
+- **Dos recetas simultáneas** del mismo veterinario nuevo o de la misma clínica nueva: un solo proveedor de cada uno.
+- **Misma clínica con otra dirección**: si es la del propio veterinario, es una diferencia de dirección, no un cambio de
+  clínica. Si la trae otro veterinario, es otra clínica, porque el nombre solo no basta.
 - **Receta corregida o anulada tras el alta**: la corrección se trata como una diferencia; nunca se borra el contacto.
 - **Modo formación**: no crea ni modifica contactos, relaciones ni diferencias.
 
@@ -197,7 +200,8 @@ conciliación dos veces y comprobar el resultado de cada caso sin avisos duplica
 **Historial**
 
 - **FR-001**: Cada receta y cada salida DEBEN mostrar, en pantalla y en las exportaciones, los datos de veterinario y
-  clínica confirmados en esa receta, sean cuales sean los cambios posteriores.
+  clínica confirmados en esa receta, sean cuales sean los cambios posteriores. Un dato rellenado desde la ficha que no
+  conste en la receta NO DEBE figurar en el registro de salidas: queda vacío.
 - **FR-002**: Un dato vacío en una receta NO DEBE borrar un dato ya conocido del veterinario o de la clínica.
 - **FR-003**: El sistema DEBE tratar la clínica como entidad propia y guardar su relación con cada veterinario con fecha
   de inicio, fecha de fin y receta o acción de origen. Un veterinario PUEDE tener varias clínicas vigentes.
@@ -209,6 +213,8 @@ conciliación dos veces y comprobar el resultado de cada caso sin avisos duplica
 - **FR-005**: Si no existen, el sistema DEBE registrar a cada uno como proveedor independiente **automáticamente** tras
   confirmar la receta, sin pedir aprobación, siempre que tenga la identificación mínima de FR-006. Si no la tiene, DEBE
   dejar el alta para revisar e indicar qué dato falta.
+  Si los datos del registro se dejan para después de dispensar, la confirmación que cuenta aquí y en FR-004 y SC-005 es
+  la de completar el registro.
 - **FR-006**: El veterinario se identifica por número de colegiado y colegio; la clínica, por CIF o, si falta, por nombre
   junto con dirección o teléfono. Con coincidencia dudosa o múltiple, el sistema NO DEBE relacionar ni crear nada sin la
   decisión de una persona.
@@ -237,7 +243,7 @@ conciliación dos veces y comprobar el resultado de cada caso sin avisos duplica
 - **FR-014**: Administración y la veterinaria responsable DEBEN poder resolver una diferencia eligiendo el valor correcto
   y, si es de clínica, entre «Ha cambiado de clínica», «Trabaja en las dos» y «Es un error». El personal empleado puede
   ver el aviso, no resolverlo.
-- **FR-015**: Una receta con fecha anterior a la última conocida del veterinario NO DEBE proponer cambios de clínica.
+- **FR-015**: Una receta con fecha anterior a la última conocida del veterinario NO DEBE proponer cambios de clínica. Con la misma fecha, sí los propone.
 - **FR-016**: El sistema DEBE conciliar cada semana todos los contactos relacionados, y permitir a administración hacerlo
   a petición, con un resumen de revisados, completados, diferencias abiertas y no comparados.
 - **FR-017**: Los campos que Siweb360 no permita leer DEBEN constar como «no comparables», nunca como iguales ni vacíos.
