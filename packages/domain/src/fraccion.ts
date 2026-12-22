@@ -85,12 +85,7 @@ export function parseFraccion(texto: string | null | undefined): FraccionAutoriz
 export interface ValidacionFraccion {
   valida: boolean;
   motivo:
-    | 'NO_FRACCIONABLE'
-    | 'FRACCION_DESCONOCIDA'
-    | 'NO_MULTIPLO'
-    | 'SUPERA_ENVASE'
-    | 'SUPERA_PRESCRITAS'
-    | null;
+    'NO_FRACCIONABLE' | 'FRACCION_DESCONOCIDA' | 'NO_MULTIPLO' | 'SUPERA_ENVASE' | 'SUPERA_PRESCRITAS' | null;
 }
 
 /** Unidades de forma a dispensar en fracción: múltiplo de la fracción, ≤ envase y ≤ prescritas. */
