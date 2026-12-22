@@ -131,4 +131,24 @@ describe('RegistrosService.psicotropos en PostgreSQL 16', () => {
     expect(await tipos('2026-11-13', '2026-11-13')).toEqual(['ANULACIÓN SALIDA:PSI-MANUAL2-ANULA']);
     expect(await tipos('2026-10-21', '2026-10-21')).toEqual(['SALIDA:PSI-MANUAL2']);
   });
+
+  it('solo cuentan las entradas de recepciones finalizadas: ni las abiertas ni las descartadas', async () => {
+    for (const estado of ['ABIERTA', 'DESCARTADA', 'FINALIZADA', 'SINCRONIZADA', 'ERROR_SINCRONIZACION']) {
+      // La línea se inserta con la recepción abierta (trigger) y después se cambia el estado.
+      await h.db.execute(sql`
+        with d as (insert into distribuidor (id, nombre) values (gen_random_uuid(), ${`Dist ${estado}`}) returning id)
+        insert into recepcion (id, distribuidor_id, albaran, fecha_compra, empleado)
+        select gen_random_uuid(), id, ${estado}, '2026-12-01', 'e' from d`);
+      await h.db.execute(sql`
+        insert into recepcion_linea (id, recepcion_id, numero, cn, nregistro, nombre_farmaco, lote, unidades,
+          origen_datos, empleado)
+        select gen_random_uuid(), id, 1, '570016', 'PSI1', 'PSICO', ${estado}, 1, 'cimavet', 'e'
+        from recepcion where albaran = ${estado}`);
+      await h.db.execute(sql`update recepcion set estado = ${estado} where albaran = ${estado}`);
+    }
+    const esperado = ['ERROR_SINCRONIZACION', 'FINALIZADA', 'SINCRONIZADA'];
+    expect(await tipos('2026-12-01', '2026-12-01')).toEqual(esperado.map((e) => `ENTRADA:${e}`));
+    // El registro general de entradas aplica el mismo criterio.
+    expect((await reg.entradas('2026-12-01', '2026-12-01')).map((e) => e.lote).sort()).toEqual(esperado);
+  });
 });
