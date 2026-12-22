@@ -1,4 +1,5 @@
 import { diasEntre, type FechaIso } from './fechas';
+import type { LoteVendido } from '@mmx/shared';
 import type { Incidencia } from './tipos';
 import { severidadDe, type PoliticaSeveridad } from './severidad';
 
@@ -178,6 +179,58 @@ export interface MovimientoStockSimple {
   quantity: number;
   reason: string;
   date: string;
+  lote?: string | null | undefined;
+  caducidad?: string | null | undefined;
+  documento?: string | null | undefined;
+}
+
+const esVenta = (m: MovimientoStockSimple) => m.reason === 'sale_shipment' && m.quantity < 0;
+const claveLote = (lote: string) => lote.trim().toUpperCase();
+
+export interface ResultadoLotesVendidos {
+  lotes: LoteVendido[];
+  /** La única opción del día; null si hay varias o si alguna venta no informa el lote. */
+  propuesto: LoteVendido | null;
+  unidadesSinLote: number;
+}
+
+/** Lotes que constan en las ventas del día original (specs/021). Nunca deduce un lote ni una caducidad. */
+export function lotesVendidos(movimientos: MovimientoStockSimple[]): ResultadoLotesVendidos {
+  const grupos = new Map<string, LoteVendido>();
+  let unidadesSinLote = 0;
+  for (const m of movimientos.filter(esVenta)) {
+    const unidades = Math.abs(m.quantity);
+    const lote = m.lote?.trim();
+    if (!lote) {
+      unidadesSinLote += unidades;
+      continue;
+    }
+    const caducidad = m.caducidad?.slice(0, 10) || null;
+    const clave = `${claveLote(lote)}|${caducidad ?? ''}`;
+    const g = grupos.get(clave) ?? { lote, caducidad, unidades: 0, documentos: [] };
+    g.unidades += unidades;
+    if (m.documento && !g.documentos.includes(m.documento)) g.documentos.push(m.documento);
+    grupos.set(clave, g);
+  }
+  // Sin caducidad, al final de su lote ('~' ordena después de cualquier fecha).
+  const orden = (l: LoteVendido) => `${claveLote(l.lote)}|${l.caducidad ?? '~'}`;
+  const lotes = [...grupos.values()].sort((a, b) => (orden(a) < orden(b) ? -1 : 1));
+  return {
+    lotes,
+    propuesto: lotes.length === 1 && unidadesSinLote === 0 ? lotes[0]! : null,
+    unidadesSinLote,
+  };
+}
+
+/** Opción vendida que corresponde a un envase: mismo lote y caducidad, o la opción cuya venta no la trae. */
+export function buscarLoteVendido(
+  lotes: LoteVendido[],
+  envase: { lote: string; caducidad: string | null },
+): LoteVendido | null {
+  const mismos = lotes.filter((l) => claveLote(l.lote) === claveLote(envase.lote));
+  return (
+    mismos.find((l) => l.caducidad === envase.caducidad) ?? mismos.find((l) => l.caducidad === null) ?? null
+  );
 }
 
 export interface ResultadoEvaluacionRetrospectiva {
@@ -214,7 +267,7 @@ export function evaluarMovimientosRetrospectivos(p: {
   }
 
   // Filtrar movimientos de venta
-  const ventas = p.movimientos.filter((m) => m.reason === 'sale_shipment' && m.quantity < 0);
+  const ventas = p.movimientos.filter(esVenta);
 
   const unidadesEncontradas = ventas.reduce((acc, m) => acc + Math.abs(m.quantity), 0);
 

@@ -2,10 +2,22 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Printer, Trash2 } from 'lucide-react';
-import { textoDefecto, type CodigoIncidencia } from '@mmx/shared';
+import {
+  textoDefecto,
+  type CodigoIncidencia,
+  type ConsultaStockRetrospectivoResponse,
+  type MetodoCaptura,
+} from '@mmx/shared';
 import { ApiError, get, post } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { leerForzado } from '../lib/flujo';
+import {
+  anadirEnvase,
+  conMetodoComprobado,
+  envaseDesdeLote,
+  lotesNoVendidos,
+  sinLotesDeVentas,
+} from '../lib/lotes-vendidos';
 import { pitido } from '../lib/sonido';
 import { CN, fecha } from '../lib/textos';
 import type { Evaluacion } from '../lib/tipos';
@@ -17,6 +29,7 @@ import { ConReceta } from '../componentes/visor-receta';
 import { EstadoDecision, ListaMotivos } from '../componentes/estado';
 import { ModalForzado, type SolicitudForzado } from '../componentes/forzado';
 import { Pagina } from '../componentes/layout';
+import { LotesVendidos } from '../componentes/lotes-vendidos';
 import { Boton, Campo, Cargando, Mensaje, Tarjeta } from '../componentes/ui';
 
 export interface Envase {
@@ -26,7 +39,7 @@ export interface Envase {
   gtin: string | null;
   cnEscaneado: string | null;
   serie: string | null;
-  metodoCaptura: 'scanner' | 'camara' | 'manual';
+  metodoCaptura: MetodoCaptura;
 }
 
 interface ResultadoScan {
@@ -50,8 +63,8 @@ interface RespuestaDispensacion {
   resguardo: string | null;
 }
 
-/** Hook de escaneo común (receta y venta sin receta). */
-export function useEnvases() {
+/** Hook de escaneo común (receta y venta sin receta). `anadir` decide cómo entra un envase nuevo en la lista. */
+export function useEnvases(anadir = (envases: Envase[], nuevo: Envase) => [...envases, nuevo]) {
   const { config } = useAuth();
   const [envases, setEnvases] = useState<Envase[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -65,9 +78,8 @@ export function useEnvases() {
         return;
       }
       pitido(true);
-      setEnvases((e) => [
-        ...e,
-        {
+      setEnvases((e) =>
+        anadir(e, {
           lote: r.lote ?? '',
           caducidad: r.caducidad,
           unidades: 1,
@@ -75,8 +87,8 @@ export function useEnvases() {
           cnEscaneado: r.cn,
           serie: r.serie,
           metodoCaptura: metodo,
-        },
-      ]);
+        }),
+      );
     } catch (e) {
       pitido(false);
       setError(e instanceof ApiError ? e.message : 'Error al leer el código');
@@ -228,7 +240,8 @@ export function Dispensacion() {
       }>(`/api/recetas/${id}`),
   });
   const pedidos = receta.data?.confirmacion?.lineas.find((x) => x.orden === orden)?.cantidadEnvases ?? null;
-  const { envases, setEnvases, leer, error, gs } = useEnvases();
+  const anadir = (lista: Envase[], nuevo: Envase) => anadirEnvase(lista, nuevo, pedidos);
+  const { envases, setEnvases, leer, error, gs } = useEnvases(anadir);
   const [motivoLote, setMotivoLote] = useState('');
   const [conf, setConf] = useState({ formato: false, nota: false, dosis: false });
   const [fraccion, setFraccion] = useState<number | null>(null);
@@ -279,6 +292,32 @@ export function Dispensacion() {
       caducidad: evd.lotes?.recomendado?.caducidad ?? null,
     };
   }, [l, evd, s.sustitucion, sust.data]);
+  const cnEntregado = objetivo?.cn;
+  // Lotes vendidos ese día (specs/021). Espera a que la evaluación acepte la fecha, para no consultar fechas a medio
+  // escribir, y al sustituto si lo hay: cuentan las ventas del producto entregado.
+  const ventasDia = useQuery({
+    queryKey: ['lotes-vendidos', cnEntregado, formacion],
+    queryFn: () =>
+      post<ConsultaStockRetrospectivoResponse>('/api/inventario/movimientos/retrospectivo', {
+        cn: cnEntregado,
+        fechaOriginal: formacion,
+        unidadesRequeridas: pedidos ?? 1,
+      }),
+    enabled:
+      !!formacion &&
+      !!cnEntregado &&
+      !!receta.data &&
+      !manual &&
+      (!s.sustitucion || !!sust.data) &&
+      ev.isSuccess &&
+      !ev.isPlaceholderData,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const modoApagado =
+    ventasDia.error instanceof ApiError && ventasDia.error.code === 'MODO_RETROSPECTIVO_DESHABILITADO';
+  const noVendidos = formacion && !manual ? lotesNoVendidos(envases, ventasDia.data?.lotes ?? []) : [];
+  useEffect(() => setEnvases(sinLotesDeVentas), [formacion, cnEntregado, setEnvases]);
   const pendientes = (s.pendientes ?? '').split(',').filter(Boolean).map(Number);
 
   if (ev.isLoading) return <Cargando />;
@@ -300,7 +339,7 @@ export function Dispensacion() {
         recetaId: id,
         lineaOrden: orden,
         cn: objetivo.cn,
-        envases,
+        envases: conMetodoComprobado(envases, ventasDia.data?.lotes ?? []),
         motivoLoteDistinto: loteDistinto ? motivoLote : null,
         forzado: f,
         sustitucionId: s.sustitucion ?? null,
@@ -453,6 +492,22 @@ export function Dispensacion() {
             </Tarjeta>
           )}
 
+          {formacion && !manual && !modoApagado && (
+            <LotesVendidos
+              fechaOriginal={formacion}
+              datos={ventasDia.data}
+              cargando={ventasDia.isFetching}
+              error={ventasDia.isError}
+              onReintentar={() => void ventasDia.refetch()}
+              envases={envases}
+              onConfirmar={(lote) =>
+                setEnvases((e) =>
+                  anadir(e, envaseDesdeLote(lote, (pedidos ?? 1) - e.reduce((a, x) => a + x.unidades, 0))),
+                )
+              }
+            />
+          )}
+
           <Tarjeta titulo="Escanea el envase">
             <ComparaEnvases
               pedidos={pedidos}
@@ -463,9 +518,8 @@ export function Dispensacion() {
             <Boton
               variante="texto"
               onClick={() =>
-                setEnvases((e) => [
-                  ...e,
-                  {
+                setEnvases((e) =>
+                  anadir(e, {
                     lote: '',
                     caducidad: null,
                     unidades: 1,
@@ -473,8 +527,8 @@ export function Dispensacion() {
                     cnEscaneado: null,
                     serie: null,
                     metodoCaptura: 'manual',
-                  },
-                ])
+                  }),
+                )
               }
             >
               Introducir los datos a mano
@@ -484,6 +538,12 @@ export function Dispensacion() {
               setEnvases={setEnvases}
               recomendado={manual || modoRetrospectivo ? null : objetivo.lote}
             />
+            {noVendidos.length > 0 && (
+              <Mensaje tipo="aviso">
+                No consta en las ventas de ese día: lote {noVendidos.join(', ')}. Comprueba que es el que se
+                entregó; puedes registrarlo igualmente.
+              </Mensaje>
+            )}
             {loteDistinto && (
               <Campo
                 etiqueta="Motivo para no dispensar el lote recomendado (obligatorio)"
@@ -656,6 +716,12 @@ export function Dispensacion() {
           )}
 
           {msg && <Mensaje tipo="error">{msg}</Mensaje>}
+          {!manual && !envases.length && !!ventasDia.data?.lotes.length && (
+            <Mensaje tipo="info">
+              Para registrar la dispensación, confirma el lote vendido ese día, escanea el envase o escribe
+              sus datos.
+            </Mensaje>
+          )}
           <div className="pt-2">
             <Boton
               data-testid="confirmar-dispensacion"
