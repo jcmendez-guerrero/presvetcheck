@@ -359,6 +359,24 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
           'Los informes se descargan y se envían después (por ahora la app no los manda por correo). Solo incluyen medicamentos. Los datos del propietario (nombre, móvil, DNI enmascarado y dirección) solo salen si marcas «Incluir datos del propietario»; vale para todas las exportaciones de salidas.',
         ],
       },
+      {
+        p: [
+          { b: 'Buscar en un registro' },
+          ': al verlo en pantalla, escribe en «Buscar en toda la tabla» o en el filtro de una columna; no importan las mayúsculas ni las tildes. Pulsa una cabecera para ordenar. Los filtros no cambian los ficheros que se descargan, que salen completos.',
+        ],
+      },
+      {
+        p: [
+          { b: 'Copiar una fila' },
+          ': el primer botón de la fila la copia para una hoja de cálculo (con cabecera o sin ella) o como texto.',
+        ],
+      },
+      {
+        p: [
+          { b: 'Ver un medicamento' },
+          ': el segundo botón de la fila abre su ficha, con sus datos y sus entradas, salidas y bajas del periodo agrupadas por lote. Son los movimientos registrados en esas fechas, no el stock actual.',
+        ],
+      },
     ],
   },
   {

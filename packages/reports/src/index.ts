@@ -7,3 +7,4 @@ export * from './mailer';
 export * from './semanal';
 export * from './movimientos';
 export * from './importar';
+export * from './ficha';
