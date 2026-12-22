@@ -8,7 +8,7 @@ import {
   siwebVariantMap,
   ticketDemo,
 } from '@mmx/db';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import type { RecetaConfirmadaInput } from '@mmx/shared';
 
 describe('Dispensación en modo retrospectivo (formación)', () => {
@@ -653,6 +653,290 @@ describe('specs/017 – US3: sustitución y venta sin receta en modo formación'
     const dispId = (d.json as { dispensaciones: string[] }).dispensaciones[0]!;
     const [fila] = await h.db.select().from(dispensacion).where(eq(dispensacion.id, dispId));
     expect(fila).toMatchObject({ lote: 'L-PASADO', loteFefoRecomendado: null, motivoLoteDistinto: null });
+    await app.close();
+  });
+});
+
+describe('specs/021 – lotes vendidos en la fecha original', () => {
+  const DIA = '2026-10-13';
+  const CAD = '2027-06-30';
+  const venta = (cambios: Record<string, unknown> = {}) => ({
+    id: 1,
+    variant_id: 9001,
+    quantity: -1,
+    reason: 'sale_shipment',
+    reference_number: 'T-2026-000101',
+    reference_id: null,
+    batch_number: 'B2026',
+    expiry_date: CAD,
+    ...cambios,
+  });
+  /** Entorno en formación con las ventas indicadas en Siweb360 (simulado) para CLAVUBAY. */
+  async function conVentas(ventas: unknown[], relacionado = true, stock: object = SIN_STOCK_HOY) {
+    const e = await entorno({ ...FORMACION, ...stock });
+    // La base de datos se comparte entre las pruebas del fichero.
+    await e.h.db.delete(siwebVariantMap).where(eq(siwebVariantMap.cn, '570016'));
+    if (relacionado)
+      await e.h.db.insert(siwebVariantMap).values({ cn: '570016', variantId: 9001, metodo: 'manual' });
+    e.deps.siweb = {
+      ...(e.deps.siweb ?? {}),
+      client: {
+        // Como Siweb360, filtra: si se pidiera otro día u otro tipo de movimiento, no habría ventas.
+        movements: async (f: { variant_id: number; date_from: string; date_to: string; reason: string }) =>
+          f.date_from === DIA && f.date_to === DIA && f.reason === 'sale_shipment'
+            ? (ventas as { variant_id: number }[]).filter((v) => v.variant_id === f.variant_id)
+            : [],
+      },
+    } as never;
+    return e;
+  }
+  type App = Awaited<ReturnType<typeof entorno>>['app'];
+  const consultar = (app: App) =>
+    api(app, 'dev-empleado', 'POST', '/api/inventario/movimientos/retrospectivo', {
+      cn: '570016',
+      fechaOriginal: DIA,
+      unidadesRequeridas: 1,
+    });
+  const deVentas = (cambios: Record<string, unknown> = {}) =>
+    envase({ lote: 'B2026', caducidad: CAD, metodoCaptura: 'ventas_dia', cnEscaneado: null, ...cambios });
+  async function registrar(app: App, envases: unknown[], cambios: Record<string, unknown> = {}) {
+    const id = await crearReceta(app);
+    await confirmar(app, id, (r) => {
+      const c = recetaCorrecta()(r);
+      return { ...c, lineas: c.lineas.map((l) => ({ ...l, cantidadEnvases: 2 })) };
+    });
+    return api(
+      app,
+      'dev-empleado',
+      'POST',
+      '/api/dispensaciones',
+      entregaFormacion(id, DIA, { envases, forzado: null, ...cambios }),
+    );
+  }
+
+  it('la consulta propone el único lote vendido', async () => {
+    const { app } = await conVentas([venta()]);
+    const r = await consultar(app);
+    const lote = { lote: 'B2026', caducidad: CAD, unidades: 1, documentos: ['T-2026-000101'] };
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({
+      lotes: [lote],
+      propuesto: lote,
+      unidadesSinLote: 0,
+      motivoSinLotes: null,
+      movimientos: [{ batch_number: 'B2026', expiry_date: CAD }],
+    });
+    await app.close();
+  });
+
+  it('con dos artículos del TPV para el mismo producto cuentan las ventas de ambos', async () => {
+    const enSegundo = venta({ id: 2, variant_id: 9005, batch_number: 'A2026' });
+    for (const [ventas, lotes, propuesto] of [
+      [[enSegundo], ['A2026'], 'A2026'],
+      [[venta(), enSegundo], ['A2026', 'B2026'], undefined],
+    ] as const) {
+      const { app, h } = await conVentas([...ventas]);
+      await h.db.insert(siwebVariantMap).values({ cn: '570016', variantId: 9005, metodo: 'manual' });
+      const r = await consultar(app);
+      expect(r.json.lotes.map((l: { lote: string }) => l.lote)).toEqual(lotes);
+      expect(r.json.propuesto?.lote).toBe(propuesto);
+      await app.close();
+    }
+  });
+
+  it('una venta sin número de documento no muestra el identificador interno', async () => {
+    const { app } = await conVentas([venta({ reference_number: null, reference_id: '45120' })]);
+    const r = await consultar(app);
+    expect(r.json.propuesto).toMatchObject({ lote: 'B2026', documentos: [] });
+    // La evidencia sigue guardando la referencia de la venta.
+    expect(r.json.movimientos).toMatchObject([{ reference_number: '45120' }]);
+    await app.close();
+  });
+
+  it('con dos lotes los devuelve ambos y no propone ninguno', async () => {
+    const { app } = await conVentas([venta(), venta({ id: 2, batch_number: 'A2026' })]);
+    const r = await consultar(app);
+    expect(r.json.lotes.map((l: { lote: string }) => l.lote)).toEqual(['A2026', 'B2026']);
+    expect(r.json.propuesto).toBeNull();
+    await app.close();
+  });
+
+  it.each([
+    ['SIN_VENTAS', [], true],
+    ['VENTAS_SIN_LOTE', [venta({ batch_number: null, expiry_date: null })], true],
+    ['PRODUCTO_SIN_RELACION', [venta()], false],
+  ])('sin lotes explica la causa: %s', async (motivo, ventas, relacionado) => {
+    const { app } = await conVentas(ventas, relacionado);
+    const r = await consultar(app);
+    expect(r.json).toMatchObject({ lotes: [], propuesto: null, motivoSinLotes: motivo });
+    await app.close();
+  });
+
+  it('sin Siweb360 configurado la causa es CONSULTA_NO_DISPONIBLE', async () => {
+    const { app } = await entorno(FORMACION);
+    expect((await consultar(app)).json.motivoSinLotes).toBe('CONSULTA_NO_DISPONIBLE');
+    await app.close();
+  });
+
+  it('registra el lote confirmado y guarda de dónde salió', async () => {
+    const { app, h } = await conVentas([venta()]);
+    const r = await registrar(app, [deVentas()]);
+    expect(r.status).toBe(201);
+    const dispId = (r.json as { dispensaciones: string[] }).dispensaciones[0]!;
+    const [fila] = await h.db.select().from(dispensacion).where(eq(dispensacion.id, dispId));
+    expect(fila).toMatchObject({ lote: 'B2026', caducidad: CAD, metodoCaptura: 'ventas_dia' });
+    const [ev] = await h.db
+      .select()
+      .from(evidenciaStockRetrospectiva)
+      .where(eq(evidenciaStockRetrospectiva.dispensacionId, dispId));
+    expect(ev!.movimientosConsultados).toMatchObject([{ batch_number: 'B2026', expiry_date: CAD }]);
+    await app.close();
+  });
+
+  it('admite completar la caducidad que la venta no trae', async () => {
+    const { app } = await conVentas([venta({ expiry_date: null })]);
+    expect((await registrar(app, [deVentas()])).status).toBe(201);
+    await app.close();
+  });
+
+  it.each([
+    ['lote no vendido', [deVentas({ lote: 'C2026' })]],
+    ['caducidad distinta', [deVentas({ caducidad: '2028-01-31' })]],
+    ['más envases que los vendidos', [deVentas({ unidades: 2 })]],
+    ['más envases que los vendidos, en dos filas', [deVentas(), deVentas()]],
+  ])('rechaza ventas_dia con %s, también forzando', async (_caso, envases) => {
+    const { app } = await conVentas([venta()]);
+    for (const forzado of [null, FORZAR_SIN_VENTA]) {
+      const r = await registrar(app, envases, { forzado });
+      expect(r.status).toBe(400);
+      expect(codigoError(r)).toBe('VALIDACION');
+    }
+    await app.close();
+  });
+
+  it('el envase que excede lo vendido se registra como escrito a mano, con el aviso de siempre', async () => {
+    const { app } = await conVentas([venta()]);
+    const envases = [deVentas(), deVentas({ metodoCaptura: 'manual' })];
+    expect(codigoError(await registrar(app, envases))).toBe('DISPENSACION_BLOQUEADA');
+    expect((await registrar(app, envases, { forzado: FORZAR_SIN_VENTA })).status).toBe(201);
+    await app.close();
+  });
+
+  it('en vivo no se admite', async () => {
+    const { app } = await conVentas([venta()], true, {
+      stock: { '570016': [{ lote: 'B2026', caducidad: CAD, disponible: 5 }] },
+    });
+    const r = await registrar(app, [deVentas()], { modo: 'en_vivo', fechaOriginal: null });
+    expect(codigoError(r)).toBe('VALIDACION');
+    await app.close();
+  });
+
+  it('un lote caducado en la fecha original se bloquea igual que escaneado', async () => {
+    const { app } = await conVentas([venta({ expiry_date: '2026-10-01' })]);
+    const codigosDe = async (metodoCaptura: string) => {
+      const r = await registrar(app, [deVentas({ caducidad: '2026-10-01', metodoCaptura })]);
+      expect(codigoError(r)).toBe('DISPENSACION_BLOQUEADA');
+      return r.json.error.detalles;
+    };
+    const confirmado = await codigosDe('ventas_dia');
+    expect(JSON.stringify(confirmado)).toContain('ENVASE_CADUCADO');
+    expect(confirmado).toEqual(await codigosDe('scanner'));
+    await app.close();
+  });
+
+  it('dos envases de lotes distintos se guardan cada uno con el suyo', async () => {
+    const { app, h } = await conVentas([venta(), venta({ id: 2, batch_number: 'A2026' })]);
+    const r = await registrar(app, [deVentas({ lote: 'A2026' }), deVentas()]);
+    expect(r.status).toBe(201);
+    const ids = (r.json as { dispensaciones: string[] }).dispensaciones;
+    const filas = await h.db.select().from(dispensacion).where(inArray(dispensacion.id, ids));
+    expect(filas.map((x) => [x.lote, x.metodoCaptura]).sort()).toEqual([
+      ['A2026', 'ventas_dia'],
+      ['B2026', 'ventas_dia'],
+    ]);
+    await app.close();
+  });
+
+  it.each(['scanner', 'manual'])(
+    'otro lote (%s) se registra sin motivo y la evidencia guarda el vendido',
+    async (m) => {
+      const { app, h } = await conVentas([venta()]);
+      const r = await registrar(app, [deVentas({ lote: 'C2026', metodoCaptura: m })]);
+      expect(r.status).toBe(201);
+      const dispId = (r.json as { dispensaciones: string[] }).dispensaciones[0]!;
+      const [fila] = await h.db.select().from(dispensacion).where(eq(dispensacion.id, dispId));
+      expect(fila).toMatchObject({ lote: 'C2026', metodoCaptura: m, motivoLoteDistinto: null });
+      const [ev] = await h.db
+        .select()
+        .from(evidenciaStockRetrospectiva)
+        .where(eq(evidenciaStockRetrospectiva.dispensacionId, dispId));
+      expect(ev!.movimientosConsultados).toMatchObject([{ batch_number: 'B2026' }]);
+      await app.close();
+    },
+  );
+
+  it('en una sustitución solo valen los lotes vendidos del sustituto', async () => {
+    const e = await conVentas([venta(), venta({ id: 2, variant_id: 9002, batch_number: 'GEN-1' })], true, {
+      stock: { '999901': [{ lote: 'GEN-HOY', caducidad: CAD, disponible: 3 }] },
+    });
+    const { app, h } = e;
+    await h.db
+      .insert(siwebVariantMap)
+      .values({ cn: '999901', variantId: 9002, metodo: 'manual' })
+      .onConflictDoNothing();
+    const id = await crearReceta(app);
+    await confirmar(app, id, recetaCorrecta());
+    await api(app, 'dev-empleado', 'POST', `/api/recetas/${id}/evaluar`, {});
+    const sustitucionId = (
+      await api(app, 'dev-empleado', 'POST', '/api/sustituciones', {
+        recetaId: id,
+        lineaOrden: 1,
+        cn: '999901',
+      })
+    ).json.id as string;
+    await api(app, 'dev-empleado', 'POST', `/api/sustituciones/${sustitucionId}/consentimiento`, {
+      consiente: true,
+      medio: 'presencial',
+    });
+    await api(app, 'dev-empleado', 'POST', `/api/sustituciones/${sustitucionId}/aviso-veterinario`, {
+      medio: 'teléfono',
+      resultado: 'conforme',
+    });
+    const entregar = (lote: string) =>
+      api(
+        app,
+        'dev-empleado',
+        'POST',
+        '/api/dispensaciones',
+        entregaFormacion(id, DIA, {
+          cn: '999901',
+          sustitucionId,
+          envases: [deVentas({ lote })],
+          forzado: null,
+        }),
+      );
+    expect(codigoError(await entregar('B2026'))).toBe('VALIDACION');
+    expect((await entregar('GEN-1')).status).toBe(201);
+    await app.close();
+  });
+
+  it('en una venta sin receta se comprueba igual', async () => {
+    const { app, h } = await conVentas([venta({ variant_id: 9003, batch_number: 'SR-1' })]);
+    await h.db
+      .insert(siwebVariantMap)
+      .values({ cn: '570025', variantId: 9003, metodo: 'manual' })
+      .onConflictDoNothing();
+    const vender = (lote: string) =>
+      api(app, 'dev-empleado', 'POST', '/api/dispensaciones', {
+        conReceta: false,
+        canal: 'presencial',
+        cn: '570025',
+        envases: [deVentas({ lote })],
+        modo: 'retrospectivo',
+        fechaOriginal: DIA,
+      });
+    expect(codigoError(await vender('INVENTADO'))).toBe('VALIDACION');
+    expect((await vender('SR-1')).status).toBe(201);
     await app.close();
   });
 });

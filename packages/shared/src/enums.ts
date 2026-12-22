@@ -35,7 +35,7 @@ export type TipoTratamiento = z.infer<typeof TipoTratamiento>;
 export const Canal = z.enum(['presencial', 'online']);
 export type Canal = z.infer<typeof Canal>;
 
-export const MetodoCaptura = z.enum(['scanner', 'camara', 'manual']);
+export const MetodoCaptura = z.enum(['scanner', 'camara', 'manual', 'ventas_dia']);
 export type MetodoCaptura = z.infer<typeof MetodoCaptura>;
 
 export const EstadoReceta = z.enum([

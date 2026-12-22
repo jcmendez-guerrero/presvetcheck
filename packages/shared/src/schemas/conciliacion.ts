@@ -69,6 +69,23 @@ export const ConsultaStockRetrospectivoBody = z.object({
 });
 export type ConsultaStockRetrospectivoBody = z.infer<typeof ConsultaStockRetrospectivoBody>;
 
+/** Lote que consta en las ventas de la fecha original (specs/021). `caducidad` es null si la venta no la trae. */
+export const LoteVendido = z.object({
+  lote: z.string().min(1),
+  caducidad: z.string().nullable(),
+  unidades: z.number().int().positive(),
+  documentos: z.array(z.string()),
+});
+export type LoteVendido = z.infer<typeof LoteVendido>;
+
+export const MotivoSinLotes = z.enum([
+  'SIN_VENTAS',
+  'VENTAS_SIN_LOTE',
+  'PRODUCTO_SIN_RELACION',
+  'CONSULTA_NO_DISPONIBLE',
+]);
+export type MotivoSinLotes = z.infer<typeof MotivoSinLotes>;
+
 export const ConsultaStockRetrospectivoResponse = z.object({
   estado: z.enum(['OK', 'MOVIMIENTO_PARCIAL', 'SIN_MOVIMIENTO']),
   cn: z.string(),
@@ -81,7 +98,13 @@ export const ConsultaStockRetrospectivoResponse = z.object({
       quantity: z.number(),
       reason: z.string(),
       reference_number: z.string().nullable().optional(),
+      batch_number: z.string().nullable().optional(),
+      expiry_date: z.string().nullable().optional(),
     }),
   ),
+  lotes: z.array(LoteVendido),
+  propuesto: LoteVendido.nullable(),
+  unidadesSinLote: z.number().int().nonnegative(),
+  motivoSinLotes: MotivoSinLotes.nullable(),
 });
 export type ConsultaStockRetrospectivoResponse = z.infer<typeof ConsultaStockRetrospectivoResponse>;
