@@ -26,6 +26,10 @@ describe('dispensación fraccionada (guía §5.9, DUDA-10)', () => {
     ['10 fracciones de 10 tubos', 10, 'tubo', 10],
     ['fracción: 1 blister de  6 comprimidos', 6, 'comprimido', null],
     ['100 fracciones de 1 comprimido', 1, 'comprimido', 100],
+    // Inventados: paréntesis sin cerrar o anidados.
+    ['(1 comprimido', 1, 'comprimido', null],
+    ['1 fracción de ((2) comprimidos)', 2, 'comprimido', null],
+    ['3 comprimidos (1 blíster (de 3', 3, 'comprimido', null],
   ])('%s → %i %s', (texto, unidades, unidad, n) => {
     expect(parseFraccion(texto)).toEqual({ unidades, unidad, fraccionesEnvase: n, texto });
   });
@@ -36,6 +40,17 @@ describe('dispensación fraccionada (guía §5.9, DUDA-10)', () => {
       expect(parseFraccion(t)).toBeNull();
     },
   );
+
+  // Coste lineal con textos patológicos (CodeQL js/polynomial-redos).
+  it.each([
+    ['paréntesis de apertura', '('.repeat(100_000)],
+    ['espacios tras «fraccion»', '1 fraccion' + ' '.repeat(100_000)],
+    ['paréntesis de apertura y texto válido', '('.repeat(100_000) + '1 pipeta'],
+  ])('%s: < 1 s con 100 000 caracteres', (_n, texto) => {
+    const t = performance.now();
+    parseFraccion(texto);
+    expect(performance.now() - t).toBeLessThan(1000);
+  });
 
   const benazecare = {
     fraccionable: true,
