@@ -116,8 +116,10 @@ body {
     color 0.2s ease;
 }
 
-/* Regla WCAG 2.2 Focus Not Obscured: garantiza que ningún campo enfocado quede tapado por barras adhesivas.
-   --altura-banda la mide y la pone `Bandas` (sustitución y psicótropo). */
+/*
+ * Regla WCAG 2.2 Focus Not Obscured: garantiza que ningún campo enfocado quede tapado por barras adhesivas.
+ * --altura-banda la mide y la pone `Bandas` (sustitución y psicótropo).
+ */
 html {
   scroll-padding-top: calc(var(--altura-cabecera) + var(--altura-banda, 0px) + 16px);
   scroll-padding-bottom: 80px; /* Barra de acciones de los formularios largos */

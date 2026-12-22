@@ -104,7 +104,8 @@ UI navegable de los flujos principales, IaC Bicep y CI. Criterios de aceptación
 Paleta de marca: primario `#016581`, secundario `#2F8198`, acento claro `#60ABB8`, fondo `#F2F8F9`, texto/oscuro `#002028`, acento dorado `#E3A857`. Tipografías: Bricolage Grotesque (títulos), Inter (cuerpo). Colores semánticos de estado (no de marca): **SUSTITUIR = ámbar** (`#B45309` sobre
 `#FEF3C7`), **NO_CONFORME = rojo** (`#B91C1C` sobre `#FEE2E2`), **DISPENSAR = verde** (`#047857` sobre `#D1FAE5`), **PEDIR = azul marca** (`#016581` sobre `#E0F2F7`). El estado nunca se comunica solo por color: siempre icono + texto.
 
-Estilo de la interfaz (specs/023): colores, esquinas y sombras salen de los tokens de `apps/web/src/estilos.css`, en claro y en oscuro. La acción principal va en azul petróleo (`accion`), una sola por pantalla, diálogo o tarjeta de línea; las demás, en `secundario`, y las destructivas, en rojo. Texto, campos y tablas de 14 px o más; rótulos y notas, de 12 px o más. Los impresos salen siempre con los colores claros.
+Estilo de la interfaz (specs/023): colores, esquinas y sombras salen de los tokens de `apps/web/src/estilos.css`, en claro y en oscuro. La acción principal va en azul petróleo (`accion`), una sola por pantalla, diálogo o tarjeta de línea; las demás, en `secundario`, y las destructivas, en rojo.
+Texto, campos y tablas de 14 px o más; rótulos y notas, de 12 px o más. Los impresos salen siempre con los colores claros.
 
 ---
 
