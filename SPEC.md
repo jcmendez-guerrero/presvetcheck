@@ -509,7 +509,8 @@ Base `https://cimavet.aemps.es/cimavet/rest/`. Respuestas JSON. Endpoints usados
 | Delta              | `GET/POST registroCambios` | `fecha` (dd/mm/yyyy), `nregistro` repetible; `tipoCambio` 1 alta, 2 baja, 3 modificado; `cambios` ⊂ {estado, comerc, prosp, ft, otros}                                                                |
 
 Requisitos del cliente: _rate limit_ propio (máx. 3 peticiones/s, configurable), reintentos con _backoff_ exponencial y _jitter_ en 5xx y timeouts, timeout 10 s, `User-Agent` identificable, paginación transparente con `pagina`, validación con zod tolerante a campos nuevos (`passthrough`) y guardado
-del JSON crudo. Los nombres de campos de la doc tienen mayúsculas inconsistentes (`Comerc`/`comerc`, `Id`/`id`, `IdForma`): normalizar en el adaptador y cubrirlo con tests.
+del JSON crudo. Excepción: la verificación en vivo de §4.2.4 no reintenta y espera como máximo 4 s en total por evaluación (o por dispensación, aunque evalúe dos veces), sea cual sea el número de medicamentos; después usa la caché y muestra su fecha.
+Los nombres de campos de la doc tienen mayúsculas inconsistentes (`Comerc`/`comerc`, `Id`/`id`, `IdForma`): normalizar en el adaptador y cubrirlo con tests.
 
 #### 5.1.2 Caché local
 

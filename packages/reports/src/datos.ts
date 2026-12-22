@@ -57,6 +57,9 @@ const fechaRegistro = sql`coalesce((${dispensacion.fechaOriginal} + time '12:00'
 /** Libro de psicótropos: la salida cuenta en su fecha de registro; una anulación, el día en que se anula. */
 const fechaMovimiento = sql`case when ${dispensacion.anulaDispensacionId} is null then ${fechaRegistro} else ${dispensacion.fechaVenta} end`;
 
+/** Recepciones cuyas líneas son entradas en los registros: ni las abiertas ni las descartadas (conservan sus líneas). */
+const ESTADOS_CON_ENTRADA = ['FINALIZADA', 'SINCRONIZADA', 'ERROR_SINCRONIZACION'];
+
 // Se mantiene la exportación desde @mmx/reports (la usan el worker y la API).
 export { rangoMadrid };
 
@@ -388,7 +391,7 @@ export class RegistrosService {
         and(
           sql`${fechaEntradaRecepcion} >= ${desde}`,
           sql`${fechaEntradaRecepcion} <= ${hasta}`,
-          inArray(recepcion.estado, ['FINALIZADA', 'SINCRONIZADA', 'ERROR_SINCRONIZACION']),
+          inArray(recepcion.estado, ESTADOS_CON_ENTRADA),
           eq(recepcionLinea.tipo, 'medicamento'),
           soloCns(recepcionLinea.cn, filtro),
         ),
@@ -623,7 +626,7 @@ export class RegistrosService {
           inArray(recepcionLinea.nregistro, psico),
           sql`${fechaEntradaRecepcion} >= ${desde}`,
           sql`${fechaEntradaRecepcion} <= ${hasta}`,
-          sql`${recepcion.estado} <> 'ABIERTA'`,
+          inArray(recepcion.estado, ESTADOS_CON_ENTRADA),
         ),
       );
     const bajas = [

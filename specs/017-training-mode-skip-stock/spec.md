@@ -164,7 +164,8 @@ dispensación en modo formación el 2026-12-16 y comprobar que no aparece «Rece
 - **FR-001**: En modo formación, la evaluación de cada línea MUST NOT depender de las existencias actuales del almacén;
   la falta de existencias hoy no puede producir «Pendiente de stock» ni impedir la dispensación.
 - **FR-002**: En modo formación, el sistema MUST NOT proponer lote recomendado ni exigir motivo de lote distinto, tampoco
-  en sustituciones ni en cambios de formato.
+  en sustituciones ni en cambios de formato. _Sustituido en parte por specs/021_: sí se propone, para confirmar, el lote
+  que consta en las ventas de la fecha original; nunca uno según las existencias actuales.
 - **FR-003**: En modo formación, el sistema MUST seguir exigiendo el lote del envase entregado, y guardar la caducidad
   cuando el envase la tenga (las mismas reglas que en vivo), para la trazabilidad del registro de la dispensación.
 - **FR-004**: En modo formación, la caducidad del envase MUST valorarse en la fecha original, no en la fecha de hoy.
