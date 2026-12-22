@@ -12,5 +12,7 @@ export default defineConfig({
   noExternal: [/^@mmx\//],
   // unzipper (vía exceljs) solo lo carga para leer ZIP de S3, que no se usa.
   external: ['@aws-sdk/client-s3'],
-  banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
+  banner: {
+    js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);",
+  },
 });
