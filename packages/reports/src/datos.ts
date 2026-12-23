@@ -24,7 +24,7 @@ import {
   veterinario,
 } from '@mmx/db';
 import type { ColumnCipher, Db } from '@mmx/db';
-import { ocultarConocidos } from '@mmx/domain';
+import { ocultarConocidos, taparDnis } from '@mmx/domain';
 import { fechaEntrada, type Baja, type Entrada, type MovimientoPsicotropo } from './entradas';
 import {
   DomainError,
@@ -62,6 +62,9 @@ function dniTitularEnc(conf: unknown): string | null {
 
 /** Lo que se enseña en lugar de un dato cifrado dañado: uno solo no puede impedir ver el resto del registro. */
 export const ILEGIBLE = 'no se puede leer';
+
+/** Texto que escribe el personal (motivos, notas): en registros y reportes va sin los DNI que lleve (specs/023). */
+export const textoSinDni = (t: string | null) => t && taparDnis(t);
 
 function lector(c: ColumnCipher, dniCompleto: boolean) {
   const leer = (enc: string | null | undefined) => {
@@ -206,7 +209,11 @@ export class RegistrosService {
         altaManual: r?.origen === 'manual',
         altaManualDetalle:
           r?.origen === 'manual'
-            ? { fecha: r.createdAt, motivo: r.motivoAlta, custodia: r.custodiaPapel }
+            ? {
+                fecha: r.createdAt,
+                motivo: textoSinDni(r.motivoAlta),
+                custodia: textoSinDni(r.custodiaPapel),
+              }
             : null,
         defectosForzados: d.defectosForzados ?? [],
         medicamentoPrescrito: d.nombrePrescrito ?? d.cnPrescrito,
@@ -447,8 +454,9 @@ export class RegistrosService {
         unidades: l.unidades,
         motivo: TEXTO_MOTIVO_RETIRADA[l.motivo as MotivoRetirada] ?? l.motivo,
         proveedor: dist ?? l.proveedorTexto,
-        nota:
+        nota: textoSinDni(
           [l.referenciaAlerta && `Alerta ${l.referenciaAlerta}`, l.nota].filter(Boolean).join(' · ') || null,
+        ),
         referencia: r.numero,
         orden: l.numero,
         origen: r.importacionId ? 'importado' : 'app',
@@ -511,7 +519,7 @@ export class RegistrosService {
         lote: m.batchNumber ?? '',
         unidades: Math.abs(m.quantity),
         motivo: TEXTO_MOTIVO[j.motivo as MotivoJustificacion] ?? j.motivo ?? '',
-        nota: j.nota,
+        nota: textoSinDni(j.nota),
         referencia: j.id,
         orden: orden(j.id),
       };

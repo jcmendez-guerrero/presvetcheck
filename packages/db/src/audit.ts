@@ -57,7 +57,15 @@ export function computeAuditHash(
 }
 
 /** Lo que escribe una persona. El resto (lotes, albaranes, identificadores) no se toca: es la trazabilidad. */
-const TEXTO_LIBRE = new Set(['motivo', 'nota', 'explicacion', 'referencia', 'destinatario']);
+const TEXTO_LIBRE = new Set([
+  'motivo',
+  'motivoAlta',
+  'custodiaPapel',
+  'nota',
+  'explicacion',
+  'referencia',
+  'destinatario',
+]);
 
 /** El apunte no se puede corregir ni borrar: los DNI y NIE de los textos libres se tapan antes de guardarlo. */
 function sinDocumentos(v: unknown, clave = ''): unknown {

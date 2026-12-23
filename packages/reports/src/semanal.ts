@@ -14,7 +14,7 @@ import {
   type Db,
 } from '@mmx/db';
 import { ACCIONES_DNI } from '@mmx/shared';
-import { RegistrosService, fechaEntradaRecepcion, rangoMadrid } from './datos';
+import { RegistrosService, fechaEntradaRecepcion, rangoMadrid, textoSinDni } from './datos';
 import { aCsv, aXlsx, fechaEs, type Tabla } from './formato';
 import { tablaBajas, tablaEntradas, tablaPsicotropos } from './entradas';
 import { tablasSalidas } from './salidas';
@@ -190,7 +190,7 @@ export async function generarReporteSemanal(
     d.cn,
     d.lote,
     (d.defectosForzados ?? []).join(', '),
-    d.motivoForzado ?? '',
+    textoSinDni(d.motivoForzado) ?? '',
     d.empleado,
   ];
   const COL_F = ['ID DISPENSACIÓN', 'FECHA', 'MEDICAMENTO', 'CN', 'LOTE', 'DEFECTOS', 'MOTIVO', 'EMPLEADO'];
@@ -404,8 +404,8 @@ export async function generarReporteSemanal(
       m.numero ?? '',
       fechaEs(m.createdAt),
       m.creadaPor,
-      m.motivo ?? '',
-      m.custodia ?? '',
+      textoSinDni(m.motivo) ?? '',
+      textoSinDni(m.custodia) ?? '',
       m.entregas,
       m.avisos ?? '',
     ]),
