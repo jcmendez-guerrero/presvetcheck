@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
 import { createTestDb } from '../src/testing';
@@ -67,15 +68,30 @@ describe('seed de maestros', () => {
     expect(formas.length).toBeGreaterThan(100);
   });
 
-  it('siembra las plataformas de receta electrónica sin verificar (D-14) y las reglas activas', async () => {
+  it('carga las plataformas del listado del MAPA de 29/07/2026 como reconocidas (D-14)', async () => {
     const plats = await h.db.select().from(plataformaRecetaElectronica);
-    expect(plats.map((p) => p.nombre).sort()).toEqual([
-      'GeneraRecetas',
-      'Prescrivet',
-      'Recevet',
-      'recetas.vet',
-    ]);
-    expect(plats.every((p) => p.reconocidaMapa === null)).toBe(true);
+    expect(plats).toHaveLength(18);
+    expect(plats.every((p) => p.reconocidaMapa === true && p.urlVerificacion)).toBe(true);
+  });
+
+  it('la migración 0030 verifica las pendientes y respeta lo que decidió administración', async () => {
+    const poner = (id: string, reconocidaMapa: boolean | null) =>
+      h.db
+        .update(plataformaRecetaElectronica)
+        .set({ reconocidaMapa })
+        .where(eq(plataformaRecetaElectronica.id, id));
+    await poner('recevet', null);
+    await poner('koolvet', false);
+    await h.db.execute(
+      sql.raw(readFileSync(new URL('../migrations/0030_plataformas_mapa.sql', import.meta.url), 'utf8')),
+    );
+    const plats = await h.db.select().from(plataformaRecetaElectronica);
+    expect(plats).toHaveLength(18);
+    expect(plats.filter((p) => !p.reconocidaMapa).map((p) => p.id)).toEqual(['koolvet']);
+    await poner('koolvet', true);
+  });
+
+  it('siembra las reglas activas', async () => {
     const reglas = await h.db.select().from(reglaVersion).where(eq(reglaVersion.activa, true));
     expect(reglas).toHaveLength(5);
   });
