@@ -59,7 +59,7 @@ hay pero el filtro no deja ninguna, es `0`; con `0` no se muestra porcentaje de 
 
 #### Con filtro de localidad
 
-Parte de las recetas de esa localidad en meses completos. «Mínimo» es 5 titulares, 5 veterinarios y 5 centros distintos.
+Parte de las recetas de esa localidad en meses completos. «Mínimo» es 5 titulares, 5 veterinarios y 5 centros distintos en cada mes con datos.
 
 | Dato                            | Regla                                                                                      |
 | ------------------------------- | ------------------------------------------------------------------------------------------ |
@@ -86,7 +86,7 @@ Solo admite el filtro de medicamento, que afecta también a `dispensados`.
 ### Localidades
 
 - `meses`: `{ desde, hasta }` usados, o `null` si no hay ningún mes completo.
-- `clientes` (entregas; mínimo de 5 titulares) y `centros` (recetas; mínimo de 5 titulares, 5 veterinarios y 5 centros):
+- `clientes` (entregas) y `centros` (recetas), con el mismo mínimo:
 
 | Campo       | Regla                                                          |
 | ----------- | -------------------------------------------------------------- |
@@ -95,6 +95,8 @@ Solo admite el filtro de medicamento, que afecta también a `dispensados`.
 | `ocultas`   | `true` si hay localidades y no llegan juntas al mínimo         |
 | `cobertura` | Porcentaje con localidad reconocida; `null` si `ocultas`       |
 
+- En `clientes`, `centros` y `opciones` se decide mes a mes: lo oculto en un mes lo está en todo el periodo. Si las localidades sin el mínimo tampoco lo reúnen juntas, se agrupan con ellas las visibles más
+  pequeñas. Una localidad agrupada así tampoco sirve como filtro, aunque se escriba su clave.
 - `opciones`: `clientes` y `centros`, `{ clave, nombre }[]` de las localidades que se pueden usar como filtro.
 
 ## Reglas de recuento

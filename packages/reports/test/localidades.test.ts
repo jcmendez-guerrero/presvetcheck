@@ -63,8 +63,8 @@ describe('agregarLocalidades', () => {
     nombre: 'Persona Inventada',
     telefono: '600000000',
     direccion: 'Calle Falsa 1, Getafe',
-    recetaId: null,
-    prescriptor: null,
+    recetaId: `r${n}`,
+    prescriptor: { numColegiado: `28/${n}`, centro: `Centro ${n}`, direccion: null },
     ...o,
   });
   const varias = (total: number, direccion: string) =>
@@ -75,15 +75,28 @@ describe('agregarLocalidades', () => {
     return { meses: r.meses, ...r.clientes };
   };
 
-  it('5 titulares se nombran; 4 quedan ocultos, sin cifra ni cobertura que los delate', () => {
+  it('4 titulares no se nombran, y arrastran a la siguiente para que la resta no los delate', () => {
     const r = loc([...varias(5, 'Getafe'), ...varias(4, 'Leganés'), entrega({ direccion: null })]);
     expect(r).toEqual({
       meses: P,
-      filas: [{ nombre: 'Getafe', valor: 5, porcentaje: 100 }],
+      filas: [],
+      otras: { valor: 9, porcentaje: 100 },
+      ocultas: false,
+      cobertura: 90,
+    });
+    expect(loc(varias(5, 'Getafe')).filas).toEqual([{ nombre: 'Getafe', valor: 5, porcentaje: 100 }]);
+    expect(loc(varias(4, 'Getafe'))).toMatchObject({
+      filas: [],
       otras: null,
       ocultas: true,
       cobertura: null,
     });
+  });
+
+  it('un solo veterinario: tampoco se nombra la localidad de sus clientes (US2/AC2)', () => {
+    const prescriptor = { numColegiado: '28/1', centro: 'Centro', direccion: null };
+    const xs = varias(9, 'Getafe').map((e) => ({ ...e, prescriptor }));
+    expect(loc(xs)).toMatchObject({ filas: [], ocultas: true });
   });
 
   it('«Otras localidades» con 5 o más titulares: con su cifra y con cobertura', () => {
@@ -301,8 +314,13 @@ describe('localidad del centro y filtro de localidad (FR-030 a FR-032)', () => {
   });
 
   it('sustituciones, antibióticos y evolución: enteros o nada', () => {
-    const r = ver([...casos(9), ...casos(1, undefined, { sustitucion: true, fecha: '2026-11-05' })])!;
-    expect(r).toMatchObject({ sustituciones: null, antibioticos: { si: 0, total: 10 }, evolucion: [] });
+    const nov = { fecha: '2026-11-05' };
+    const r = ver([
+      ...casos(9),
+      ...casos(5, undefined, nov),
+      ...casos(1, undefined, { ...nov, sustitucion: true }),
+    ])!;
+    expect(r).toMatchObject({ sustituciones: null, antibioticos: { si: 0, total: 15 } });
     expect(r.cifras).toMatchObject({ fracciones: null, sinEnvases: null });
     const bien = ver([...casos(5), ...casos(5, undefined, { sustitucion: true, fecha: '2026-11-05' })])!;
     expect(bien.sustituciones).toEqual({ si: 5, total: 10, sinClasificar: 0 });
@@ -338,6 +356,43 @@ describe('localidad del centro y filtro de localidad (FR-030 a FR-032)', () => {
     expect(ver(xs, 'localidadCliente', 'Alcobendas')).toBeNull();
     expect(ver(xs, 'localidadCentro', 'Alcobendas')).toBeNull();
     expect(ver(xs)!.cifras.recetas.actual).toBe(9);
+  });
+
+  it('un mes oculto no se deduce restando periodos: ni la localidad ni sus filas (FR-031)', () => {
+    const nov = { fecha: '2026-11-10' };
+    const en = (xs: Casos, desde: string, hasta: string) => {
+      const p = { desde, hasta };
+      const del = xs.filter(([s]) => s.fecha >= desde && s.fecha <= hasta);
+      const [s, t] = [del.map((x) => x[0]), del.map((x) => x[1])];
+      return {
+        l: agregarLocalidades(t, p),
+        a: actividadDeLocalidad(s, t, p, { localidadCliente: claveLocalidad('Getafe') }),
+      };
+    };
+    // Octubre basta; noviembre son tres recetas de un solo veterinario.
+    const uno = [...casos(5), ...casos(3, () => ({ vet: 1, centro: 1 }), nov)];
+    expect(en(uno, '2026-10-01', '2026-10-31').a?.cifras.recetas.actual).toBe(5);
+    expect(en(uno, '2026-11-01', '2026-11-30').a).toBeNull();
+    const dos = en(uno, '2026-10-01', '2026-11-30');
+    expect(dos.a).toBeNull();
+    expect(dos.l).toMatchObject({
+      clientes: { filas: [], otras: null, ocultas: true },
+      centros: { filas: [], otras: null, ocultas: true },
+      opciones: { clientes: [], centros: [] },
+    });
+    // La localidad basta los dos meses, pero el medicamento B no en noviembre.
+    const fila = [
+      ...casos(9),
+      ...casos(9, undefined, { prescrito: B }),
+      ...casos(9, undefined, nov),
+      ...casos(1, undefined, { ...nov, prescrito: B }),
+      ...casos(6, undefined, { ...nov, prescrito: C }),
+    ];
+    const nombres = (desde: string, hasta: string) =>
+      en(fila, desde, hasta).a!.masRecetados.filas.map((f) => f.nombre);
+    expect(nombres('2026-10-01', '2026-10-31')).toEqual(['Medicamento A', 'Medicamento B']);
+    expect(nombres('2026-11-01', '2026-11-30')).toEqual(['Medicamento A']);
+    expect(nombres('2026-10-01', '2026-11-30')).toEqual(['Medicamento A']);
   });
 
   it('las ventas sin receta no cuentan', () => {

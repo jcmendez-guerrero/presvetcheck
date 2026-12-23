@@ -343,11 +343,11 @@ describe('cifras', () => {
     expect(m.porMedicamento).toMatchObject([{ cn: '570016', recibidos: 30, dispensados: 11 }]);
     expect(m.proveedores.filas).toMatchObject([{ nombre: 'Distribuidora Análisis', valor: 30 }]);
     const l = Localidades.parse((await ver('localidades')).json);
-    // Un solo veterinario: ni la localidad de su centro ni la opción de filtrar por él.
+    // Un solo veterinario: ni la localidad de su centro, ni la de sus clientes, ni la opción de filtrar.
     expect(l.centros.filas).toEqual([]);
     expect(l.opciones).toEqual({ clientes: [], centros: [] });
     expect(l.clientes).toMatchObject({
-      filas: [{ nombre: 'Getafe', valor: 5, porcentaje: 100 }],
+      filas: [],
       otras: null,
       ocultas: true,
       cobertura: null,

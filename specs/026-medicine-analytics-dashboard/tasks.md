@@ -8,6 +8,9 @@
 
 **Organization**: por historia de usuario. `[P]`: fichero distinto y sin depender de una tarea pendiente de su fase.
 
+**Estado**: código completo (T001–T073 y T078–T080). Solo quedan las comprobaciones de la fase 14, que necesitan personas o el entorno de
+pruebas y se hacen antes de activar el panel en producción.
+
 Reglas para todas las tareas: datos de prueba inventados; ningún servicio real; textos en castellano claro.
 
 ---
@@ -67,21 +70,18 @@ Reglas para todas las tareas: datos de prueba inventados; ningún servicio real;
 
 ---
 
-## Phase 4: User Story 2 - Centros y profesionales (Priority: P2)
+## Phase 4: Centros y profesionales — SUSTITUIDA por la fase 13
 
-**Goal**: clasificar centros y prescriptores, y filtrar por ellos.
+Se hizo y después se retiró por protección de datos (spec, Clarifications). Se conserva como historial: **no volver a
+implementarla**. La US2 vigente está en la fase 13.
 
-**Independent Test**: dos profesionales con el mismo nombre y distinto número salen separados y con su recuento.
-
-- [x] T026 [P] [US2] Tabla de casos: mismo nombre y distinto número; mismo número en dos colegios; importada sin colegio que se une al único coincidente, y que no se une si hay dos; sin número → «Sin identificar»; tres grafías de un centro → una fila con la más frecuente; dos centros parecidos no se unen; cobertura sobre recetas distintas, no sobre salidas; filtros por centro y profesional; en packages/reports/test/analisis.test.ts
-- [x] T027 [P] [US2] Prueba de API: `profesionales` solo trae nombre, número, colegio y centro; teléfono, correo y dirección del veterinario, con valores reconocibles, no aparecen en la respuesta ni en el XLSX; en apps/api/test/analisis.test.ts
-- [x] T028 [US2] Añadir `centros` y `profesionales` a `Actividad` y sus claves a los filtros y opciones en packages/shared/src/schemas/analisis.ts
-- [x] T029 [US2] Implementar la identidad de profesionales y centros (research R5) y sus clasificaciones en packages/reports/src/analisis.ts; si specs/027 ya está en `main`, leer el centro de cada receta en packages/reports/src/datos.ts (depende de T026 y T028)
-- [x] T030 [US2] Añadir los bloques `centros` y `profesionales` a la descarga en apps/api/src/rutas/analisis.ts
-- [x] T031 [US2] Pintar los dos bloques, con sus filtros, «Sin identificar» y, si specs/027 no está, el aviso del último centro conocido; indicar en entradas y retiradas que esos filtros no se aplican; en apps/web/src/paginas/analisis.tsx
-- [x] T032 [US2] Añadir a apps/web/e2e/analisis.spec.ts elegir un profesional, ver el filtro activo y quitarlo, comprobando que la URL solo lleva la clave
-
-**Checkpoint**: US1 y US2 funcionan por separado.
+- [x] T026 [P] Tabla de casos: mismo nombre y distinto número; mismo número en dos colegios; importada sin colegio que se une al único coincidente, y que no se une si hay dos; sin número → «Sin identificar»; tres grafías de un centro → una fila con la más frecuente; dos centros parecidos no se unen; cobertura sobre recetas distintas, no sobre salidas; filtros por centro y profesional; en packages/reports/test/analisis.test.ts
+- [x] T027 [P] Prueba de API: `profesionales` solo trae nombre, número, colegio y centro; teléfono, correo y dirección del veterinario, con valores reconocibles, no aparecen en la respuesta ni en el XLSX; en apps/api/test/analisis.test.ts
+- [x] T028 Añadir `centros` y `profesionales` a `Actividad` y sus claves a los filtros y opciones en packages/shared/src/schemas/analisis.ts
+- [x] T029 Implementar la identidad de profesionales y centros (research R5) y sus clasificaciones en packages/reports/src/analisis.ts; si specs/027 ya está en `main`, leer el centro de cada receta en packages/reports/src/datos.ts (depende de T026 y T028)
+- [x] T030 Añadir los bloques `centros` y `profesionales` a la descarga en apps/api/src/rutas/analisis.ts
+- [x] T031 Pintar los dos bloques, con sus filtros, «Sin identificar» y, si specs/027 no está, el aviso del último centro conocido; indicar en entradas y retiradas que esos filtros no se aplican; en apps/web/src/paginas/analisis.tsx
+- [x] T032 Añadir a apps/web/e2e/analisis.spec.ts elegir un profesional, ver el filtro activo y quitarlo, comprobando que la URL solo lleva la clave
 
 ---
 
@@ -160,27 +160,44 @@ navegador contiene datos de titulares.
   El lector de pantalla no se ha probado con una persona: solo nombres, papeles y avisos.
 - T057: lint y tipos sin errores; 2.288 pruebas unitarias; 64 con PostgreSQL; 137 de navegador.
 
-**Fuera del código, antes de activar en producción**: confirmación de protección de datos y RAT (D-16), y una sesión
-con 5 personas que compruebe la comprensión (SC-006) y, con la veterinaria responsable, que encuentra los cinco
-medicamentos más recetados del último mes en menos de 30 segundos (SC-001).
-
 ---
 
 ## Dependencies & Execution Order
 
 ```text
-Setup (T001–T003) → Foundational (T004–T009) → US1 (T010–T025) ─┬→ US2 (T026–T032)
-                                                                 ├→ US3 (T033–T035)
+Setup (T001–T003) → Foundational (T004–T009) → US1 (T010–T025) ─┬→ US3 (T033–T035)
                                                                  ├→ US5 (T036–T039)
-                                                                 └→ US4 (T040–T049)
-                                                     Todas las entregadas → Polish (T050–T057)
+                                                                 └→ US4 (T040–T049) → US2 (T068–T071, T073)
+Final (T050–T057) y convergencia (T058–T067) → documentación (T072) → validación antes de activar (T074–T077)
 ```
 
-- US2, US3, US4 y US5 dependen de la página y la consulta de US1, pero no entre sí. Comparten `analisis.ts` (esquemas,
+- US3, US4 y US5 dependen de la página y la consulta de US1, pero no entre sí. La US2 necesita además la US4. Comparten `analisis.ts` (esquemas,
   agregación, ruta) y la página: con una sola persona, en el orden de las fases.
 - US4 depende además de la licencia del INE (T040). Su bloqueo no retrasa las demás.
 - specs/027 mejora la US2, pero no la bloquea.
 - Dentro de cada historia: pruebas que fallan → esquemas → consultas → agregación → ruta → pantalla → extremo a extremo.
+
+## Cobertura de requisitos
+
+| Requisitos                     | Tareas                                   |
+| ------------------------------ | ---------------------------------------- |
+| FR-001, FR-002                 | T002, T005, T006, T009, T012, T024, T074 |
+| FR-003, FR-004, FR-005         | T004, T013, T021, T023, T049, T070, T080 |
+| FR-006, FR-007, FR-008         | T007, T008, T010, T011, T015–T019, T060  |
+| FR-009, FR-010, FR-011, FR-012 | T010, T013, T017, T022, T023             |
+| FR-013, FR-014, FR-015         | T062, T065, T067, T068, T071             |
+| FR-016                         | T033–T035                                |
+| FR-017, FR-018                 | T016, T018, T036–T039, T059              |
+| FR-019, FR-023, FR-024         | T040–T042, T044, T046–T048               |
+| FR-020, FR-021, FR-022         | T043, T046, T049, T065, T079             |
+| FR-025, FR-026, FR-027, FR-028 | T022, T023, T051, T058, T061             |
+| FR-029                         | T012, T020, T035, T038, T048             |
+| FR-030, FR-031, FR-032         | T069–T071, T073, T078                    |
+| SC-001, SC-006                 | T077                                     |
+| SC-002                         | T011                                     |
+| SC-003, SC-004                 | T044, T071, T073, T078                   |
+| SC-005                         | T050, T075                               |
+| SC-007                         | T051, T076                               |
 
 ## Parallel Example
 
@@ -189,13 +206,14 @@ US1, pruebas:         T010, T011, T012, T013
 US1, implementación:  T022 mientras avanza la API (T014–T020); T021 al terminar T013
 US4, pruebas:         T042 y T043 (mismo fichero, seguidas) con T044
 Final:                T051, T052, T053, T056; T050 sola, para no alterar la medida
+Validación:           T075, T076 y T077 a la vez; T074 no depende de ellas
 ```
 
 ## Implementation Strategy
 
 1. **MVP**: fases 1–3. Validar el cuadre con el registro (T011) antes de seguir: si no cuadra, nada de lo demás sirve.
-2. **Ampliar**: US2, US3 y US5; cada una es entregable.
-3. **Localidades** al final, con su prueba de privacidad (T044) escrita antes que la consulta.
+2. **Ampliar**: US3 y US5; cada una es entregable.
+3. **Localidades** al final, US4 y después US2, con su prueba de privacidad (T044) escrita antes que la consulta.
 4. Desplegar siempre con el interruptor apagado hasta resolver D-16.
 
 ## Phase 9: Convergence
@@ -220,13 +238,43 @@ Final:                T051, T052, T053, T056; T050 sola, para no alterar la medi
 
 - [x] T067 Comparar los nombres de centros y personas sin signos ni espacios («Pet's Clinic» y «Pets Clinic»), sin cambiar medicamentos, números ni municipios, en packages/reports/src/analisis.ts y localidades.ts, con sus casos per FR-014 (partial)
 
-## Phase 13: Protección de datos de profesionales y filtro por localidad
+## Phase 13: User Story 2 - Localidad de los centros y filtro por localidad (Priority: P2)
 
-Decisión de la persona usuaria tras implementar (spec, Clarifications). Sustituye lo hecho para centros y profesionales en
-las fases anteriores (US2, T062, T065, T067).
+**Goal**: ver de qué localidades son los centros y filtrar por localidad del cliente o del centro, sin identificar a nadie.
 
-- [x] T068 Retirar profesionales y centros de esquemas, respuestas, filtros, descargas y pantalla en packages/shared/src/schemas/analisis.ts, packages/reports/src/analisis.ts, apps/api/src/rutas/analisis.ts y apps/web/src/paginas/analisis.tsx per FR-013
-- [x] T069 Recuento de recetas por localidad del centro y opciones de localidad en packages/reports/src/localidades.ts y datos.ts per FR-030
-- [x] T070 Filtro por localidad del cliente o del centro, con mínimo de 5, agrupación y sin combinar, en localidades.ts, la ruta y la pantalla per FR-031, FR-032
-- [x] T071 Pruebas de mínimos, resta, privacidad y errores en packages/reports/test/, apps/api/test/analisis.test.ts, apps/web/src/lib/analisis.test.ts y apps/web/e2e/analisis.spec.ts per SC-003, SC-004
+**Independent Test**: con una localidad de 5 veterinarios, 5 centros y 5 clientes y otra de un solo veterinario, solo la
+primera se nombra y se puede filtrar, y ningún nombre ni número de colegiado sale del servidor.
+
+Sustituye lo hecho para centros y profesionales en las fases anteriores (fase 4, T062, T065, T067). Va después de la US4
+porque necesita los titulares para aplicar el mínimo.
+
+- [x] T068 [US2] Retirar profesionales y centros de esquemas, respuestas, filtros, descargas y pantalla en packages/shared/src/schemas/analisis.ts, packages/reports/src/analisis.ts, apps/api/src/rutas/analisis.ts y apps/web/src/paginas/analisis.tsx per FR-013
+- [x] T069 [US2] Recuento de recetas por localidad del centro y opciones de localidad en packages/reports/src/localidades.ts y datos.ts per FR-030
+- [x] T070 [US2] Filtro por localidad del cliente o del centro, con mínimo de 5, agrupación y sin combinar, en localidades.ts, la ruta y la pantalla per FR-031, FR-032
+- [x] T071 [US2] Pruebas de mínimos, resta, privacidad y errores en packages/reports/test/, apps/api/test/analisis.test.ts, apps/web/src/lib/analisis.test.ts y apps/web/e2e/analisis.spec.ts per SC-003, SC-004
 - [x] T072 Actualizar SPEC.md, docs/dudas.md, docs/glosario.md, ayuda, openapi.json y los documentos de este spec
+- [x] T073 [US2] Agrupar con las localidades que no reúnen el mínimo las siguientes más pequeñas, también en las opciones de filtro, para que restar del total no acote la oculta; en packages/reports/src/localidades.ts, con su caso en packages/reports/test/localidades.test.ts per FR-031, SC-004
+
+**Resultados (2026-12-22)**: lint y tipos sin errores; 2.296 pruebas unitarias; 56 de informes con PostgreSQL; 138 de navegador.
+La prueba de velocidad pasa con el equipo tranquilo (p95 de 1,7 s) y falló tres veces con él muy cargado (quickstart.md).
+
+Tras el análisis de coherencia:
+
+- [x] T078 [US2] Exigir el mínimo en cada mes con datos a localidades, filas, porcentajes y opciones de filtro, y ocultar en todo el periodo lo que no se vea en un mes; en packages/reports/src/localidades.ts, con su caso en packages/reports/test/localidades.test.ts per FR-031, SC-004
+- [x] T079 [US4] Aplicar a la localidad del cliente el mínimo de titulares, veterinarios y centros; en packages/reports/src/localidades.ts, con sus casos en packages/reports/test/localidades.test.ts y apps/api/test/analisis.test.ts per FR-020, US2/AC2
+- [x] T080 Explicar el mínimo por mes y que alguna localidad puede faltar para proteger a otra, en apps/web/src/paginas/analisis.tsx y packages/shared/src/ayuda/secciones.ts, y corregir spec.md, SPEC.md y los documentos de este spec per FR-005, FR-006, SC-005
+
+**Resultados tras T078–T080**: lint y tipos sin errores; 2.298 pruebas unitarias; 56 de informes con PostgreSQL (p95 de 1,1 s; con
+localidad, 0,8 s como máximo); 138 de navegador.
+
+**Checkpoint**: todas las historias vigentes completas.
+
+## Phase 14: Validación antes de activar en producción
+
+Sin código. `ANALYTICS_DASHBOARD` sigue en `disabled` hasta terminarlas. Anotar cada resultado en
+specs/026-medicine-analytics-dashboard/quickstart.md, sin datos personales ni nombres internos.
+
+- [ ] T074 Obtener de la persona responsable de protección de datos la confirmación de D-16: base jurídica, alta en el RAT y aviso a los clientes; cerrar DUDA-31 en docs/dudas.md y D-16 en SPEC.md per FR-002
+- [ ] T075 [P] Medir en el entorno de pruebas, con datos inventados, la vista «último año» sin filtro y con localidad: menos de 3 s en el 95 %; anotarlo en specs/026-medicine-analytics-dashboard/quickstart.md per SC-005
+- [ ] T076 [P] Recorrer el panel con un lector de pantalla real y anotar el resultado en specs/026-medicine-analytics-dashboard/quickstart.md per SC-007
+- [ ] T077 [P] Hacer la sesión con personas (menos de 30 segundos para los cinco más recetados; 4 de 5 explican la diferencia) y anotarla, sin nombres, en specs/026-medicine-analytics-dashboard/quickstart.md per SC-001, SC-006

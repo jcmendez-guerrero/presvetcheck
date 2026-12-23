@@ -441,7 +441,7 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
           ],
           [
             { b: 'Localidades' },
-            ': la del cliente y la del centro veterinario. Solo cuentan meses completos y no se nombran las que tienen muy pocos, para que nadie pueda ser reconocido. Puedes filtrar por las que reúnen al menos cinco clientes, cinco veterinarios y cinco centros; ese filtro se usa solo, sin combinar con otros.',
+            ': la del cliente y la del centro veterinario. Solo cuentan meses completos y solo se nombran las que reúnen al menos cinco clientes, cinco veterinarios y cinco centros en cada mes con datos, para que nadie pueda ser reconocido. Alguna que los tiene puede faltar para proteger a otra más pequeña. Puedes filtrar por ellas; ese filtro se usa solo, sin combinar con otros.',
           ],
           [
             { b: 'Entradas, salidas y retiradas' },

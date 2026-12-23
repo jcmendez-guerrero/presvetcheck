@@ -77,7 +77,7 @@ export async function rutasAnalisis(app: App, d: AppDeps) {
     if (!a)
       throw new DomainError(
         'VALIDACION',
-        'Esa localidad no tiene datos suficientes en este periodo para mostrarlos sin identificar a nadie. Elige otra o un periodo más largo.',
+        'Esa localidad no tiene datos suficientes en este periodo para mostrarlos sin identificar a nadie. Elige otra localidad u otro periodo.',
       );
     return { generadoAt, ...a };
   };

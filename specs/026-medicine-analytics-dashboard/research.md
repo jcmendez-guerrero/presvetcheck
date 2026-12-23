@@ -86,8 +86,14 @@ No queda ningún NEEDS CLARIFICATION. La licencia del fichero del INE está comp
   las nombradas. La respuesta de actividad no incluye el número total de entregas.
 - **Periodo**: solo meses naturales completos y ningún filtro. El recorte lo hace la API.
 - **Filtro de localidad**: mínimo de 5 titulares, 5 veterinarios y 5 centros, en el conjunto y en cada fila. Una supresión
-  secundaria agrupa también las filas visibles más pequeñas hasta que el grupo cumple, y el acumulado solo suma lo visible. No se
+  secundaria agrupa también las filas visibles más pequeñas hasta que el grupo cumple, y el acumulado solo suma lo visible. Lo
+  mismo decide qué localidades de centros se nombran y cuáles se ofrecen como filtro (`separar`): el total de recetas está en la
+  misma pantalla y, restando las visibles, acotaría la oculta. No se
   combina con otros filtros ni compara con el periodo anterior: la resta entre dos vistas daría la cifra oculta.
+- **Mes a mes**: el mínimo se comprueba en cada mes con datos, y solo se muestra lo visible en todos ellos. Con un mínimo sobre el
+  periodo entero, octubre (5 recetas) y octubre–noviembre (8) descubrían las 3 de noviembre, de un solo veterinario. Así, la
+  resta de dos periodos solo da meses que ya se podían ver. Coste: en periodos largos se nombran menos localidades.
+- **Localidad del cliente**: mismo mínimo, no solo titulares; si no, nombraría un pueblo con un único veterinario.
 - **Alternatives considered**: exigir solo titulares (un pueblo con un veterinario describiría a ese veterinario); redondear
   cifras (no cuadrarían con el registro).
 

@@ -34,6 +34,9 @@ Tres hechos de los datos actuales condicionan el panel:
   las clasificaciones y los filtros por profesional y por centro, que pedía la descripción inicial «according to current
   law». La persona usuaria aportó una guía que los desaconseja.
 - **Datos anónimos**: no hay que quitarlos. Se permite filtrar por localidad del cliente y por localidad del centro.
+- **Mínimo por mes** (tras el análisis de coherencia): el mínimo de FR-031 se exige en cada mes con datos y también para nombrar la
+  localidad del cliente. Se verán menos localidades, sobre todo en periodos largos, a cambio de que comparar periodos no
+  descubra un mes oculto.
 - **Registros oficiales**: no cambian; la ley y la trazabilidad exigen conservarlos completos.
 
 ## User Scenarios & Testing _(mandatory)_
@@ -127,16 +130,16 @@ entregado cuenta como una entrega: una visita con tres medicamentos cuenta tres.
 
 **Why this priority**: es útil, pero es el bloque con datos menos completos y mayor riesgo para la privacidad.
 
-**Independent Test**: con localidades de 2, 5 y 20 titulares distintos, comprobar que la de 2 nunca aparece con su
-nombre y que nada de lo que recibe el navegador contiene datos de titulares.
+**Independent Test**: con localidades de 2, 5 y 20 titulares distintos, con veterinarios y centros distintos, comprobar que la de 2 nunca aparece con
+su nombre y que nada de lo que recibe el navegador contiene datos de titulares.
 
 **Acceptance Scenarios**:
 
-1. **Given** una localidad con 5 o más titulares distintos en el periodo, **When** se abre el bloque, **Then**
+1. **Given** una localidad de clientes que reúne el mínimo de FR-031, **When** se abre el bloque, **Then**
    aparece con su número de entregas y su porcentaje.
-2. **Given** una localidad con menos de 5, **When** se abre el bloque, **Then** se suma a «Otras localidades» sin
+2. **Given** una localidad que no lo reúne, **When** se abre el bloque, **Then** se suma a «Otras localidades» sin
    nombrarla.
-3. **Given** que «Otras localidades» reúne menos de 5 titulares, **When** se abre el bloque, **Then** solo se dice
+3. **Given** que «Otras localidades» tampoco lo reúne, **When** se abre el bloque, **Then** solo se dice
    que hay localidades ocultas por privacidad, sin su cifra ni un total que permita deducirla.
 4. **Given** entregas sin dirección o con una localidad no reconocible, **When** se abre el bloque, **Then** se
    indica «Localidad conocida en el X % de las entregas» (salvo si hay localidades ocultas, FR-021) y no se atribuye la localidad del centro veterinario.
@@ -203,8 +206,8 @@ entradas y los motivos de retirada.
 **Cifras y recuento**
 
 - **FR-006**: El panel MUST mostrar recetas atendidas, envases dispensados, envases recibidos y envases retirados,
-  con la variación respecto al periodo anterior de igual duración. Las entregas fraccionadas y las salidas importadas sin
-  una cantidad de envases contable MUST indicarse aparte, cada una con su número.
+  con la variación respecto al periodo anterior de igual duración, salvo con filtro de localidad (FR-032). Las entregas fraccionadas y las salidas importadas sin
+  una cantidad de envases contable MUST indicarse aparte, cada una con su número, con la misma excepción.
 - **FR-007**: El panel MUST mostrar la evolución de entradas y salidas, por días, semanas o meses según la duración.
 - **FR-008**: Las cifras MUST seguir los criterios del registro oficial: fecha original en las entregas pasadas,
   fecha de recepción en las entradas (la de compra si falta), importaciones vigentes incluidas y anulaciones excluidas.
@@ -239,7 +242,7 @@ entradas y los motivos de retirada.
 - **FR-019**: Ni la pantalla, ni los datos que recibe el navegador, ni las descargas, ni los enlaces, ni los registros
   técnicos MUST contener nombre, teléfono, DNI/NIE, dirección o código postal del titular, identificación del animal,
   código de explotación, número de receta o imagen, ni ningún identificador que lleve a un titular.
-- **FR-020**: Una entrega es una salida vigente de un medicamento. Una localidad solo MUST nombrarse si reúne al menos **5 titulares distintos** en el periodo. Las entregas
+- **FR-020**: Una entrega es una salida vigente de un medicamento. Una localidad de clientes solo MUST nombrarse si reúne el mínimo de FR-031. Las entregas
   con el mismo DNI o, si falta, el mismo nombre y teléfono son del mismo titular; las que no permiten distinguirlo
   no ayudan a llegar al mínimo.
 - **FR-021**: Las localidades por debajo del mínimo MUST agruparse en «Otras localidades». Si ese grupo no alcanza el
@@ -258,10 +261,11 @@ entradas y los motivos de retirada.
 - **FR-030**: Se MUST poder ver las recetas por localidad del centro y filtrar por localidad del cliente o del centro. La del
   centro MUST obtenerse de su dirección ya registrada, con las reglas de FR-023. Solo cuentan recetas de meses completos.
 - **FR-031**: Una localidad del centro, y cualquier cifra obtenida con un filtro de localidad, solo MUST mostrarse si detrás hay
-  al menos **5 titulares, 5 veterinarios y 5 centros distintos**. Se exigen los tres: las recetas de los clientes de un pueblo
+  al menos **5 titulares, 5 veterinarios y 5 centros distintos en cada mes con datos**. Se exigen los tres: las recetas de los clientes de un pueblo
   con un solo veterinario describirían a ese veterinario. Las filas que no lo cumplan MUST agruparse en «Agrupados por
   privacidad»; si juntas tampoco lo cumplen, MUST agruparse también las siguientes más pequeñas hasta cumplirlo. La misma agrupación MUST aplicarse a las
-  localidades del centro que se nombran y a las que se ofrecen como filtro. La evolución
+  localidades que se nombran, de clientes y de centros, y a las que se ofrecen como filtro. Lo que no pueda verse en un mes MUST NOT
+  verse en ningún periodo que lo incluya: restar dos periodos descubriría ese mes. La evolución
   y los porcentajes de FR-012 se muestran enteros o no se muestran.
 - **FR-032**: El filtro de localidad MUST NOT combinarse con ningún otro, y con él MUST NOT mostrarse la variación, el
   porcentaje cubierto ni las cifras aparte de FR-006: permitirían deducir por resta una cifra oculta.
@@ -301,8 +305,8 @@ entradas y los motivos de retirada.
 - **SC-003**: Una revisión de pantallas, datos recibidos, descargas y registros técnicos encuentra 0 datos personales
   de clientes ni de profesionales.
 - **SC-004**: En el 100 % de los casos de prueba, ninguna localidad ni fila por debajo de su mínimo aparece nombrada ni puede
-  calcularse restando cifras de una misma vista.
-- **SC-005**: Con 50.000 movimientos al año, el panel del último año, con su comparación con el año anterior, se muestra
+  calcularse restando cifras de una misma vista o de dos periodos.
+- **SC-005**: Con 50.000 salidas al año, el panel del último año, con su comparación con el año anterior, se muestra
   completo en menos de 3 segundos en el 95 % de las consultas.
 - **SC-006**: Al menos 4 de cada 5 personas de prueba explican correctamente la diferencia entre «Más recetados» y
   «Más dispensados» leyendo solo el panel.
@@ -318,8 +322,8 @@ entradas y los motivos de retirada.
   jurídica y añade esta finalidad al Registro de Actividades de Tratamiento, para obtener la localidad de clientes
   y centros a partir de su dirección y contar personas distintas, e informa de ello a los clientes. Esta especificación no es un dictamen legal.
 - **Mínimo de 5** titulares, veterinarios y centros: valor prudente habitual en estadística, no un número fijado por ley. Puede subirse.
-- **Riesgo residual aceptado**: comparar varios periodos podría permitir deducir una cifra pequeña de una localidad,
-  y un centro escrito con dos nombres muy distintos cuenta como dos. Se acepta porque no revela identidades y quienes ven el panel ya tienen acceso autorizado a los registros.
+- **Riesgo residual aceptado**: un centro escrito con dos nombres muy distintos cuenta como dos, y una persona sin DNI con dos teléfonos también,
+  así que el mínimo real puede ser algo menor. Se acepta porque no revela identidades y quienes ven el panel ya tienen acceso autorizado a los registros.
 - **Recetas rechazadas o sin entrega** no cuentan: el panel mide salidas, no recetas presentadas.
 - **Actualidad**: basta con datos de hace 15 minutos como máximo; no hace falta tiempo real.
 - El nombre oficial de los municipios puede obtenerse de una lista pública incluida en el sistema.

@@ -214,44 +214,54 @@ function porClave<T, K>(xs: T[], clave: (x: T) => K): Map<K, T[]> {
   return g;
 }
 
+const mes = (fecha: string) => fecha.slice(0, 7);
+const porMes = (xs: Localizada[]) => porClave(xs, (x) => mes(x.fecha));
+
 /**
- * Separa los grupos (de mayor a menor) que reúnen el mínimo. Si los demás juntos no llegan, se llevan también los más
- * pequeños que sí: si no, el total menos lo visible daría lo que falta.
+ * Claves que se pueden mostrar. Se decide mes a mes y solo valen las visibles en todos los meses en que tienen datos: si
+ * no, la resta de dos periodos daría el mes oculto. En cada mes, si las que no reúnen el mínimo tampoco lo reúnen juntas,
+ * se ocultan con ellas las siguientes más pequeñas, para que el total menos lo visible no las delate.
  */
-function separar<G>(grupos: G[], de: (g: G) => Localizada[]): { visibles: G[]; resto: G[] } {
-  const visibles = grupos.filter((g) => reuneMinimo(de(g)));
-  const resto = grupos.filter((g) => !reuneMinimo(de(g)));
-  while (resto.length && visibles.length && !reuneMinimo(resto.flatMap(de))) resto.push(visibles.pop()!);
-  return { visibles, resto };
+function visibles<T extends Localizada, K>(xs: T[], clave: (x: T) => K): Set<K> {
+  const ocultas = new Set<K>();
+  for (const delMes of porMes(xs).values()) {
+    const grupos = [...porClave(delMes as T[], clave)].sort(
+      ([a, x], [b, y]) => y.length - x.length || String(a).localeCompare(String(b), 'es'),
+    );
+    const bastan = grupos.filter(([, g]) => reuneMinimo(g));
+    let resto: T[] = [];
+    for (const [k, g] of grupos)
+      if (!reuneMinimo(g)) {
+        ocultas.add(k);
+        resto = resto.concat(g);
+      }
+    while (resto.length && bastan.length && !reuneMinimo(resto)) {
+      const [k, g] = bastan.pop()!;
+      ocultas.add(k);
+      resto = resto.concat(g);
+    }
+  }
+  return new Set(xs.map(clave).filter((k) => !ocultas.has(k)));
 }
 
+const conLocalidad = (xs: Localizada[], campo: 'localidadCliente' | 'localidadCentro') =>
+  xs.filter((x) => x[campo] !== null);
 const numRecetas = (xs: Localizada[]) => new Set(xs.map((r) => r.recetaId)).size;
-/** Localidades por las que se puede filtrar; las del centro son también las que se nombran. */
-function filtrables(recetas: Localizada[], campo: 'localidadCliente' | 'localidadCentro'): Set<string> {
-  const grupos = [...porClave(recetas, (r) => r[campo])].flatMap(([nombre, xs]) =>
-    nombre ? [{ nombre, xs, n: numRecetas(xs) }] : [],
-  );
-  grupos.sort((a, b) => b.n - a.n || a.nombre.localeCompare(b.nombre, 'es'));
-  return new Set(separar(grupos, (g) => g.xs).visibles.map((g) => g.nombre));
-}
 
-function repartir<T>(
-  xs: T[],
-  localidad: (x: T) => string | null,
-  /** Sin nombre, el conjunto de las que no se nombran. */
-  basta: (xs: T[], nombre?: string) => boolean,
-  medida: (xs: T[]) => number,
+function repartir(
+  xs: Localizada[],
+  campo: 'localidadCliente' | 'localidadCentro',
+  medida: (xs: Localizada[]) => number,
 ): RepartoLocalidades {
-  const grupos = porClave(xs, localidad);
-  const desconocidas = medida(grupos.get(null) ?? []);
-  grupos.delete(null);
-  const lista = [...grupos] as [string, T[]][];
-  const nombradas = lista.filter(([nombre, g]) => basta(g, nombre));
-  const resto = lista.filter(([nombre, g]) => !basta(g, nombre)).flatMap(([, g]) => g);
+  const conocidas = conLocalidad(xs, campo);
+  const nombrables = visibles(conocidas, (x) => x[campo]);
+  const resto = conocidas.filter((x) => !nombrables.has(x[campo]));
   // Si «Otras localidades» no llega al mínimo, tampoco se da nada que permita restar (FR-021).
-  const ocultas = resto.length > 0 && !basta(resto);
+  const ocultas = ![...porMes(resto).values()].every(reuneMinimo);
   const { filas, sinIdentificar } = clasificar([
-    ...nombradas.map(([nombre, g]) => ({ clave: nombre as string | null, nombre, valor: medida(g) })),
+    ...[...porClave(conocidas, (x) => x[campo])]
+      .filter(([nombre]) => nombrables.has(nombre))
+      .map(([nombre, g]) => ({ clave: nombre, nombre: nombre ?? '', valor: medida(g) })),
     ...(ocultas ? [] : [{ clave: null, nombre: '', valor: medida(resto) }]),
   ]);
   const total = medida(xs);
@@ -259,7 +269,8 @@ function repartir<T>(
     filas: filas.map(({ nombre, valor, porcentaje: p }) => ({ nombre, valor, porcentaje: p })),
     otras: sinIdentificar,
     ocultas,
-    cobertura: ocultas || !total ? null : porcentaje(total - desconocidas, total),
+    cobertura:
+      ocultas || !total ? null : porcentaje(total - medida(xs.filter((x) => x[campo] === null)), total),
   };
 }
 
@@ -275,54 +286,43 @@ export function agregarLocalidades(
     return { meses, clientes: SIN_REPARTO, centros: SIN_REPARTO, opciones: { clientes: [], centros: [] } };
   const entregas = localizar(titulares.filter((e) => e.fecha >= meses.desde && e.fecha <= meses.hasta));
   const recetas = entregas.filter((e) => e.recetaId !== null);
-  const deCentros = filtrables(recetas, 'localidadCentro');
-  const opciones = (nombres: Set<string>) =>
-    [...nombres]
+  const opciones = (campo: 'localidadCliente' | 'localidadCentro') =>
+    [...visibles(conLocalidad(recetas, campo), (r) => r[campo]!)]
       .sort((a, b) => a.localeCompare(b, 'es'))
       .map((nombre) => ({ clave: claveLocalidad(nombre), nombre }));
   return {
     meses,
-    clientes: repartir(
-      entregas,
-      (e) => e.localidadCliente,
-      (xs) => distintos(xs, 'titular') >= MIN_TITULARES,
-      (xs) => xs.length,
-    ),
-    centros: repartir(
-      recetas,
-      (r) => r.localidadCentro,
-      (xs, nombre) => (nombre === undefined ? reuneMinimo(xs) : deCentros.has(nombre)),
-      numRecetas,
-    ),
-    opciones: { clientes: opciones(filtrables(recetas, 'localidadCliente')), centros: opciones(deCentros) },
+    clientes: repartir(entregas, 'localidadCliente', (xs) => xs.length),
+    centros: repartir(recetas, 'localidadCentro', numRecetas),
+    opciones: { clientes: opciones('localidadCliente'), centros: opciones('localidadCentro') },
   };
 }
 
 // ── Actividad de una localidad ───────────────────────────────────────────────
 type SalidaLocalizada = SalidaAnalisis & Localizada;
-/** Agrupa las filas que no reúnen el mínimo y, si juntas tampoco, también las más pequeñas de las demás. */
+/** Junta en «Agrupados por privacidad» las filas que no se pueden mostrar. */
 function proteger<F extends FilaClasificacion & { acumulado?: number }>(
   c: Clasificacion<F>,
   recetas: SalidaLocalizada[],
   clave: (s: SalidaLocalizada) => string | null,
 ): Clasificacion<F> {
-  const grupos = porClave(recetas, clave);
+  const sePuede = visibles(recetas, clave);
   const todas = [
     ...c.filas.map((fila) => ({ clave: fila.clave as string | null, valor: fila.valor, fila })),
     ...(c.sinIdentificar ? [{ clave: null, valor: c.sinIdentificar.valor, fila: null }] : []),
-  ].map((x) => ({ ...x, recetas: grupos.get(x.clave) ?? [] }));
-  const { visibles, resto } = separar(todas, (x) => x.recetas);
+  ];
+  const aLaVista = todas.filter((x) => sePuede.has(x.clave));
   const total = todas.reduce((n, x) => n + x.valor, 0);
-  const agrupado = resto.reduce((n, x) => n + x.valor, 0);
+  const agrupado = total - aLaVista.reduce((n, x) => n + x.valor, 0);
   let suma = 0;
   return {
-    filas: visibles.flatMap(({ fila }) => {
+    filas: aLaVista.flatMap(({ fila }) => {
       if (!fila) return [];
       suma += fila.valor;
       // Solo con las visibles: si no, la diferencia entre dos filas daría una agrupada.
       return [fila.acumulado === undefined ? fila : { ...fila, acumulado: porcentaje(suma, total) }];
     }),
-    sinIdentificar: visibles.some((x) => !x.fila) ? c.sinIdentificar : null,
+    sinIdentificar: aLaVista.some((x) => !x.fila) ? c.sinIdentificar : null,
     agrupadas: agrupado ? { valor: agrupado, porcentaje: porcentaje(agrupado, total) } : null,
     cobertura: null,
   };
@@ -342,7 +342,9 @@ export function actividadDeLocalidad(
     ? (['localidadCliente', filtros.localidadCliente] as const)
     : (['localidadCentro', filtros.localidadCentro] as const);
   const conReceta = localizar(titulares).filter((e) => e.recetaId !== null);
-  const localidad = [...filtrables(conReceta, campo)].find((nombre) => claveLocalidad(nombre) === clave);
+  const localidad = [...visibles(conLocalidad(conReceta, campo), (e) => e[campo]!)].find(
+    (nombre) => claveLocalidad(nombre) === clave,
+  );
   if (!localidad) return null;
   const deEllas = new Map(conReceta.filter((e) => e[campo] === localidad).map((e) => [e.id, e]));
   const recetas = salidas.flatMap((s): SalidaLocalizada[] => {
@@ -353,22 +355,18 @@ export function actividadDeLocalidad(
   const a = agregarActividad(recetas, meses, {}, 'mes');
   const med = refMedicamento();
   const especie = refEspecie();
-  const basta = (grupos: Iterable<SalidaLocalizada[]>) => [...grupos].every(reuneMinimo);
+  const basta = (grupos: Iterable<Localizada[]>) => [...grupos].every(reuneMinimo);
   const primera = primeraEntrega(recetas);
-  const mes = (f: string) => f.slice(0, 7);
   const parte = (p: Actividad['antibioticos'], dato: (s: SalidaAnalisis) => boolean | null) => {
     const clase = claseReceta(recetas, dato);
-    return basta(porClave(recetas, (r) => clase.get(r.recetaId!)).values()) ? p : null;
+    const grupos = porClave(recetas, (r) => clase.get(r.recetaId!));
+    return [...grupos.values()].every((g) => basta(porMes(g).values())) ? p : null;
   };
   return {
     ...a,
     meses,
     cifras: { ...a.cifras, fracciones: null, sinEnvases: null },
-    evolucion:
-      basta(porClave(recetas, (r) => mes(r.fecha)).values()) &&
-      basta(porClave(recetas, (r) => mes(primera.get(r.recetaId!)!)).values())
-        ? a.evolucion
-        : [],
+    evolucion: basta(porClave(recetas, (r) => mes(primera.get(r.recetaId!)!)).values()) ? a.evolucion : [],
     masRecetados: proteger(a.masRecetados, recetas, (r) => med(r.prescrito).clave),
     masDispensados: proteger(a.masDispensados, recetas, (r) => med(r.dispensado).clave),
     especies: proteger(a.especies, recetas, (r) => especie(r.especie)?.clave ?? null),

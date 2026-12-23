@@ -486,7 +486,8 @@ export function Analisis() {
           )}
           <Nota>
             El filtro de localidad se usa solo, sin otros filtros. Aparecen las localidades con al menos 5
-            clientes, 5 veterinarios y 5 centros distintos en meses completos.
+            clientes, 5 veterinarios y 5 centros distintos en cada mes con datos. Alguna que los tiene puede
+            faltar para proteger a otra más pequeña.
           </Nota>
           {act.datos?.meses && (
             <Mensaje tipo="info">
