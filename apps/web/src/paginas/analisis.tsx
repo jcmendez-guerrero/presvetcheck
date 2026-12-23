@@ -27,6 +27,7 @@ import {
   numero,
   parametros,
   pct,
+  pctDe,
   periodoDe,
   periodos,
   urlDescarga,
@@ -216,11 +217,7 @@ function Clasificacion({
       {...(alFiltrar ? { alFiltrar } : {})}
       sumar={(resto) => ({
         valores: [total(resto)],
-        textos: [
-          numero(total(resto)),
-          pct(Math.round((total(resto) / suma) * 1000) / 10),
-          ...(conAcumulado ? [pct(100)] : []),
-        ],
+        textos: [numero(total(resto)), pctDe(total(resto), suma), ...(conAcumulado ? [pct(100)] : [])],
       })}
     />
   );
@@ -666,7 +663,7 @@ export function Analisis() {
                     {p ? (
                       <>
                         <span className="block text-3xl font-extrabold">
-                          {p.total ? pct(Math.round((p.si / p.total) * 1000) / 10) : '—'}
+                          {p.total ? pctDe(p.si, p.total) : '—'}
                         </span>
                         <span className="block text-sm">
                           {numero(p.si)} de {numero(p.total)} recetas

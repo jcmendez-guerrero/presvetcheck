@@ -99,6 +99,8 @@ const NUMERO = new Intl.NumberFormat('es-ES');
 export const numero = (n: number) => NUMERO.format(n);
 export const cuantas = (n: number, una: string, varias: string) => `${numero(n)} ${n === 1 ? una : varias}`;
 export const pct = (n: number) => `${NUMERO.format(n)} %`;
+/** Porcentaje con un decimal, como los de la API. */
+export const pctDe = (parte: number, total: number) => pct(Math.round((parte / total) * 1000) / 10);
 
 /** Variación con signo; sin juicio: subir no es bueno ni malo por sí mismo. */
 export function variacion({ actual, anterior }: { actual: number; anterior: number | null }): string {

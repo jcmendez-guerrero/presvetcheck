@@ -114,6 +114,6 @@ Solo admite el filtro de medicamento, que afecta también a `dispensados`.
 
 ## Validación
 
-`desde ≤ hasta`; como máximo 5 años; `hasta` no posterior a hoy; claves de filtro de 6–7 cifras (medicamento) o 16
+`desde ≤ hasta`; como máximo 2 años; `hasta` no posterior a hoy; claves de filtro de 6–7 cifras (medicamento) o 16
 hexadecimales. Una clave válida sin datos devuelve cifras a cero, no un
 error, salvo la de localidad, que da el mismo 400 que una por debajo del mínimo. El filtro de localidad no admite otro filtro.

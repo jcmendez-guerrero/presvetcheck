@@ -8,7 +8,7 @@
 
 **Organization**: por historia de usuario. `[P]`: fichero distinto y sin depender de una tarea pendiente de su fase.
 
-**Estado**: código completo (T001–T073 y T078–T080). Solo quedan las comprobaciones de la fase 14, que necesitan personas o el entorno de
+**Estado**: código completo (T001–T073 y T078–T085). Solo quedan las comprobaciones de la fase 14, que necesitan personas o el entorno de
 pruebas y se hacen antes de activar el panel en producción.
 
 Reglas para todas las tareas: datos de prueba inventados; ningún servicio real; textos en castellano claro.
@@ -192,7 +192,7 @@ Final (T050–T057) y convergencia (T058–T067) → documentación (T072) → v
 | FR-020, FR-021, FR-022         | T043, T046, T049, T065, T079             |
 | FR-025, FR-026, FR-027, FR-028 | T022, T023, T051, T058, T061             |
 | FR-029                         | T012, T020, T035, T038, T048             |
-| FR-030, FR-031, FR-032         | T069–T071, T073, T078                    |
+| FR-030, FR-031, FR-032         | T069–T071, T073, T078, T081              |
 | SC-001, SC-006                 | T077                                     |
 | SC-002                         | T011                                     |
 | SC-003, SC-004                 | T044, T071, T073, T078                   |
@@ -278,3 +278,16 @@ specs/026-medicine-analytics-dashboard/quickstart.md, sin datos personales ni no
 - [ ] T075 [P] Medir en el entorno de pruebas, con datos inventados, la vista «último año» sin filtro y con localidad: menos de 3 s en el 95 %; anotarlo en specs/026-medicine-analytics-dashboard/quickstart.md per SC-005
 - [ ] T076 [P] Recorrer el panel con un lector de pantalla real y anotar el resultado en specs/026-medicine-analytics-dashboard/quickstart.md per SC-007
 - [ ] T077 [P] Hacer la sesión con personas (menos de 30 segundos para los cinco más recetados; 4 de 5 explican la diferencia) y anotarla, sin nombres, en specs/026-medicine-analytics-dashboard/quickstart.md per SC-001, SC-006
+
+## Phase 15: Convergence
+
+- [x] T081 Decidir una sola vez qué localidades de clientes se ven, para el bloque y para el filtro: si no, «Otras localidades» menos una filtrable daba la oculta; en packages/reports/src/localidades.ts, con su caso en packages/reports/test/localidades.test.ts per FR-031, SC-004 (partial)
+
+## Phase 16: Convergence
+
+Resultado de la revisión de simplicidad y riesgo (ponytail-review).
+
+- [x] T082 Limitar el periodo a 2 años, porque cinco podían agotar la memoria del servidor, en packages/shared/src/schemas/analisis.ts, con sus casos en apps/api/test/analisis.test.ts y apps/web/src/lib/analisis.test.ts per FR-003, SC-005 (partial)
+- [x] T083 Contar recetas distintas con una sola función en packages/reports/src/analisis.ts y localidades.ts per plan: agregación pura (unrequested)
+- [x] T084 Calcular los porcentajes de la pantalla con una sola función en apps/web/src/lib/analisis.ts y apps/web/src/paginas/analisis.tsx per FR-010 (unrequested)
+- [x] T085 No exportar lo que solo usa su fichero en packages/shared/src/schemas/analisis.ts, packages/reports/src/analisis.ts y localidades.ts per plan: agregación pura (unrequested)

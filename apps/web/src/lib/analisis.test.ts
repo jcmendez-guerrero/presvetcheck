@@ -61,7 +61,8 @@ describe('periodos', () => {
     ['', HOY, /dos fechas/],
     ['2026-02-01', '2026-01-01', /anterior a la inicial/],
     ['2026-12-01', '2026-12-23', /posterior a hoy/],
-    ['2021-01-01', HOY, /5 años/],
+    ['2024-12-22', HOY, /2 años/],
+    ['2024-12-23', HOY, null],
     ['2026-02-30', HOY, /./],
     ['2026-12-01', HOY, null],
   ])('errorPeriodo %s..%s', (desde, hasta, esperado) => {

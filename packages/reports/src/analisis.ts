@@ -17,7 +17,7 @@ import { sumarDias } from './semanal';
 
 /** Panel de análisis (specs/026): recuentos puros sobre filas ya leídas. Reglas en su data-model.md. */
 
-export interface MedicamentoAnalisis {
+interface MedicamentoAnalisis {
   cn: string | null;
   nombre: string;
 }
@@ -204,7 +204,7 @@ function parte(recetas: SalidaAnalisis[], dato: (s: SalidaAnalisis) => boolean |
 }
 
 const sumaEnvases = (xs: SalidaAnalisis[]) => xs.reduce((s, x) => s + (x.envases ?? 0), 0);
-const recetasDistintas = (xs: SalidaAnalisis[]) =>
+export const recetasDistintas = (xs: Pick<SalidaAnalisis, 'recetaId'>[]) =>
   new Set(xs.filter((x) => x.recetaId !== null).map((x) => x.recetaId)).size;
 
 /** Día de la primera entrega de cada receta: en él cuenta la receta. */

@@ -123,4 +123,5 @@ No queda ningún NEEDS CLARIFICATION. La licencia del fichero del INE está comp
   anteriores completos y el actual hasta hoy; «Último año», los 11 anteriores y el actual. La API calcula el periodo
   anterior: el mismo número de días, justo antes.
 - **Evolución**: hasta 31 días, por días; hasta 182, por semanas (desde el lunes); más, por meses. Los tramos sin datos
-  salen con cero. Máximo consultable: 5 años.
+  salen con cero. Máximo consultable: 2 años. Con cinco (250.000 salidas), una vista
+  llegaba a 631 MB y el servidor tiene 1 GB; para más años habría que sumar en SQL.

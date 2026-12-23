@@ -395,6 +395,25 @@ describe('localidad del centro y filtro de localidad (FR-030 a FR-032)', () => {
     expect(nombres('2026-10-01', '2026-11-30')).toEqual(['Medicamento A']);
   });
 
+  it('el bloque y el filtro ocultan las mismas localidades: si no, la resta daría la pequeña (SC-004)', () => {
+    // Con ventas sin receta, Alcobendas tiene más entregas que Getafe pero menos recetas.
+    const ventas = casos(4, () => ({ cliente: 'Alcobendas' })).map(([s, t]): Casos[number] => [
+      { ...s, recetaId: null, tipo: 'presencial' },
+      { ...t, recetaId: null, prescriptor: null },
+    ]);
+    const xs = [
+      ...casos(9),
+      ...casos(8, () => ({ cliente: 'Alcobendas' })),
+      ...ventas,
+      ...casos(1, () => ({ cliente: 'Leganés' })),
+    ];
+    const { clientes, opciones } = loc(xs);
+    expect(clientes.filas.map((f) => f.nombre)).toEqual(['Alcobendas']);
+    expect(opciones.clientes.map((o) => o.nombre)).toEqual(['Alcobendas']);
+    expect(ver(xs, 'localidadCliente', 'Getafe')).toBeNull();
+    expect(ver(xs, 'localidadCliente', 'Alcobendas')!.cifras.recetas.actual).toBe(8);
+  });
+
   it('las ventas sin receta no cuentan', () => {
     const ventas = casos(3, undefined, { recetaId: null, tipo: 'presencial' });
     expect(ver([...casos(5), ...ventas])!.cifras.envasesDispensados.actual).toBe(5);

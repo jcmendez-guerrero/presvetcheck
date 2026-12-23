@@ -18,6 +18,7 @@ import {
   memo,
   porcentaje,
   primeraEntrega,
+  recetasDistintas,
   refEspecie,
   refMedicamento,
   type SalidaAnalisis,
@@ -45,7 +46,7 @@ export interface EntregaTitular {
 }
 
 /** Titulares, veterinarios o centros distintos que debe haber detrás de una cifra de una localidad (FR-020, FR-031). */
-export const MIN_TITULARES = 5;
+const MIN_TITULARES = 5;
 
 // ── Municipios (INE) ─────────────────────────────────────────────────────────
 /** Provincias que no se llaman como su capital: en ellas, el nombre de la capital solo puede ser el municipio. */
@@ -183,7 +184,8 @@ function localizar(entregas: EntregaTitular[]): Localizada[] {
     id: e.id,
     fecha: e.fecha,
     recetaId: e.recetaId,
-    titular: quien(e),
+    // Solo con receta: si no, una localidad llegaría al mínimo con clientes que su filtro no incluye.
+    titular: e.recetaId === null ? null : quien(e),
     veterinario: colegiado(e.prescriptor?.numColegiado ?? ''),
     centro: centro(e.prescriptor?.centro ?? '') || null,
     localidadCliente: municipio(e.direccion ?? ''),
@@ -246,7 +248,6 @@ function visibles<T extends Localizada, K>(xs: T[], clave: (x: T) => K): Set<K> 
 
 const conLocalidad = (xs: Localizada[], campo: 'localidadCliente' | 'localidadCentro') =>
   xs.filter((x) => x[campo] !== null);
-const numRecetas = (xs: Localizada[]) => new Set(xs.map((r) => r.recetaId)).size;
 
 function repartir(
   xs: Localizada[],
@@ -285,15 +286,14 @@ export function agregarLocalidades(
   if (!meses)
     return { meses, clientes: SIN_REPARTO, centros: SIN_REPARTO, opciones: { clientes: [], centros: [] } };
   const entregas = localizar(titulares.filter((e) => e.fecha >= meses.desde && e.fecha <= meses.hasta));
-  const recetas = entregas.filter((e) => e.recetaId !== null);
   const opciones = (campo: 'localidadCliente' | 'localidadCentro') =>
-    [...visibles(conLocalidad(recetas, campo), (r) => r[campo]!)]
+    [...visibles(conLocalidad(entregas, campo), (e) => e[campo]!)]
       .sort((a, b) => a.localeCompare(b, 'es'))
       .map((nombre) => ({ clave: claveLocalidad(nombre), nombre }));
   return {
     meses,
     clientes: repartir(entregas, 'localidadCliente', (xs) => xs.length),
-    centros: repartir(recetas, 'localidadCentro', numRecetas),
+    centros: repartir(entregas, 'localidadCentro', recetasDistintas),
     opciones: { clientes: opciones('localidadCliente'), centros: opciones('localidadCentro') },
   };
 }
@@ -341,12 +341,14 @@ export function actividadDeLocalidad(
   const [campo, clave] = filtros.localidadCliente
     ? (['localidadCliente', filtros.localidadCliente] as const)
     : (['localidadCentro', filtros.localidadCentro] as const);
-  const conReceta = localizar(titulares).filter((e) => e.recetaId !== null);
-  const localidad = [...visibles(conLocalidad(conReceta, campo), (e) => e[campo]!)].find(
+  const entregas = localizar(titulares);
+  const localidad = [...visibles(conLocalidad(entregas, campo), (e) => e[campo]!)].find(
     (nombre) => claveLocalidad(nombre) === clave,
   );
   if (!localidad) return null;
-  const deEllas = new Map(conReceta.filter((e) => e[campo] === localidad).map((e) => [e.id, e]));
+  const deEllas = new Map(
+    entregas.filter((e) => e.recetaId !== null && e[campo] === localidad).map((e) => [e.id, e]),
+  );
   const recetas = salidas.flatMap((s): SalidaLocalizada[] => {
     const e = deEllas.get(s.id);
     return e ? [{ ...s, ...e }] : [];

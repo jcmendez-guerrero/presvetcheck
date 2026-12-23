@@ -253,7 +253,7 @@ describe('acceso y validación', () => {
     ['fechas invertidas', 'desde=2025-06-30&hasta=2025-06-01'],
     ['fecha futura', 'desde=2026-10-01&hasta=2026-10-15'],
     ['fecha que no existe', 'desde=2025-02-30&hasta=2025-03-01'],
-    ['más de 5 años', 'desde=2020-06-30&hasta=2025-06-30'],
+    ['más de 2 años', 'desde=2023-06-30&hasta=2025-06-30'],
     ['sin fechas', ''],
     ['parámetro desconocido', `${P}&titular=x`],
   ])('%s → 400', async (_n, q) => {

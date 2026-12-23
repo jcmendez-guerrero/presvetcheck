@@ -17,11 +17,12 @@ export const TEXTO_TIPO_SALIDA: Record<TipoSalidaAnalisis, string> = {
 
 // ── Consulta ─────────────────────────────────────────────────────────────────
 /** Huella de una identidad: en los enlaces y las trazas no viajan nombres ni números de colegiado. */
-export const ClaveHuella = z.string().regex(/^[0-9a-f]{16}$/, 'Filtro no válido');
+const ClaveHuella = z.string().regex(/^[0-9a-f]{16}$/, 'Filtro no válido');
 /** Código nacional o, si el medicamento no lo tiene, huella de su nombre. */
-export const ClaveMedicamento = z.string().regex(/^(\d{6,7}|[0-9a-f]{16})$/, 'Filtro no válido');
+const ClaveMedicamento = z.string().regex(/^(\d{6,7}|[0-9a-f]{16})$/, 'Filtro no válido');
 
-export const MAX_ANIOS_ANALISIS = 5;
+// Todo el periodo se suma en memoria: con cinco años, dos consultas a la vez podían agotar la del servidor.
+const MAX_ANIOS_ANALISIS = 2;
 const periodo = { desde: FechaReal, hasta: FechaReal };
 const filtros = {
   medicamento: ClaveMedicamento.optional(),

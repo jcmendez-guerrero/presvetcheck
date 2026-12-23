@@ -198,7 +198,7 @@ entradas y los motivos de retirada.
   MUST aplicarse a los datos, no solo al menú.
 - **FR-002**: El panel MUST ser de solo lectura y estar desactivado por defecto hasta la confirmación de protección de datos.
 - **FR-003**: Se MUST poder elegir mes actual, mes anterior, últimos 3 meses, último año o fechas libres, siempre en
-  hora de Madrid. Por defecto, últimos 3 meses.
+  hora de Madrid. Por defecto, últimos 3 meses; como máximo, 2 años.
 - **FR-004**: Se MUST poder filtrar por medicamento, especie, tipo de salida (con receta, sin receta presencial,
   online), localidad del cliente y localidad del centro, estas dos con las reglas de FR-030 a FR-032. Los filtros activos MUST estar visibles y poder quitarse uno a uno o todos.
 - **FR-005**: Cada bloque MUST indicar qué filtros no le afectan cuando estén activos.
