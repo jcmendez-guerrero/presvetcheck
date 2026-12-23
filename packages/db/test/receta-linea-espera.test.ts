@@ -15,7 +15,7 @@ afterAll(async () => {
 });
 
 const migrar = async () => {
-  const texto = readFileSync(resolve(__dirname, '../migrations/0028_receta_linea_espera.sql'), 'utf8');
+  const texto = readFileSync(resolve(__dirname, '../migrations/0029_receta_linea_espera.sql'), 'utf8');
   for (const s of texto.split('--> statement-breakpoint')) await h.db.execute(sql.raw(s));
 };
 const linea = async (origen: string, estado: string, decision: string) => {
@@ -33,7 +33,7 @@ const espera = async (id: string) =>
   (await h.db.select().from(recetaLinea).where(eq(recetaLinea.id, id)))[0]!.esperaDesde?.toISOString() ??
   null;
 
-it('la migración 0028 recupera solo las líneas que esperaban y se puede repetir', async () => {
+it('la migración 0029 recupera solo las líneas que esperaban y se puede repetir', async () => {
   const pedir = await linea('escaneo', 'PENDIENTE', 'PEDIR');
   const otras = [
     await linea('manual', 'PENDIENTE', 'PEDIR'),

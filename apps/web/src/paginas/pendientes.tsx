@@ -18,6 +18,8 @@ import {
 
 interface Pendientes {
   enEspera: RecetaEnEspera[];
+  /** Veterinarios y clínicas por revisar, más sus diferencias abiertas (specs/027). */
+  contactos: number;
   registros: Array<{ id: string; numero: string | null; fecha: string | null; estado: string }>;
   sinConciliar: {
     configurado: boolean;
@@ -214,6 +216,16 @@ export function PaginaPendientes() {
             </li>
           ))}
         </ul>
+      </Tarjeta>
+      <Tarjeta titulo={`Veterinarios y clínicas (${p.contactos})`}>
+        <p>
+          {p.contactos === 0
+            ? 'No hay ninguno por revisar.'
+            : 'Hay datos por completar, coincidencias por decidir o cambios por confirmar.'}{' '}
+          <Link to="/contactos" className="font-semibold text-marca underline">
+            Abrir veterinarios y clínicas
+          </Link>
+        </p>
       </Tarjeta>
       <Tarjeta titulo={`Salidas pendientes de conciliar con el TPV (${p.sinConciliar.salidas.length})`}>
         {!p.sinConciliar.configurado && (

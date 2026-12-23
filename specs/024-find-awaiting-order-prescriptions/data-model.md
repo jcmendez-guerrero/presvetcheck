@@ -7,7 +7,7 @@
 | `espera_desde`         | `timestamptz null` | Primera vez que el resultado fue `PEDIR` o se añadió a la lista de pedido        |
 | `espera_descartada_at` | `timestamptz null` | Momento en que se marcó «Ya no se espera». Quién lo hizo consta en `audit_event` |
 
-Migración `0028_receta_linea_espera.sql`: añade ambas (`IF NOT EXISTS`) y rellena `espera_desde` según
+Migración `0029_receta_linea_espera.sql`: añade ambas (`IF NOT EXISTS`) y rellena `espera_desde` según
 [R2](research.md#r2-recetas-anteriores-a-esta-feature).
 
 ## `pedido_pendiente` (sin cambios de estructura)

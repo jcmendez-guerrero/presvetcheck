@@ -22,6 +22,8 @@ param sustitucionModo string = 'POST'
 param modeloDocIntel string = ''
 @allowed(['off', 'entries_only'])
 param escrituraStock string = 'off'
+@description('SIWEB_CONTACTS_WRITE: dar de alta en Siweb360 a veterinarios y clínicas (specs/027). Exige además escrituraStock distinto de off y la prueba de contactos.')
+param escrituraContactos bool = false
 // Asistente de consultas (specs/002-prescription-chat-assistant, ADR-17): usa un despliegue de chat de Azure OpenAI /
 // Foundry YA existente en la UE al que la identidad de la app tiene acceso; no se crean recursos ni claves.
 // TODO(decision DUDA-29): despliegue concreto y límite mensual. Desactivado por defecto.
@@ -121,6 +123,7 @@ module apps 'modules/containerapps.bicep' = {
       { name: 'ASSISTANT_MONTHLY_TOKEN_LIMIT', value: string(asistenteLimiteTokens) }
       { name: 'RETROSPECTIVE_DISPENSATION_MODE', value: 'enabled' }
       { name: 'SIWEB_STOCK_WRITE_MODE', value: escrituraStock }
+      { name: 'SIWEB_CONTACTS_WRITE', value: escrituraContactos ? 'true' : 'false' }
       { name: 'SUBSTITUTION_APPROVAL_MODE', value: sustitucionModo }
       { name: 'MAILER', value: 'smtp' }
       { name: 'WEB_DIST_DIR', value: '/app/web' }

@@ -18,7 +18,7 @@ No hay pantallas, dependencias, variables de entorno ni reglas legales nuevas. D
 
 **Primary Dependencies**: las existentes: Fastify + zod, Drizzle ORM, React + TanStack Router/Query
 
-**Storage**: PostgreSQL 16. Migración `0028` escrita a mano: dos columnas en `receta_linea` y relleno de las existentes
+**Storage**: PostgreSQL 16. Migración `0029` escrita a mano: dos columnas en `receta_linea` y relleno de las existentes
 
 **Testing**: Vitest (API sobre la base de datos de pruebas de `entorno.ts`; web con renderizado estático), Playwright
 
@@ -66,7 +66,7 @@ specs/024-find-awaiting-order-prescriptions/
 
 ```text
 packages/db/
-├── migrations/0028_receta_linea_espera.sql   # nueva, más su entrada en meta/_journal.json
+├── migrations/0029_receta_linea_espera.sql   # nueva, más su entrada en meta/_journal.json
 └── src/schema/recetas.ts                     # dos columnas en receta_linea
 
 apps/api/
@@ -106,8 +106,8 @@ sitios (ruta de pedidos, dispensaciones y recetas) y hoy la inserción está esc
 
 ## Riesgos
 
-| Riesgo                                                                           | Tratamiento                                                                        |
-| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Al vincular pedidos, quitar una línea en la revisión chocaría con la clave ajena | Antes de borrarla se cancela y desvincula su pedido; con prueba                    |
-| Al desplegar aparecen de golpe recetas antiguas abandonadas                      | Es lo pedido (se recuperan las perdidas). Se retiran con «Ya no se espera»         |
-| Drizzle omite las migraciones con fecha anterior a la última aplicada            | La `0027` ya está en `main` y la `0028` lleva fecha posterior: se aplican en orden |
+| Riesgo                                                                           | Tratamiento                                                                               |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Al vincular pedidos, quitar una línea en la revisión chocaría con la clave ajena | Antes de borrarla se cancela y desvincula su pedido; con prueba                           |
+| Al desplegar aparecen de golpe recetas antiguas abandonadas                      | Es lo pedido (se recuperan las perdidas). Se retiran con «Ya no se espera»                |
+| Drizzle omite las migraciones con fecha anterior a la última aplicada            | La `0028` de `main` es de specs/027; la `0029` lleva fecha posterior: se aplican en orden |

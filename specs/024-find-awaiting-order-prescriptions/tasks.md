@@ -23,7 +23,7 @@ implementación y se comprueba que falla. Sin servicios reales.
 
 ## Phase 1: Setup
 
-- [X] T001 Comprobar que `0027` sigue libre (no lo está: lo usa `claude/heuristic-taussig-b6e24a`; se usa `0028`) en `packages/db/migrations/` de `main` y de las ramas abiertas; si no, usar el siguiente número en T003 y en `specs/024-find-awaiting-order-prescriptions/plan.md`
+- [X] T001 Comprobar que `0027` sigue libre (no lo está: lo usa `claude/heuristic-taussig-b6e24a`; se usó `0028` y, al integrar `main`, `0029`) en `packages/db/migrations/` de `main` y de las ramas abiertas; si no, usar el siguiente número en T003 y en `specs/024-find-awaiting-order-prescriptions/plan.md`
 
 ---
 
@@ -32,7 +32,7 @@ implementación y se comprueba que falla. Sin servicios reales.
 **Purpose**: guardar la espera en la línea y tener un único sitio que maneje los pedidos.
 
 - [X] T002 [P] Escribir `packages/db/test/receta-linea-espera.test.ts`: sobre datos previos, el relleno de la migración pone `espera_desde = updated_at` solo en líneas `PENDIENTE` con `decision = 'PEDIR'` de recetas con `origen <> 'manual'`; aplicarlo dos veces no cambia nada (R2)
-- [X] T003 Crear `packages/db/migrations/0028_receta_linea_espera.sql` (dos columnas `timestamptz` con `IF NOT EXISTS` y el relleno de R2, solo donde `espera_desde` es nula), añadir su entrada en `packages/db/migrations/meta/_journal.json` y declarar `esperaDesde` y `esperaDescartadaAt` en `recetaLinea` de `packages/db/src/schema/recetas.ts`
+- [X] T003 Crear `packages/db/migrations/0029_receta_linea_espera.sql` (dos columnas `timestamptz` con `IF NOT EXISTS` y el relleno de R2, solo donde `espera_desde` es nula), añadir su entrada en `packages/db/migrations/meta/_journal.json` y declarar `esperaDesde` y `esperaDescartadaAt` en `recetaLinea` de `packages/db/src/schema/recetas.ts`
 - [X] T004 Crear `apps/api/src/servicios/pedidos.ts` con tres funciones que reciben la transacción y bloquean la línea con `FOR UPDATE` (R5): `asegurarPedido` (devuelve `{ id, creado }`; reutiliza el abierto, guarda el contacto cifrado si faltaba, pone `esperaDesde` si era nula y limpia `esperaDescartadaAt`), `ajustarPedidosTrasEntrega` (completa → `entregado`; parcial → `pendiente` con lo que falta) y `cancelarPedidos`. Cada cambio de un pedido va a `audit_event` sin datos del tutor
 - [X] T005 Extraer el cálculo de unidades vigentes de `yaDispensado` en `apps/api/src/servicios/dispensaciones.ts` a `apps/api/src/servicios/pedidos.ts`, junto con lo que falta por línea (R4), y usarlo desde ambos sin cambiar el comportamiento de la dispensación
 

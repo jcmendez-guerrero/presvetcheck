@@ -70,6 +70,11 @@ export const envSchema = z
     SIWEB_CATALOG_WRITE: bool(false),
     /** Añadir a un producto de Siweb360 el código de barras que le falta (specs/019). Apagado: tarea manual. */
     SIWEB_PRODUCT_DATA_WRITE: bool(true),
+    /**
+     * Dar de alta y completar veterinarios y clínicas como proveedores (specs/027). Además exige
+     * SIWEB_STOCK_WRITE_MODE distinto de off y una prueba de contactos superada.
+     */
+    SIWEB_CONTACTS_WRITE: bool(false),
     SIWEB_PRICE_WRITE: bool(false),
     SIWEB_WAREHOUSE_NAME: z.string().default('Farmacia'),
     SIWEB_WAREHOUSE_ID: optStr.pipe(z.string().regex(/^\d+$/).transform(Number).optional()),

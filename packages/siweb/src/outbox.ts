@@ -10,6 +10,7 @@ import {
   recepcionLinea,
   retiradaAnulacion,
   retiradaLinea,
+  sinContactos,
   siwebVariantMap,
   type Db,
   type DbOrTx,
@@ -572,7 +573,7 @@ export class OutboxService {
         lastError: 'Envío interrumpido: no se sabe si se aplicó',
         nextAttemptAt: new Date(this.now().getTime() + PRIMERA_VERIFICACION_MS),
       })
-      .where(and(eq(outbox.status, 'pending'), lt(outbox.lockedAt, bloqueoCaducado)))
+      .where(and(eq(outbox.status, 'pending'), lt(outbox.lockedAt, bloqueoCaducado), sinContactos))
       .returning();
     for (const f of cortadas) {
       await this.registrar(f, 'needs_reconciliation', f.lastError, null, false);
@@ -589,6 +590,7 @@ export class OutboxService {
         and(
           eq(outbox.status, 'pending'),
           isNull(outbox.lockedAt),
+          sinContactos,
           ...(salidasOk ? [] : [sql`${outbox.operation} <> ${OPERACION_RETIRADA}`]),
         ),
       )
@@ -1109,7 +1111,11 @@ export class OutboxService {
     nota: string,
   ): Promise<void> {
     await this.db.transaction(async (tx) => {
-      const [f] = await tx.select().from(outbox).where(eq(outbox.id, id)).for('update');
+      const [f] = await tx
+        .select()
+        .from(outbox)
+        .where(and(eq(outbox.id, id), sinContactos))
+        .for('update');
       const esRetirada = f?.operation === OPERACION_RETIRADA;
       const enCola = esRetirada && f.status === 'pending' && !f.lockedAt && accion === 'resuelto_a_mano';
       if (!f || (f.status !== 'needs_reconciliation' && f.status !== 'failed' && !enCola)) {
@@ -1142,7 +1148,9 @@ export class OutboxService {
 
   listar(status?: string[]) {
     const q = this.db.select().from(outbox);
-    return (status?.length ? q.where(inArray(outbox.status, status)) : q).orderBy(asc(outbox.createdAt));
+    return q
+      .where(and(sinContactos, status?.length ? inArray(outbox.status, status) : undefined))
+      .orderBy(asc(outbox.createdAt));
   }
 
   /**
@@ -1159,7 +1167,11 @@ export class OutboxService {
     nota: string,
   ): Promise<void> {
     await this.db.transaction(async (tx) => {
-      const [f] = await tx.select().from(outbox).where(eq(outbox.id, id)).for('update');
+      const [f] = await tx
+        .select()
+        .from(outbox)
+        .where(and(eq(outbox.id, id), sinContactos))
+        .for('update');
       if (!f || (f.status !== 'needs_reconciliation' && f.status !== 'failed')) {
         throw new DomainError('CONFLICTO', 'Solo se resuelven operaciones en reconciliación o fallidas');
       }
