@@ -66,6 +66,8 @@ alcance, numDni }] }`, de la más reciente a la más antigua.
   exportación controlada lo da completo.
 - Registros de salidas y bajas, y reporte semanal: un DNI o NIE escrito en un motivo, una nota o el lugar del papel sale
   como `****`. El texto guardado no cambia.
+- Lo mismo en el albarán de retirada (`GET /api/retiradas/:id`), importaciones, exclusiones de sustitución, pedidos,
+  recepciones descartadas, detalle de una sustitución, movimientos de Siweb360 justificados y envíos cerrados a mano.
 - `GET /api/registros/salidas`: desaparece `dniCompleto`. El DNI sale siempre enmascarado.
 - `GET /api/registros/salidas` y `/todas-salidas` en JSON, para administración: cada tabla lleva
   `salidasConDni: (string | null)[]`, paralelo a `filas`. CSV y XLSX no cambian.

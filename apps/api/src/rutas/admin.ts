@@ -12,6 +12,7 @@ import {
   siwebVariantMap,
   sustitucionExclusion,
 } from '@mmx/db';
+import { taparDnis } from '@mmx/domain';
 import { DomainError, LimiteConsumoBody, PruebaEscrituraBody } from '@mmx/shared';
 import {
   ACCION_PRUEBA_ESCRITURA,
@@ -193,9 +194,13 @@ export async function rutasAdmin(app: App, d: AppDeps) {
   );
 
   // ── Exclusiones de sustitución (las indica el garante fuera de la app; las da de alta administración) ──
-  app.get('/api/admin/exclusiones', { preHandler: admin, schema: { tags: ['admin'] } }, async () =>
-    d.db.select().from(sustitucionExclusion).orderBy(desc(sustitucionExclusion.createdAt)),
-  );
+  app.get('/api/admin/exclusiones', { preHandler: admin, schema: { tags: ['admin'] } }, async () => {
+    const filas = await d.db
+      .select()
+      .from(sustitucionExclusion)
+      .orderBy(desc(sustitucionExclusion.createdAt));
+    return filas.map((x) => ({ ...x, motivo: taparDnis(x.motivo), fuente: taparDnis(x.fuente) }));
+  });
   app.post(
     '/api/admin/exclusiones',
     {
@@ -450,6 +455,7 @@ export async function rutasAdmin(app: App, d: AppDeps) {
       return Promise.all(
         filas.map(async (f) => ({
           ...f,
+          resolution: f.resolution && taparDnis(f.resolution),
           // Para decidir una reconciliación, la persona ve el stock actual de la variante.
           stockActual:
             f.status === 'needs_reconciliation' &&

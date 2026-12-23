@@ -5,18 +5,25 @@ import {
   appendAudit,
   auditEvent,
   dispensacion,
+  distribuidor,
   importacion,
   movimientoJustificacion,
+  pedidoPendiente,
   propietario,
   receta,
+  recepcion,
+  recetaLinea,
   retirada,
   retiradaLinea,
   salidaImportada,
   siwebMovimiento,
+  sustitucion,
+  sustitucionExclusion,
   usuario,
   verifyAuditChain,
 } from '@mmx/db';
 import { RegistrosService, generarReporteSemanal } from '@mmx/reports';
+import { listarMovimientos } from '@mmx/siweb';
 import { buildApp } from '../src/app';
 import { usuarioDesdeClaims } from '../src/plugins/auth';
 import { ConsultaDniService } from '../src/servicios/consulta-dni';
@@ -462,6 +469,7 @@ describe('un DNI escrito en otro dato del propietario', () => {
 
 describe('un DNI escrito en un texto del personal', () => {
   const DIA = '2026-03-10';
+  let sustitucionId: string;
   beforeAll(async () => {
     const at = new Date(`${DIA}T08:00:00Z`);
     const [r] = await E.h.db
@@ -533,6 +541,28 @@ describe('un DNI escrito en un texto del personal', () => {
       actor: 'dev-empleado',
       at,
     });
+    const [linea] = await E.h.db.select().from(recetaLinea).limit(1);
+    const quien = { fechaHora: at.toISOString(), empleado: 'dev-empleado' };
+    const [s] = await E.h.db
+      .insert(sustitucion)
+      .values({
+        recetaLineaId: linea!.id,
+        cnPropuesto: '570016',
+        equivalencia: { nombre: 'X', labtitular: 'Y', motivo: `Manual ${TITULAR}` },
+        consentimientoTutor: { consiente: true, medio: `Tutor ${TITULAR}`, ...quien },
+        avisoVeterinario: { medio: 'teléfono', resultado: `Aviso ${TITULAR}`, ...quien },
+        urgencia: { justificacion: `Urgente ${TITULAR}`, ...quien },
+        autorizacion: {
+          previa: { garante: 'Garante', medio: `Medio ${TITULAR}`, ...quien },
+          firma: { garante: `Firma ${TITULAR}`, ...quien },
+        },
+        rechazo: { actor: 'dev-empleado', motivo: `Rechazo ${TITULAR}`, fechaHora: at.toISOString() },
+        estado: 'RECHAZADA',
+        modo: 'PRE',
+        createdAt: at,
+      })
+      .returning();
+    sustitucionId = s!.id;
   });
 
   it.each([
@@ -548,6 +578,101 @@ describe('un DNI escrito en un texto del personal', () => {
     }
   });
 
+  it('el albarán de retirada y la lista de importaciones también', async () => {
+    const nota = `Nota de ${TITULAR}`;
+    const motivo = `Anulada por ${TITULAR}`;
+    const linea = {
+      cn: '570016',
+      lote: '12345678A',
+      caducidad: '2026-11-30',
+      unidades: 1,
+      motivo: 'OTRO',
+      nota,
+      actualizarStock: false,
+      proveedor: null,
+    };
+    const { json } = await api(E.app, 'dev-empleado', 'POST', '/api/retiradas', { nota, lineas: [linea] });
+    await api(E.app, 'dev-empleado', 'POST', `/api/retiradas/${json.id}/anular`, { motivo });
+    const r = await api(E.app, 'dev-empleado', 'GET', `/api/retiradas/${json.id}`);
+    expect(r.json).toMatchObject({
+      nota: 'Nota de ****',
+      anulacion: { motivo: 'Anulada por ****' },
+      lineas: [{ lote: '12345678A', nota: 'Nota de ****' }],
+    });
+
+    await E.h.db.insert(importacion).values({
+      tipo: 'salidas',
+      fichero: 'anulada.xlsx',
+      sha256: 'anulada',
+      filas: 1,
+      creadaPor: 'dev-admin',
+      anuladaAt: new Date(`${DIA}T08:00:00Z`),
+      anuladaPor: 'dev-admin',
+      motivoAnulacion: motivo,
+    });
+    const i = await api(E.app, 'dev-admin', 'GET', '/api/importaciones', undefined, { mfa: true });
+    expect(i.status).toBe(200);
+    expect(i.res.body).toContain('Anulada por ****');
+    expect(i.res.body).not.toContain(TITULAR);
+  });
+
+  it('exclusiones, pedidos, recepciones descartadas y sustituciones también', async () => {
+    await E.h.db
+      .insert(sustitucionExclusion)
+      .values({ nregistro: '1 ESP', motivo: `Motivo ${TITULAR}`, fuente: `Fuente ${TITULAR}`, altaPor: 'x' });
+    await E.h.db
+      .insert(pedidoPendiente)
+      .values({ cn: '570016', unidades: 1, motivo: `Pide ${TITULAR}`, creadoPor: 'x' });
+    const [dist] = await E.h.db.insert(distribuidor).values({ nombre: 'Distribuidor DNI' }).returning();
+    const [rec] = await E.h.db
+      .insert(recepcion)
+      .values({
+        distribuidorId: dist!.id,
+        fechaCompra: DIA,
+        estado: 'DESCARTADA',
+        motivoDescarte: `Descarte ${TITULAR}`,
+        empleado: 'x',
+      })
+      .returning();
+    for (const [u, ruta, textos] of [
+      ['dev-admin', 'admin/exclusiones', ['Motivo ****', 'Fuente ****']],
+      ['dev-empleado', 'pedidos', ['Pide ****']],
+      ['dev-empleado', `recepciones/${rec!.id}`, ['Descarte ****']],
+      [
+        'dev-empleado',
+        `sustituciones/${sustitucionId}`,
+        [
+          'Manual ****',
+          'Tutor ****',
+          'Aviso ****',
+          'Urgente ****',
+          'Medio ****',
+          'Firma ****',
+          'Rechazo ****',
+        ],
+      ],
+    ] as const) {
+      const r = await api(E.app, u, 'GET', `/api/${ruta}`, undefined, { mfa: true });
+      expect(r.status, ruta).toBe(200);
+      expect(r.res.body, ruta).not.toContain(TITULAR);
+      for (const t of textos) expect(r.res.body).toContain(t);
+    }
+  });
+
+  it('los movimientos justificados y los envíos cerrados a mano también', async () => {
+    const movs = await listarMovimientos(E.h.db, { corte: DIA, hasta: DIA, estado: 'justificados' });
+    expect(movs.find((m) => m.id === 99001)?.justificacion?.nota).toBe('Roto por ****');
+
+    const envio = { id: 'x', payload: {}, status: 'failed', resolution: `descartar: ${TITULAR}` };
+    E.deps.siweb = { outbox: { listar: async () => [envio] } } as never;
+    try {
+      const r = await api(E.app, 'dev-admin', 'GET', '/api/admin/outbox', undefined, { mfa: true });
+      expect(r.json).toMatchObject([{ id: 'x', resolution: 'descartar: ****' }]);
+    } finally {
+      E.deps.siweb = null;
+    }
+  });
+
   it('el reporte semanal también', async () => {
     const hojas = await generarReporteSemanal(
       { db: E.h.db, cipher: E.deps.cipher, lotesProximos: null, producto_no_valido: [] },
@@ -558,6 +683,8 @@ describe('un DNI escrito en un texto del personal', () => {
     const hoja = (n: string) => JSON.stringify(hojas.find((h) => h.nombre.startsWith(n))!.filas);
     for (const [n, t] of [
       ['2A', 'Alta de ****'],
+      ['3', 'Medio ****'],
+      ['3', 'Firma ****'],
       ['4b', 'Forzado por ****'],
       ['5c', 'Devuelto por ****'],
       ['8', 'Carpeta de ****'],
@@ -708,6 +835,7 @@ describe('otro documento, auditoría y registros técnicos', () => {
           motivo: `Lo pidió DNI${TITULAR}`,
           motivoAlta: `Sin conexión, DNI ${TITULAR}`,
           custodiaPapel: `Carpeta de ${TITULAR}`,
+          fuente: `Correo de ${TITULAR}`,
           idPlataforma: '12345678A',
           lineas: [{ lote: '12345678A', nota: RETIRA }],
         },
@@ -718,6 +846,7 @@ describe('otro documento, auditoría y registros técnicos', () => {
       motivo: 'Lo pidió DNI****',
       motivoAlta: 'Sin conexión, DNI ****',
       custodiaPapel: 'Carpeta de ****',
+      fuente: 'Correo de ****',
       idPlataforma: '12345678A',
       lineas: [{ lote: '12345678A', nota: '****' }],
     });

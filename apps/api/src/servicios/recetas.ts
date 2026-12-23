@@ -116,7 +116,7 @@ function conservarDni(
 }
 
 /** Aplica `limpiar` a todos los textos. */
-function sinDnis<T>(v: T, limpiar: (texto: string) => string): T {
+export function sinDnis<T>(v: T, limpiar: (texto: string) => string): T {
   if (typeof v === 'string') return limpiar(v) as T;
   if (Array.isArray(v)) return v.map((x) => sinDnis(x, limpiar)) as T;
   if (v !== null && typeof v === 'object' && !(v instanceof Date))

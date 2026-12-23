@@ -62,6 +62,7 @@ const TEXTO_LIBRE = new Set([
   'motivoAlta',
   'custodiaPapel',
   'nota',
+  'fuente',
   'explicacion',
   'referencia',
   'destinatario',

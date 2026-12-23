@@ -233,3 +233,21 @@ entonces nadie podría ver un DNI completo desde la app.
 
 - [X] T064 En `TEXTO_LIBRE` de packages/db/src/audit.ts, añadir `motivoAlta` y `custodiaPapel`: hoy un DNI escrito en el motivo o en el lugar del papel de un alta manual queda completo en un apunte que no se puede corregir ni borrar. Probar en apps/api/test/consulta-dni.test.ts, junto a la prueba de los textos libres de la auditoría, que los dos salen tapados y que `idPlataforma` no cambia per FR-017, SC-004 (partial)
 - [X] T065 Tapar con `taparDnis` los DNI de los textos que escribe el personal al generar los registros y el reporte semanal, en packages/reports/src/datos.ts y semanal.ts: motivo del alta manual y lugar del papel (registro de salidas con receta y hojas 2A y 8), motivo del forzado (hoja 4b) y notas de bajas y movimientos. Hoy cualquier rol que lee el registro de salidas los ve completos sin pedir los datos del propietario. El dato guardado y las celdas sin DNI no cambian (SC-006). Probar con un DNI en cada texto en packages/reports/test/registros.int.test.ts o en apps/api/test/consulta-dni.test.ts, y anotarlo en contracts/api.md per FR-012, SC-004 (partial)
+
+## Phase 13: Convergence
+
+- [X] T066 En `TEXTO_LIBRE` de packages/db/src/audit.ts, añadir `fuente`: hoy un DNI escrito en la fuente de una exclusión de sustitución (`exclusion_crear`) queda completo en un apunte que no se puede corregir ni borrar. Ampliar la prueba de los textos libres de la auditoría en apps/api/test/consulta-dni.test.ts per FR-017, SC-004 (partial)
+- [X] T067 Tapar con `taparDnis`, al enseñarlos, los DNI escritos en la nota general, las notas de línea y el motivo de anulación de una retirada (`detalle` en apps/api/src/servicios/retiradas.ts, que pinta el albarán imprimible) y en el motivo de anulación de `GET /api/importaciones` (apps/api/src/servicios/importaciones.ts). El registro de bajas ya tapa esas notas y el albarán no. El dato guardado no cambia. Probar en apps/api/test/consulta-dni.test.ts y anotarlo en contracts/api.md per FR-012 (partial)
+
+## Phase 14: Convergence
+
+- [X] T068 Tapar los DNI del garante y del medio de la autorización en la hoja «3 Sustituciones» de packages/reports/src/semanal.ts, con prueba en apps/api/test/consulta-dni.test.ts per SC-004 (partial)
+- [X] T069 Tapar, al enseñarlos, los DNI de los demás textos que escribe el personal: motivo y fuente de `GET /api/admin/exclusiones` (apps/api/src/rutas/admin.ts), motivo de `GET /api/pedidos` (apps/api/src/rutas/operativa.ts), motivo de descarte de `GET /api/recepciones/:id` (apps/api/src/servicios/recepciones.ts) y consentimiento, aviso, urgencia, autorización y rechazo del detalle de una sustitución (apps/api/src/servicios/sustituciones.ts). El dato guardado no cambia. Probar en apps/api/test/consulta-dni.test.ts y anotarlo en contracts/api.md per FR-012 (partial)
+
+## Phase 15: Convergence
+
+- [X] T070 Tapar, al enseñarlas, la nota de la justificación en `listarMovimientos` (packages/siweb/src/conciliacion-movimientos.ts) y la nota de cierre (`resolution`) en `GET /api/admin/outbox` (apps/api/src/rutas/admin.ts). El dato guardado no cambia. Probar en apps/api/test/consulta-dni.test.ts y anotarlo en contracts/api.md per FR-012 (partial)
+
+## Phase 16: Convergence
+
+- [X] T071 Tapar también `equivalencia` en el detalle de una sustitución (apps/api/src/servicios/sustituciones.ts): al sobreescribirla, el motivo se copia ahí. Probar en apps/api/test/consulta-dni.test.ts per FR-012 (partial)

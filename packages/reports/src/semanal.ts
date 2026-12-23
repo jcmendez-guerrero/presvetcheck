@@ -138,9 +138,9 @@ export async function generarReporteSemanal(
         s.cnPropuesto,
         s.modo,
         s.estado,
-        previa ? `${previa.garante} / ${previa.medio} / ${previa.empleado}` : '',
+        previa ? textoSinDni(`${previa.garante} / ${previa.medio} / ${previa.empleado}`) : '',
         horas,
-        firma ? `${firma.garante} / ${firma.empleado}` : '',
+        firma ? textoSinDni(`${firma.garante} / ${firma.empleado}`) : '',
         s.procedimientoVersion ?? '',
       ];
     }),

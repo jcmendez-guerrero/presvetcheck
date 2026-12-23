@@ -11,6 +11,7 @@ import {
   retiradaAnulacion,
   retiradaLinea,
 } from '@mmx/db';
+import { taparDnis } from '@mmx/domain';
 import {
   CerrarOutboxBody,
   ConsultaStockRetrospectivoBody,
@@ -360,7 +361,11 @@ export async function rutasOperativa(app: App, d: AppDeps) {
       const filas = await (req.query.estado ? q.where(eq(pedidoPendiente.estado, req.query.estado)) : q)
         .orderBy(desc(pedidoPendiente.createdAt))
         .limit(200);
-      return filas.map(({ contactoTutorEnc, ...p }) => ({ ...p, tieneContacto: !!contactoTutorEnc }));
+      return filas.map(({ contactoTutorEnc, ...p }) => ({
+        ...p,
+        motivo: taparDnis(p.motivo),
+        tieneContacto: !!contactoTutorEnc,
+      }));
     },
   );
   app.post(

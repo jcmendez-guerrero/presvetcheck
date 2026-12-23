@@ -18,7 +18,8 @@ import {
   unidadesVinculadas,
   type DbOrTx,
 } from '@mmx/db';
-import { hoy, normalizarCaducidad, numeroRetirada, validarRetirada } from '@mmx/domain';
+import { hoy, normalizarCaducidad, numeroRetirada, taparDnis, validarRetirada } from '@mmx/domain';
+import { textoSinDni } from '@mmx/reports';
 import {
   DomainError,
   diaMadrid,
@@ -501,12 +502,12 @@ export class RetiradasService {
       id: r.id,
       numero: r.numero,
       fecha: r.fecha,
-      nota: r.nota,
+      nota: textoSinDni(r.nota),
       creadaPor: r.creadaPor,
       confirmadaAt: r.confirmadaAt.toISOString(),
       importada: r.importacionId !== null,
       estado: an ? 'anulada' : 'vigente',
-      anulacion: an ? { motivo: an.motivo, actor: an.actor, at: an.at.toISOString() } : null,
+      anulacion: an ? { motivo: taparDnis(an.motivo), actor: an.actor, at: an.at.toISOString() } : null,
       lineas: lineas.map(({ l, dist }) => ({
         numero: l.numero,
         cn: l.cn,
@@ -515,8 +516,8 @@ export class RetiradasService {
         caducidad: l.caducidad,
         unidades: l.unidades,
         motivo: l.motivo as MotivoRetirada,
-        referenciaAlerta: l.referenciaAlerta,
-        nota: l.nota,
+        referenciaAlerta: textoSinDni(l.referenciaAlerta),
+        nota: textoSinDni(l.nota),
         proveedor: dist ?? l.proveedorTexto,
         origenDatos: l.origenDatos as 'entradas' | 'manual',
         actualizarStock: l.actualizarStock,
