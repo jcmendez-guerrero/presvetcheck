@@ -15,6 +15,7 @@ import {
   Search,
   Settings,
   ShoppingBag,
+  Users,
   X,
 } from 'lucide-react';
 import { useFocusTrap } from '../lib/a11y';
@@ -87,6 +88,15 @@ export const DESTINOS_COMANDO: DestinoComando[] = [
     ruta: '/pendientes',
     icono: Clock,
     roles: ['empleado', 'veterinaria_responsable'],
+  },
+  {
+    id: 'contactos',
+    titulo: 'Veterinarios y clínicas',
+    seccion: 'Operaciones / Recepción y Stock',
+    descripcion: 'Datos por completar, coincidencias y cambios de clínica en Siweb360',
+    ruta: '/contactos',
+    icono: Users,
+    roles: ['empleado', 'veterinaria_responsable', 'admin'],
   },
   {
     id: 'retiradas',

@@ -110,6 +110,20 @@ describe('SiwebClient (SPEC §5.2.1) con los ejemplos de la documentación', () 
     ]);
   });
 
+  it('proveedores avisa, sin nombres, si Siweb360 devuelve menos de los que tiene', async () => {
+    const avisos: string[] = [];
+    let total = 2;
+    server.use(
+      http.get(`${BASE}contacts`, () => HttpResponse.json({ ...fx('doc-contacts-proveedores.json'), total })),
+    );
+    const c = new SiwebClient({ baseUrl: BASE, token: 'tok-test', log: (m) => avisos.push(m) });
+    expect(await c.proveedores()).toHaveLength(2);
+    expect(avisos).toEqual([]);
+    total = 260;
+    await c.proveedores();
+    expect(avisos).toEqual(['AVISO: Siweb360 solo ha devuelto 2 de 260 proveedores']);
+  });
+
   it('actualizarPrecios (API 1.2.0) envía PUT /inventory/variants/:id/pricing con cost_cents y price_cents', async () => {
     let capturedBody: unknown = null;
     server.use(

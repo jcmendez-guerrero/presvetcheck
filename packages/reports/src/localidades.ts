@@ -179,7 +179,22 @@ function localizar(entregas: EntregaTitular[]): Localizada[] {
   const quien = identificador(entregas);
   const municipio = memo(municipioDe);
   const centro = memo(claveNombre);
-  const colegiado = memo((s) => s.match(/\d+/g)?.at(-1)?.replace(/^0+(?=.)/, '') ?? null);
+  const colegiado = memo(
+    (s) =>
+      s
+        .match(/\d+/g)
+        ?.at(-1)
+        ?.replace(/^0+(?=.)/, '') ?? null,
+  );
+  // Un centro por veterinario y mes: cada receta puede escribirlo de otra forma, y eso no son más centros.
+  const centros = new Map<string, string>();
+  const claveCentro = (e: EntregaTitular) =>
+    `${mes(e.fecha)}|${colegiado(e.prescriptor?.numColegiado ?? '')}`;
+  for (const e of entregas) {
+    const nuevo = centro(e.prescriptor?.centro ?? '');
+    const previo = centros.get(claveCentro(e));
+    if (nuevo && (!previo || nuevo < previo)) centros.set(claveCentro(e), nuevo);
+  }
   return entregas.map((e) => ({
     id: e.id,
     fecha: e.fecha,
@@ -187,7 +202,7 @@ function localizar(entregas: EntregaTitular[]): Localizada[] {
     // Solo con receta: si no, una localidad llegaría al mínimo con clientes que su filtro no incluye.
     titular: e.recetaId === null ? null : quien(e),
     veterinario: colegiado(e.prescriptor?.numColegiado ?? ''),
-    centro: centro(e.prescriptor?.centro ?? '') || null,
+    centro: centro(e.prescriptor?.centro ?? '') ? centros.get(claveCentro(e))! : null,
     localidadCliente: municipio(e.direccion ?? ''),
     localidadCentro: municipio(e.prescriptor?.direccion ?? ''),
   }));

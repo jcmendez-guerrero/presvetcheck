@@ -106,7 +106,7 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
           ],
           [
             { b: 'Veterinario' },
-            ': nº de colegiado, nombre, colegio, teléfono, correo, clínica y dirección (la dirección va en el registro de salidas).',
+            ': nº de colegiado, nombre, colegio, teléfono, correo, clínica y dirección (la dirección va en el registro de salidas). Si la app ya lo conoce, ofrece rellenar lo que falte; también puedes buscarlo en Siweb360. Lo rellenado así lleva la marca «No consta en la receta»: sigue contando como dato que falta y sale vacío en el registro de salidas. Si lo ves en la receta, pulsa «Consta en la receta».',
           ],
           [
             { b: 'Especies productoras' },
@@ -225,6 +225,37 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
             ': la salida y el ticket no cuadran (por ejemplo, otras unidades).',
           ],
           [{ b: 'Sustituciones en curso' }, ': las que esperan algún paso, como la firma del garante.'],
+          [
+            { b: 'Veterinarios y clínicas' },
+            ': cuántos hay por revisar. Se resuelven en su propia pantalla.',
+          ],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'contactos',
+    titulo: 'Veterinarios y clínicas',
+    bloques: [
+      {
+        p: [
+          'Al guardar una receta comprobada, la app registra al veterinario y a su clínica como proveedores en Siweb360. No hay que hacer nada y la dispensación nunca espera. En esta pantalla queda solo lo que necesita una decisión. Los empleados la pueden consultar; resuelven administración o la veterinaria responsable.',
+        ],
+      },
+      {
+        lista: [
+          [
+            { b: 'Por revisar' },
+            ': falta un dato (por ejemplo, el colegio), hay un contacto parecido en Siweb360 o Siweb360 no lo ha aceptado. Mira los parecidos y elige «Es este» o «No es ninguno: crear nuevo». Si es una clínica que la app ya conoce, elige «Es la misma» y las dos fichas quedan en una; no se puede deshacer. Los contactos no se pueden borrar desde la app.',
+          ],
+          [
+            { b: 'Diferencias' },
+            ': un dato no coincide con la receta o con Siweb360. Si el veterinario aparece en otra clínica, indica si ha cambiado, si trabaja en las dos o si es un error. En los demás datos, elige qué valor vale.',
+          ],
+          [
+            { b: 'Conciliaciones' },
+            ': cada lunes la app compara sus datos con Siweb360. Administración puede lanzarla con «Conciliar ahora».',
+          ],
         ],
       },
     ],

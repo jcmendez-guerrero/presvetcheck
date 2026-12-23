@@ -6,6 +6,7 @@ import type { Contexto } from '../contexto';
  * (specs/018; la guarda está en OutboxService). Con SIWEB_STOCK_WRITE_MODE=off no envía nada, y sin prueba de
  * escritura vigente tampoco. Antes de enviar,
  * comprueba los envíos dudosos contra el historial de movimientos de Siweb360.
+ * Los veterinarios y clínicas (specs/027) van aparte: no dependen de la prueba de stock, sino de la suya.
  */
 export async function outboxDispatcher(ctx: Contexto) {
   if (!ctx.siweb) return { inactivo: 'Siweb360 no configurado' };
@@ -25,5 +26,10 @@ export async function outboxDispatcher(ctx: Contexto) {
   // Alerta (SPEC §11): needs_reconciliation > 0.
   if (total.needs_reconciliation)
     ctx.log('ALERTA: operaciones del outbox en reconciliación', { n: total.needs_reconciliation });
-  return { ...total, verificacion, proveedoresReactivados };
+  const contactos = await ctx.siweb.contactos.despachar(100);
+  if (contactos.needs_reconciliation)
+    ctx.log('ALERTA: veterinarios o clínicas por comprobar en Siweb360', {
+      n: contactos.needs_reconciliation,
+    });
+  return { ...total, verificacion, proveedoresReactivados, contactos };
 }

@@ -11,7 +11,6 @@ import {
   recetaLinea,
   reglaVersion,
   sustitucion,
-  veterinario,
   MAESTRA,
   type DbOrTx,
 } from '@mmx/db';
@@ -52,6 +51,7 @@ import { sha256 } from '@mmx/reports';
 import type { Usuario } from '../plugins/auth';
 import { LIMITE_VERIFICACION_MS, MedicamentosService } from './medicamentos';
 import { procedimientoVigente } from './sustituciones';
+import { ContactosApp } from './contactos';
 
 /**
  * Alta manual de recetas (specs/011): solo con `MANUAL_PRESCRIPTION_ENTRY=enabled` y para la veterinaria
@@ -137,8 +137,10 @@ export interface EvaluacionReceta {
 
 export class RecetasService {
   readonly med: MedicamentosService;
+  private readonly contactos: ContactosApp;
   constructor(private readonly d: AppDeps) {
     this.med = new MedicamentosService(d);
+    this.contactos = new ContactosApp(d);
   }
 
   // ── Alta y extracción ────────────────────────────────────────────────────────
@@ -598,8 +600,11 @@ export class RecetasService {
     const [r] = await this.d.db.select().from(receta).where(eq(receta.id, id));
     if (!r) throw new DomainError('NO_ENCONTRADO');
     if (r.estado === 'DISPENSADA') throw new DomainError('CONFLICTO', 'La receta ya está dispensada');
-    const input = r.origen === 'manual' ? await this.datosManuales(r, entrada) : entrada;
     const anterior = this.descifrarConfirmacion(r.confirmacion);
+    let input = r.origen === 'manual' ? await this.datosManuales(r, entrada) : entrada;
+    // Ya se ha entregado una parte: un borrador no da por hecho el registro que quedó para después.
+    if (r.estado === 'DISPENSADA_PARCIAL' && !input.comprobadoConOriginal)
+      input = { ...input, registroDiferido: anterior?.registroDiferido ?? false };
     const extraido = this.extraccion(r.extraccion)?.borrador ?? null;
     const base = aplanar(anterior ?? extraido ?? {});
     const nuevo = aplanar(input);
@@ -615,8 +620,10 @@ export class RecetasService {
         por: c.usuario.id,
         at,
       }));
-    await this.d.db.transaction(async (tx) => {
-      const vetId = (await this.guardarVeterinario(tx, input)) ?? r.veterinarioId;
+    const avisos = await this.d.db.transaction(async (tx) => {
+      // Dispensación ágil: aún son los datos leídos por la IA; la persona los comprueba al completar el registro.
+      const comprobada = input.comprobadoConOriginal && !input.registroDiferido;
+      const ficha = await this.registrarContactos(tx, id, input, c, comprobada);
       await tx
         .update(receta)
         .set({
@@ -630,7 +637,7 @@ export class RecetasService {
           tipoDispensacion: input.tipoDispensacion,
           clasePrescripcion: input.clasePrescripcion,
           tipoTratamiento: input.tipoTratamiento,
-          veterinarioId: vetId,
+          veterinarioId: ficha.veterinarioId,
           numColegiado: input.veterinario.numColegiado,
           especieId: input.especie.especieId,
           especieProduccion: input.especieProduccion,
@@ -651,51 +658,32 @@ export class RecetasService {
         .where(eq(receta.id, id));
       await this.sincronizarLineas(tx, id, input);
       await audit(tx, c, 'receta_confirmar', 'receta', id, null, { cambios: cambios.map((x) => x.campo) });
+      return ficha.avisos;
     });
-    return { correcciones: cambios.length };
+    this.contactos.lanzar();
+    return { correcciones: cambios.length, avisos };
   }
 
-  /** Alta o actualización del veterinario de la receta (por nº de colegiado y colegio). */
-  private async guardarVeterinario(tx: DbOrTx, input: RecetaConfirmada): Promise<string | null> {
-    const v = input.veterinario;
-    if (!v.nombre) return null;
-    const [existente] = v.numColegiado
-      ? await tx
-          .select()
-          .from(veterinario)
-          .where(
-            and(
-              eq(veterinario.numColegiado, v.numColegiado),
-              v.colegio ? eq(veterinario.colegio, v.colegio) : isNull(veterinario.colegio),
-            ),
-          )
-      : [];
-    if (existente) {
-      await tx
-        .update(veterinario)
-        .set({
-          nombre: v.nombre ?? existente.nombre,
-          telefono: v.telefono,
-          email: v.email,
-          clinica: v.clinica,
-          direccion: v.direccion,
-        })
-        .where(eq(veterinario.id, existente.id));
-      return existente.id;
-    }
-    const [nv] = await tx
-      .insert(veterinario)
-      .values({
-        nombre: v.nombre,
-        numColegiado: v.numColegiado,
-        colegio: v.colegio,
-        telefono: v.telefono,
-        email: v.email,
-        clinica: v.clinica,
-        direccion: v.direccion,
-      })
-      .returning();
-    return nv!.id;
+  /**
+   * Veterinario y clínica de la receta (specs/027). No se tocan con el borrador ni en modo formación; las altas manuales
+   * sí cuentan. La receta se bloquea antes que las fichas: dos confirmaciones a la vez no se cruzan.
+   */
+  private async registrarContactos(
+    tx: DbOrTx,
+    id: string,
+    conf: RecetaConfirmada,
+    c: ContextoPeticion,
+    comprobada: boolean,
+  ) {
+    const [r] = await tx
+      .select({ id: receta.id, veterinarioId: receta.veterinarioId, origen: receta.origen })
+      .from(receta)
+      .where(eq(receta.id, id))
+      .for('update');
+    if (!r) throw new DomainError('NO_ENCONTRADO');
+    const formacion = r.origen !== 'manual' && this.entregaPasada(r.origen, conf.modo);
+    if (!comprobada || formacion) return { veterinarioId: r.veterinarioId, avisos: [] };
+    return this.contactos.registrarDeReceta(tx, r, conf, c);
   }
 
   /**
@@ -736,13 +724,13 @@ export class RecetasService {
     const cambios = Object.keys(despues).filter(
       (k) => JSON.stringify(despues[k]) !== JSON.stringify(antes[k]),
     );
-    await this.d.db.transaction(async (tx) => {
-      const vetId = (await this.guardarVeterinario(tx, nuevo)) ?? r.veterinarioId;
+    const avisos = await this.d.db.transaction(async (tx) => {
+      const ficha = await this.registrarContactos(tx, id, nuevo, c, true);
       await tx
         .update(receta)
         .set({
           confirmacion: this.cifrarConfirmacion(nuevo) as never,
-          veterinarioId: vetId,
+          veterinarioId: ficha.veterinarioId,
           indicacion: nuevo.indicacion,
           animalIdentificacion: nuevo.animalIdentificacion,
           numAnimales: nuevo.numAnimales,
@@ -751,8 +739,10 @@ export class RecetasService {
         .where(eq(receta.id, id));
       // Sin datos personales en la traza: solo los nombres de los campos.
       await audit(tx, c, 'receta_completar_registro', 'receta', id, null, { cambios });
+      return ficha.avisos;
     });
-    return { cambios: cambios.length };
+    this.contactos.lanzar();
+    return { cambios: cambios.length, avisos };
   }
 
   // ── Evaluación ───────────────────────────────────────────────────────────────

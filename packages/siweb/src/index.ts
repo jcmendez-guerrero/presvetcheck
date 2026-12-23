@@ -11,3 +11,5 @@ export * from './conciliacion';
 export * from './prueba-escritura';
 export * from './conciliacion-movimientos';
 export * from './proveedor';
+export * from './contactos';
+export * from './prueba-contactos';

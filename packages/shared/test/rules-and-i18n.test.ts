@@ -9,6 +9,8 @@ import {
   textoDefecto,
   normalizeText,
   formatFechaEs,
+  MOTIVOS_CONTACTO,
+  textoMotivoContacto,
 } from '../src';
 import { loadRules, streamXmlRecords, xmlChildren, xmlText, xmlTexts } from '../src/node';
 
@@ -87,5 +89,11 @@ describe('streamXmlRecords', () => {
     expect(xmlTexts(first, 'no_existe')).toEqual([]);
     expect(xmlText(first, 'no_existe')).toBeNull();
     expect(xmlChildren(first, 'no_existe')).toEqual([]);
+  });
+});
+
+describe('motivos de contacto (specs/027)', () => {
+  it.each(MOTIVOS_CONTACTO)('%s tiene texto en español', (m) => {
+    expect(textoMotivoContacto(m)).not.toBe(m);
   });
 });

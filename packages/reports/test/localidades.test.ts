@@ -273,6 +273,12 @@ describe('localidad del centro y filtro de localidad (FR-030 a FR-032)', () => {
     expect(ver(xs)).toBeNull();
   });
 
+  it('la misma clínica escrita de varias formas por un veterinario es un centro', () => {
+    // Cinco veterinarios en cuatro centros; el primero escribe el suyo de otra forma en otra receta.
+    const xs = casos(6, (i) => ({ vet: i % 5, centro: i === 5 ? 9 : i % 4 }));
+    expect(ver(xs)).toBeNull();
+  });
+
   it('las filas por debajo del mínimo se agrupan, y con ellas la siguiente si juntas no llegan', () => {
     const xs = [
       ...casos(9),

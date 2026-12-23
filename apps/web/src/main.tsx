@@ -17,6 +17,7 @@ import { Venta } from './paginas/venta';
 import { RecepcionDetalle, Recepciones } from './paginas/recepciones';
 import { leerFiltros, type FiltrosRecepciones } from './lib/recepciones-filtros';
 import { PaginaPendientes } from './paginas/pendientes';
+import { Contactos } from './paginas/contactos';
 import { Registros } from './paginas/registros';
 import { Admin } from './paginas/admin';
 import { PaginaMovil } from './paginas/movil';
@@ -55,6 +56,9 @@ const r3 = createRoute({
   path: '/recetas/$id/resultado',
   component: Resultado,
   staticData: { anchoCompleto: true },
+  // Avisos sobre el veterinario al guardar la revisión (specs/027): solo códigos, sin datos.
+  validateSearch: (s: Record<string, unknown>): { avisos?: string } =>
+    typeof s.avisos === 'string' ? { avisos: s.avisos } : {},
 });
 const r4 = createRoute({
   getParentRoute: () => raiz,
@@ -81,6 +85,7 @@ const r6 = createRoute({
   staticData: { anchoCompleto: true },
 });
 const r7 = createRoute({ getParentRoute: () => raiz, path: '/pendientes', component: PaginaPendientes });
+const rContactos = createRoute({ getParentRoute: () => raiz, path: '/contactos', component: Contactos });
 const r8 = createRoute({ getParentRoute: () => raiz, path: '/registros', component: Registros });
 const r9 = createRoute({ getParentRoute: () => raiz, path: '/admin', component: Admin });
 const rAyuda = createRoute({ getParentRoute: () => raiz, path: '/ayuda', component: Ayuda });
@@ -160,6 +165,7 @@ const rutas = [
   r5,
   r6,
   r7,
+  rContactos,
   r8,
   r9,
   rDisp,

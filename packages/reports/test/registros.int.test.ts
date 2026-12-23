@@ -7,10 +7,13 @@ import {
   createDb,
   distribuidor,
   entradaImportada,
+  enviosPorRevisar,
   importacion,
   dispensacion,
   movimientoJustificacion,
   propietario,
+  OPERACION_CONTACTO,
+  outbox,
   receta,
   recepcion,
   recepcionLinea,
@@ -20,6 +23,7 @@ import {
   runMigrations,
   salidaImportada,
   siwebMovimiento,
+  veterinario,
   type DbHandle,
 } from '@mmx/db';
 import {
@@ -141,6 +145,74 @@ describe('RegistrosService.salidas en PostgreSQL 16', () => {
   it('el mismo día aparecen todas, ordenadas por fecha de registro (la de alta manual solo tiene día: va primero)', async () => {
     const res = await reg.salidas('2026-11-20', '2026-11-20', OPCS);
     expect(res.map((s) => s.lote)).toEqual(['ORDEN-2-MANUAL', 'ORDEN-1-NORMAL', 'ORDEN-3-NORMAL']);
+  });
+});
+
+describe('datos del veterinario en las salidas (specs/027)', () => {
+  const D = ['2019-05-01', '2019-05-31'] as const;
+
+  it('el panel de análisis usa los mismos datos que el registro (specs/026)', async () => {
+    const registro = await reg.salidas(...D, OPCS);
+    const panel = await reg.titularesAnalisis(...D);
+    const datos = (id: string, ...resto: unknown[]) => [id, ...resto];
+    expect(panel.map((e) => datos(e.id, ...Object.values(e.prescriptor!))).sort()).toEqual(
+      registro.map((s) => datos(s.id, s.numColegiado, s.clinica, s.direccionVeterinario)).sort(),
+    );
+    expect(panel.map((e) => e.prescriptor!.centro)).toContain('Clínica A');
+  });
+
+  beforeAll(async () => {
+    const vet = {
+      nombre: 'Vet Ficha',
+      telefono: null,
+      email: null,
+      numColegiado: '28/0009',
+      colegio: 'Madrid',
+      clinica: 'Clínica Ficha',
+      direccion: 'Calle Ficha 9',
+    };
+    const [v] = await h.db.insert(veterinario).values(vet).returning();
+    const conReceta = async (lote: string, confirmacion: object | null) => {
+      const [r] = await h.db
+        .insert(receta)
+        .values({ tipo: 'papel', veterinarioId: v!.id, creadaPor: 'e', confirmacion })
+        .returning();
+      await h.db.execute(sql`
+        insert into dispensacion (id, receta_id, canal, con_receta, cn, nombre_farmaco, lote, unidades,
+          metodo_captura, empleado, fecha_venta)
+        values (gen_random_uuid(), ${r!.id}::uuid, 'presencial', true, '570016', 'X', ${lote}, 1, 'manual', 'e',
+          '2019-05-10T10:00:00Z'::timestamptz)`);
+    };
+    await conReceta('VET-A', { veterinario: { ...vet, clinica: 'Clínica A', direccion: 'Calle A' } });
+    await conReceta('VET-B', {
+      veterinario: { ...vet, nombre: 'Vet B', clinica: 'Clínica B', direccion: null },
+    });
+    await conReceta('VET-SIN', null);
+    await conReceta('VET-DEFICHA', { veterinario: { ...vet, deFicha: ['clinica', 'direccion'] } });
+  });
+
+  it.each([
+    [
+      'VET-A',
+      {
+        veterinario: 'Vet Ficha',
+        numColegiado: '28/0009',
+        clinica: 'Clínica A',
+        direccionVeterinario: 'Calle A',
+      },
+    ],
+    // Lo que no traía la receta sale vacío aunque la ficha lo tenga.
+    ['VET-B', { veterinario: 'Vet B', clinica: 'Clínica B', direccionVeterinario: null }],
+    // Sin confirmación guardada, la ficha es lo único que hay.
+    [
+      'VET-SIN',
+      { veterinario: 'Vet Ficha', clinica: 'Clínica Ficha', direccionVeterinario: 'Calle Ficha 9' },
+    ],
+    // Lo rellenado desde la ficha no constaba en el documento.
+    ['VET-DEFICHA', { numColegiado: '28/0009', clinica: null, direccionVeterinario: null }],
+  ])('%s: cada salida muestra lo confirmado en su receta', async (lote, esperado) => {
+    const s = (await reg.salidas(...D, OPCS)).find((x) => x.lote === lote);
+    expect(s).toMatchObject(esperado);
   });
 });
 
@@ -577,9 +649,10 @@ describe('consultas del panel de análisis', () => {
       select gen_random_uuid(), 'Vet ' || n, 'PERF' || n, 'Madrid', 'Clínica ' || (n % 150),
         'Calle Falsa ' || n || ', ' || (array['Getafe', 'Leganés'])[1 + n % 2] from generate_series(1, 300) n`);
     await h.db.execute(sql`with v as (
-        select id, row_number() over () as n from veterinario where num_colegiado like 'PERF%')
-      insert into receta (id, tipo, numero, veterinario_id, num_colegiado, creada_por)
-      select gen_random_uuid(), 'papel', 'PERF-' || g, v.id, 'x', 'e'
+        select *, row_number() over () as n from veterinario where num_colegiado like 'PERF%')
+      insert into receta (id, tipo, numero, veterinario_id, num_colegiado, creada_por, confirmacion)
+      select gen_random_uuid(), 'papel', 'PERF-' || g, v.id, 'x', 'e', jsonb_build_object('veterinario',
+        jsonb_build_object('nombre', v.nombre, 'numColegiado', v.num_colegiado, 'clinica', v.clinica, 'direccion', v.direccion))
       from generate_series(1, 60000) g join v on v.n = 1 + g % 300`);
     await h.db.execute(sql`with r as (
         select id, row_number() over () as n from receta where numero like 'PERF-%'),
@@ -644,5 +717,19 @@ describe('consultas del panel de análisis', () => {
     }
     console.warn(`SC-005, con localidad: máximo ${Math.round(Math.max(...filtradas))} ms`);
     expect(Math.max(...filtradas)).toBeLessThan(3000);
+  });
+});
+
+describe('enviosPorRevisar', () => {
+  it('no cuenta un contacto fallido como un envío de stock por revisar (specs/027)', async () => {
+    const fila = { payload: {}, status: 'failed' };
+    const [stock] = await h.db
+      .insert(outbox)
+      .values([
+        { ...fila, operation: 'stock_adjustment_entry', idempotencyKey: 'T-STOCK' },
+        { ...fila, operation: OPERACION_CONTACTO, idempotencyKey: 'T-CONTACTO' },
+      ])
+      .returning();
+    expect(await enviosPorRevisar(h.db)).toEqual([stock!.id]);
   });
 });

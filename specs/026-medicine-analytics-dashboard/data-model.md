@@ -60,6 +60,7 @@ hay pero el filtro no deja ninguna, es `0`; con `0` no se muestra porcentaje de 
 #### Con filtro de localidad
 
 Parte de las recetas de esa localidad en meses completos. «Mínimo» es 5 titulares, 5 veterinarios y 5 centros distintos en cada mes con datos.
+El centro y su dirección son los de la receta, como en el registro de salidas; la ficha del veterinario solo se usa si la receta no guarda su confirmación (specs/027). Para el mínimo, cada veterinario cuenta un centro al mes.
 
 | Dato                            | Regla                                                                                      |
 | ------------------------------- | ------------------------------------------------------------------------------------------ |

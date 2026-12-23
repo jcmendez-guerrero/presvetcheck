@@ -34,7 +34,7 @@ describe('Encolado de actualización de precios en el outbox tras finalizar rece
       catalogo: null as never,
       outbox: outboxSvc,
       stockActual: async () => ({}),
-      proveedores: async () => ['Distribuidora Test'],
+      proveedores: async () => [{ id: 41, nombre: 'Distribuidora Test' }],
     };
 
     // 1. Crear una recepción
@@ -114,7 +114,7 @@ describe('Encolado de actualización de precios en el outbox tras finalizar rece
         { now: () => new Date('2026-10-14T10:00:00Z') },
       ),
       stockActual: async () => ({}),
-      proveedores: async () => ['Distribuidora Test'],
+      proveedores: async () => [{ id: 41, nombre: 'Distribuidora Test' }],
     };
     const r = await api(app, 'dev-empleado', 'POST', '/api/recepciones', {
       distribuidor: 'Distribuidora Test',
