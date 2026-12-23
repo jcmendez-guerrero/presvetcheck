@@ -56,11 +56,8 @@ export function Registro() {
           Volver a Pendientes
         </Link>
       }
+      descripcion="Transcribe de la receta los datos para el registro. Los campos marcados «Revisar» no se han podido leer bien."
     >
-      <p className="text-slate-700">
-        Transcribe de la receta los datos para el registro. Los campos marcados «Revisar» no se han podido
-        leer bien.
-      </p>
       <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <VisorReceta imagenes={q.data.imagenes} ocrTexto={q.data.extraccion?.ocrTexto} />
         <div className="flex flex-col gap-5">

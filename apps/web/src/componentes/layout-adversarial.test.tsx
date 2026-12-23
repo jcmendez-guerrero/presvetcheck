@@ -567,7 +567,9 @@ describe('Oráculo de Estructura y Navegación del Sidebar', () => {
   });
 
   it('renderiza la barra lateral con roles ARIA, logo, subtítulo institucional y código legal', () => {
-    const html = renderToString(<Sidebar abiertoMovil={false} alCerrarMovil={vi.fn()} />);
+    const html = renderToString(
+      <Sidebar abiertoMovil={false} alCerrarMovil={vi.fn()} plegado={false} alCambiarPlegado={vi.fn()} />,
+    );
 
     // Landmark accesible
     expect(html).toContain('aria-label="Barra lateral de navegación"');
@@ -578,15 +580,28 @@ describe('Oráculo de Estructura y Navegación del Sidebar', () => {
     expect(html).toContain('Medicamentos Veterinarios');
     expect(html).toContain('M.V./I-192/M');
 
-    // Clases de píldora activa suave
-    expect(html).toContain('bg-pedir-bg');
-    expect(html).toContain('text-marca');
-    expect(html).toContain('dark:bg-acento/15');
-    expect(html).toContain('dark:text-acento');
+    // Opción actual: aria-current, fondo y barra lateral, no solo color
+    expect(html).toContain('aria-current="page"');
+    expect(html).toContain('[&amp;.active]:bg-secundario');
+    expect(html).toContain('[&amp;.active]:shadow-[inset_3px_0_0_var(--color-marca)]');
+    expect(html).toMatch(/aria-label="Plegar menú"[^>]*aria-expanded="true"/);
+  });
+
+  it('plegado muestra el isotipo y conserva rótulos y textos para el lector de pantalla', () => {
+    const html = renderToString(
+      <Sidebar abiertoMovil={false} alCerrarMovil={vi.fn()} plegado={true} alCambiarPlegado={vi.fn()} />,
+    );
+    expect(html).toContain('/favicon.png');
+    expect(html).not.toContain('logo-horizontal.png');
+    expect(html).toMatch(/aria-label="Desplegar menú"[^>]*aria-expanded="false"/);
+    expect(html).toContain('Operaciones / Recepción y Stock');
+    expect(html).toContain('Recepciones');
   });
 
   it('renderiza el cajón modal responsive cuando abiertoMovil = true con semántica dialog y trampa de foco', () => {
-    const html = renderToString(<Sidebar abiertoMovil={true} alCerrarMovil={vi.fn()} />);
+    const html = renderToString(
+      <Sidebar abiertoMovil={true} alCerrarMovil={vi.fn()} plegado={false} alCambiarPlegado={vi.fn()} />,
+    );
 
     expect(html).toContain('role="dialog"');
     expect(html).toContain('aria-modal="true"');
@@ -605,7 +620,7 @@ describe('Oráculo de Topbar', () => {
 
     // Landmark semántico header
     expect(html).toContain('<header');
-    expect(html).toContain('h-16 sticky top-0 z-30');
+    expect(html).toContain('h-14 sticky top-0 z-30');
 
     // Selector de tema radiogroup
     expect(html).toContain('role="radiogroup"');
