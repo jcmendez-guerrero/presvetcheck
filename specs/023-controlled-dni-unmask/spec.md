@@ -39,6 +39,11 @@ y referencia obligatorios, limitada a lo que se necesita y con un rastro que se 
 - Q: ¿Dónde se guarda el nombre de quien consulta un DNI, para enseñarlo en «Consultas de DNI»? → A: En el registro de
   usuarios de la app, fuera del apunte, y se actualiza con cada consulta, exportación o intento denegado.
 
+### Session 2026-12-23
+
+- Q: ¿Qué motivos faltan en la lista inicial? → A: La rectificación, junto al acceso de la persona titular, y la alerta
+  sanitaria o retirada urgente de un lote. Quién accede no cambia: administración con doble factor.
+
 En esta especificación, «DNI» incluye el NIE y cualquier otro documento de identidad guardado en su lugar.
 
 ## User Scenarios & Testing *(mandatory)*
@@ -145,8 +150,8 @@ ningún DNI.
 - **FR-002**: Cada consulta o exportación MUST exigir un motivo legal de una lista cerrada, una referencia (número de
   expediente, oficio o solicitud) y el organismo o destinatario al que se entrega el dato.
 - **FR-003**: La lista inicial de motivos MUST ser: requerimiento de la inspección o autoridad sanitaria, requerimiento
-  judicial o policial, solicitud de acceso de la propia persona titular del dato, y otra obligación legal. «Otra
-  obligación legal» MUST exigir además una explicación.
+  judicial o policial, solicitud de acceso o rectificación de la propia persona titular del dato, alerta sanitaria o
+  retirada urgente de un lote, y otra obligación legal. «Otra obligación legal» MUST exigir además una explicación.
 - **FR-004**: La lista de motivos MUST mantenerse con las reglas versionadas del proyecto, y cada apunte MUST conservar
   la versión con la que se hizo.
 - **FR-005**: Los textos del formulario MUST rechazarse si contienen un DNI o NIE, y el formulario MUST pedir que no se

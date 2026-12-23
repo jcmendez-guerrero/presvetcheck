@@ -115,3 +115,79 @@ it('completo hasta dispensar; después enmascarado para todos, y guardar la más
     ).toBe(200);
   expect((await ficha()).json.confirmacion.titular.dni).toBe('****4567L');
 });
+
+it('un DNI escrito en otro campo tampoco sale, y guardar la ficha tapada conserva los textos', async () => {
+  const otra = await crearReceta(E.app);
+  const [r] = await E.h.db.select().from(receta).where(eq(receta.id, otra));
+  const ext = JSON.parse(E.deps.cipher.decrypt((r!.extraccion as { cifrado: string }).cifrado)!);
+  ext.borrador.titular.nombre = `Titular DNI ${DNI}`;
+  ext.borrador.indicacion = `Otitis, DNI ${DNI}`;
+  await E.h.db
+    .update(receta)
+    .set({ extraccion: { cifrado: E.deps.cipher.encrypt(JSON.stringify(ext)) } as never })
+    .where(eq(receta.id, otra));
+  const TEXTOS = {
+    nombre: `Titular ${DNI}`,
+    indicacion: `Otitis (${DNI})`,
+    animal: 'Luna 12.345.678',
+    linea: `Aplicar a ${DNI}`,
+  };
+  await confirmar(E.app, otra, (x) => {
+    const c = recetaCorrecta('87654321')(x);
+    return {
+      ...c,
+      titular: { ...c.titular, nombre: TEXTOS.nombre, telefono: '+34 699 111 222', dni: DNI },
+      indicacion: TEXTOS.indicacion,
+      animalIdentificacion: TEXTOS.animal,
+      lineas: c.lineas.map((l) => ({
+        ...l,
+        tiempoEsperaTexto: TEXTOS.linea,
+      })),
+    };
+  });
+  await E.h.db.update(receta).set({ primeraDispensacionAt: new Date() }).where(eq(receta.id, otra));
+
+  const leer = () => api(E.app, 'dev-empleado', 'GET', `/api/recetas/${otra}`);
+  const f = await leer();
+  expect(f.status).toBe(200);
+  for (const x of ['12345678', '12.345.678']) expect(f.res.body).not.toContain(x);
+  expect(f.json.correcciones.length).toBeGreaterThan(0);
+  expect(f.json.primeraDispensacionAt).toEqual(expect.any(String));
+  const conf = f.json.confirmacion;
+  expect(conf.titular).toMatchObject({
+    nombre: 'Titular ****',
+    telefono: '+34 699 111 222',
+    dni: '****5678Z',
+  });
+  expect(conf.numero).toBe('87654321');
+
+  const guardada = async () => {
+    const [x] = await E.h.db.select().from(receta).where(eq(receta.id, otra));
+    const c = x!.confirmacion as {
+      titular: { nombre: string };
+      indicacion: string;
+      animalIdentificacion: string;
+      lineas: { tiempoEsperaTexto: string }[];
+    };
+    return {
+      nombre: E.deps.cipher.decrypt(c.titular.nombre),
+      indicacion: c.indicacion,
+      animal: c.animalIdentificacion,
+      linea: c.lineas[0]!.tiempoEsperaTexto,
+    };
+  };
+  const poner = (ruta: string, cuerpo: object) =>
+    api(E.app, 'dev-empleado', 'PUT', `/api/recetas/${otra}/${ruta}`, cuerpo);
+  for (const ruta of ['confirmacion', 'registro']) {
+    expect((await poner(ruta, conf)).status).toBe(200);
+    expect(await guardada()).toEqual(TEXTOS);
+  }
+  // Un texto cambiado sí se guarda.
+  await poner('registro', { ...conf, indicacion: 'Otitis' });
+  expect(await guardada()).toEqual({ ...TEXTOS, indicacion: 'Otitis' });
+
+  // La evaluación tampoco lo entrega.
+  const ev = await api(E.app, 'dev-empleado', 'POST', `/api/recetas/${otra}/evaluar`, {});
+  expect(ev.status).toBe(200);
+  expect(ev.res.body).not.toContain('12345678');
+});

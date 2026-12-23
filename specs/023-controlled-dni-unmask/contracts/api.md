@@ -46,7 +46,8 @@ Cuerpo: filtros + justificación + `formato` (`xlsx` o `csv`).
 200: fichero con las columnas de «Todas las salidas» con datos del propietario y, al final, `DNI DE QUIEN RETIRA`. El DNI
 va completo. Las salidas sin DNI llevan la celda vacía. La app no guarda copia.
 
-Sin ningún DNI que exportar: 422 `DNI_NO_CONSTA`, sin fichero ni apunte.
+Sin ningún DNI que exportar: 422 `DNI_NO_CONSTA`, sin fichero ni apunte. Si el DNI de una salida que cumple los filtros no se
+puede leer, 422 `DNI_ILEGIBLE` en la exportación y en la vista previa, también sin fichero ni apunte.
 
 ## `GET /api/registros/dni/consultas?desde&hasta`
 
@@ -60,10 +61,12 @@ alcance, numDni }] }`, de la más reciente a la más antigua.
 
 ## Cambios en rutas existentes
 
+- Registros de salidas: un dato del propietario que no se puede leer sale como «no se puede leer»; el resto carga igual.
 - `GET /api/registros/salidas`: desaparece `dniCompleto`. El DNI sale siempre enmascarado.
 - `GET /api/registros/salidas` y `/todas-salidas` en JSON, para administración: cada tabla lleva
   `salidasConDni: (string | null)[]`, paralelo a `filas`. CSV y XLSX no cambian.
-- `GET /api/recetas/:id`: DNI enmascarado desde la primera dispensación en `confirmacion`, `extraido` y `extraccion`.
+- `GET /api/recetas/:id`: DNI enmascarado desde la primera dispensación en toda la ficha, también si quedó escrito en otro
+  campo (`****`). Al guardar, un texto que vuelve tapado y sin tocar conserva el guardado.
 - `PUT /api/recetas/:id/confirmacion` y `/registro`: aceptan la máscara sin tocar y conservan el DNI guardado; otra cosa
   con `*` es 422 `DNI_INVALIDO`.
 - `POST /api/dispensaciones`: `propietario.tipoDocumento` y `tipoDocumentoRetira` opcionales (`DNI`, `NIE`, `OTRO`). Sin

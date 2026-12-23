@@ -337,11 +337,56 @@ describe('exportar los DNI de un requerimiento', () => {
   });
 });
 
+describe('un DNI guardado que no se puede leer', () => {
+  const DANADO = `v1:${Buffer.alloc(40).toString('base64')}`;
+  const DIA = 'desde=2026-02-02&hasta=2026-02-02';
+  const dia = { desde: '2026-02-02', hasta: '2026-02-02' };
+  let danada: string;
+  beforeAll(async () => {
+    const [bien] = await E.h.db.select().from(salidaImportada).where(eq(salidaImportada.id, importada));
+    const { id: _id, ...resto } = bien!;
+    const filas = await E.h.db
+      .insert(salidaImportada)
+      .values([
+        { ...resto, fila: 21, fecha: dia.desde },
+        { ...resto, fila: 22, fecha: dia.desde, cn: '570681', propietarioDniEnc: DANADO },
+      ])
+      .returning();
+    danada = filas[1]!.id;
+  });
+
+  it.each([
+    [`/api/registros/todas-salidas?${DIA}`, false],
+    [`/api/registros/todas-salidas?${DIA}&incluirPropietario=1`, true],
+    [`/api/registros/salidas?${DIA}&plantilla=C`, false],
+    [`/api/registros/salidas?${DIA}&plantilla=C&incluirPropietario=1`, true],
+  ])('el registro carga entero y deja pedir la consulta: %s', async (url, conPropietario) => {
+    const r = await api(E.app, 'dev-admin', 'GET', url);
+    expect(r.status).toBe(200);
+    expect(r.json.tablas[0].filas).toHaveLength(2);
+    expect(r.json.tablas[0].salidasConDni).toContain(danada);
+    expect(r.res.body.includes('no se puede leer')).toBe(conPropietario);
+    expect(r.res.body).not.toContain(IMPORTADO);
+    expect((await consulta(danada)).json.error.code).toBe('DNI_ILEGIBLE');
+  });
+
+  it('el recuento y la exportación avisan solo si la salida dañada cumple los filtros', async () => {
+    const antes = (await apuntes()).length;
+    for (const r of [await previa(dia), await exportar(dia), await exportar({ ...dia, cn: '570681' })])
+      expect([r.status, r.json.error.code]).toEqual([422, 'DNI_ILEGIBLE']);
+    expect(await apuntes()).toHaveLength(antes);
+    expect((await previa({ ...dia, cn: '570016' })).json).toEqual({ salidas: 1, dnis: 1 });
+    const bien = await exportar({ ...dia, cn: '570016' });
+    expect(bien.status).toBe(200);
+    expect(bien.res.body).toContain(IMPORTADO);
+  });
+});
+
 describe('rastro de consultas', () => {
   it('motivos: solo administración', async () => {
     const r = await api(E.app, 'dev-admin', 'GET', '/api/registros/dni/motivos');
-    expect(r.json.motivos).toHaveLength(4);
-    expect(r.json.motivos[3]).toMatchObject({ codigo: 'OTRA_OBLIGACION', exigeExplicacion: true });
+    expect(r.json.motivos).toHaveLength(5);
+    expect(r.json.motivos.at(-1)).toMatchObject({ codigo: 'OTRA_OBLIGACION', exigeExplicacion: true });
     expect((await api(E.app, 'dev-veterinaria', 'GET', '/api/registros/dni/motivos')).status).toBe(403);
   });
 

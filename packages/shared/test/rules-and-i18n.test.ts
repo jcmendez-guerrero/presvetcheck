@@ -39,12 +39,13 @@ describe('reglas en config/rules', () => {
 });
 
 describe('motivos para ver un DNI completo (specs/023)', () => {
-  it('cuatro motivos; solo «otra obligación legal» exige explicación', () => {
+  it('cinco motivos; solo «otra obligación legal» exige explicación', () => {
     const { motivos } = loadRules(resolve(ROOT, 'config/rules')).bundle.motivosDni;
     expect(motivos.map((m) => [m.codigo, m.exige_explicacion])).toEqual([
       ['INSPECCION_SANITARIA', false],
       ['JUDICIAL_POLICIAL', false],
       ['ACCESO_TITULAR', false],
+      ['ALERTA_SANITARIA', false],
       ['OTRA_OBLIGACION', true],
     ]);
   });

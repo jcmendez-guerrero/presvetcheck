@@ -18,7 +18,9 @@ export const PATRON_DNI = new RegExp(INICIO + OCHO + LETRA + FIN, 'giu');
 /** Lo mismo aunque el OCR haya perdido la letra. */
 const PATRON_SIN_LETRA = new RegExp(`${INICIO}(?:${NIE}|${OCHO})${FIN}`, 'giu');
 
-const tapar = (texto: string, patrones: RegExp[]) => patrones.reduce((t, re) => t.replace(re, '****'), texto);
+const TAPADO = '****';
+const SEPARADOR = String.raw`[\s./-]*`;
+const tapar = (texto: string, patrones: RegExp[]) => patrones.reduce((t, re) => t.replace(re, TAPADO), texto);
 
 /** ¿El texto lleva un DNI o NIE con letra? Ocho cifras sueltas no cuentan: pueden ser un nº de expediente. */
 export function contieneDni(texto: string): boolean {
@@ -31,15 +33,43 @@ export function taparDnis(texto: string): string {
 }
 
 /**
+ * Tapa los DNI y NIE con letra y los documentos `conocidos` con cualquier separador; de un DNI o NIE conocido, también
+ * sin la letra. Respeta los demás números: sirve para datos revisados, donde ocho cifras pueden ser un nº de receta.
+ */
+export function ocultarConocidos(
+  texto: string,
+  conocidos: readonly (string | null | undefined)[] = [],
+): string {
+  const exactos = conocidos
+    .map((c) => (c ?? '').replace(/[^\p{L}\d]/gu, ''))
+    .filter((c) => c.length >= 5)
+    .map((c) => new RegExp([...c].join(SEPARADOR) + (pareceDniNie(c) ? '?' : ''), 'giu'));
+  return tapar(texto, [...exactos, PATRON_NIE, PATRON_DNI]);
+}
+
+/**
  * Quita de un texto leído por OCR todo lo que pueda ser un DNI o NIE, con o sin letra, y los documentos `conocidos`
  * (un pasaporte no tiene una forma reconocible), con cualquier separador (specs/023).
  */
 export function ocultarDnis(texto: string, conocidos: readonly (string | null | undefined)[] = []): string {
-  const exactos = conocidos
-    .map((c) => (c ?? '').replace(/[^\p{L}\d]/gu, ''))
-    .filter((c) => c.length >= 5)
-    .map((c) => new RegExp([...c].join(String.raw`[\s./-]*`), 'giu'));
-  return tapar(texto, [...exactos, PATRON_NIE, PATRON_DNI, PATRON_SIN_LETRA]);
+  return tapar(ocultarConocidos(texto, conocidos), [PATRON_SIN_LETRA]);
+}
+
+/**
+ * Texto que hay que guardar cuando se enseñó con documentos tapados: si vuelve sin tocar, el guardado; si se ha
+ * cambiado, el recibido.
+ */
+export function conservarTapado(recibido: string, guardado: string | null | undefined): string {
+  const partes = recibido.split(TAPADO);
+  if (partes.length === 1 || !guardado) return recibido;
+  const fin = partes.pop()!;
+  let i = 0;
+  for (const [n, p] of partes.entries()) {
+    const j = guardado.indexOf(p, i);
+    if (j < 0 || (n === 0 && j > 0)) return recibido;
+    i = j + p.length;
+  }
+  return guardado.endsWith(fin) && guardado.length - fin.length >= i ? guardado : recibido;
 }
 
 /**

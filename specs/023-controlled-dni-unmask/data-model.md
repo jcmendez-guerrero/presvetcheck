@@ -43,7 +43,8 @@ actualiza en la misma transacción que el apunte. Si la sesión no trae nombre, 
 | --- | --- | --- |
 | `INSPECCION_SANITARIA` | Requerimiento de la inspección o autoridad sanitaria | no |
 | `JUDICIAL_POLICIAL` | Requerimiento judicial o policial | no |
-| `ACCESO_TITULAR` | Solicitud de acceso de la propia persona titular del dato | no |
+| `ACCESO_TITULAR` | Solicitud de acceso o rectificación de la propia persona titular del dato | no |
+| `ALERTA_SANITARIA` | Alerta sanitaria o retirada urgente de un lote | no |
 | `OTRA_OBLIGACION` | Otra obligación legal | sí |
 
 Propuesta pendiente de validar por quien lleva la protección de datos. Cambiarla es una versión nueva del fichero.

@@ -59,20 +59,36 @@ function dniTitularEnc(conf: unknown): string | null {
   return c?._cifrado ? (c.titular?.dni ?? null) : null;
 }
 
+/** Lo que se enseña en lugar de un dato cifrado dañado: uno solo no puede impedir ver el resto del registro. */
+export const ILEGIBLE = 'no se puede leer';
+
+function lector(c: ColumnCipher, dniCompleto: boolean) {
+  const leer = (enc: string | null | undefined) => {
+    try {
+      return c.decrypt(enc);
+    } catch {
+      return ILEGIBLE;
+    }
+  };
+  const leerDni = (enc: string | null | undefined) => {
+    const dni = leer(enc);
+    return dniCompleto || dni === ILEGIBLE ? dni : maskDni(dni);
+  };
+  return { leer, leerDni };
+}
+
 /**
  * Titular de la receta (cifrado en la confirmación) para las salidas con receta: se lee al exportar, así que
  * incluye lo transcrito después de dispensar (dispensación ágil).
  */
-function titularDeReceta(conf: unknown, c: ColumnCipher, dniCompleto: boolean): Salida['propietario'] {
+function titularDeReceta(conf: unknown, { leer, leerDni }: ReturnType<typeof lector>): Salida['propietario'] {
   const t = (conf as { _cifrado?: boolean; titular?: Record<string, string | null> } | null)?.titular;
   if (!t || !(conf as { _cifrado?: boolean })._cifrado) return null;
-  const d = (k: string) => c.decrypt(t[k] ?? null);
-  const dni = d('dni');
   const out = {
-    nombre: d('nombre'),
-    movil: d('telefono'),
-    dni: dniCompleto ? dni : maskDni(dni),
-    direccion: d('direccion'),
+    nombre: leer(t.nombre),
+    movil: leer(t.telefono),
+    dni: leerDni(t.dni),
+    direccion: leer(t.direccion),
   };
   return Object.values(out).some(Boolean) ? out : null;
 }
@@ -132,10 +148,8 @@ export class RegistrosService {
         .map((x) => (x.datos as { dispensacionId?: string | null }).dispensacionId)
         .filter(Boolean),
     );
-    const c = this.d.cipher;
-    const mostrar = (dni: string | null) => (opts.dniCompleto ? dni : maskDni(dni));
+    const lee = lector(this.d.cipher, opts.dniCompleto);
     const propias: Salida[] = filas.map(({ d, r, v, p, pl, s, cc }) => {
-      const dni = p ? c.decrypt(p.dniEnc) : null;
       const firma = (s?.autorizacion as { firma?: { garante?: string } } | null)?.firma?.garante ?? null;
       return {
         id: d.id,
@@ -162,13 +176,13 @@ export class RegistrosService {
           ? null
           : p
             ? {
-                nombre: c.decrypt(p.nombreEnc),
-                movil: c.decrypt(p.movilEnc),
-                dni: opts.dniCompleto ? dni : maskDni(dni),
-                direccion: c.decrypt(p.direccionEnc),
+                nombre: lee.leer(p.nombreEnc),
+                movil: lee.leer(p.movilEnc),
+                dni: lee.leerDni(p.dniEnc),
+                direccion: lee.leer(p.direccionEnc),
               }
-            : titularDeReceta(r?.confirmacion, c, opts.dniCompleto),
-        dniRetira: opts.incluirPropietario ? mostrar(c.decrypt(d.dniRetiraEnc)) : null,
+            : titularDeReceta(r?.confirmacion, lee),
+        dniRetira: opts.incluirPropietario ? lee.leerDni(d.dniRetiraEnc) : null,
         tieneDni: !!(d.dniRetiraEnc || (p ? p.dniEnc : dniTitularEnc(r?.confirmacion))),
         tipoReceta: r?.tipo ?? null,
         plataforma: pl?.nombre ?? null,
@@ -252,14 +266,13 @@ export class RegistrosService {
         ),
       )
       .orderBy(asc(salidaImportada.fecha), asc(salidaImportada.fila));
-    const c = this.d.cipher;
+    const { leer, leerDni } = lector(this.d.cipher, opts.dniCompleto);
     return filas.map(({ s, i }) => {
-      const dni = c.decrypt(s.propietarioDniEnc);
-      const prop = {
-        nombre: c.decrypt(s.propietarioNombreEnc),
-        movil: c.decrypt(s.propietarioMovilEnc),
-        dni: opts.dniCompleto ? dni : maskDni(dni),
-        direccion: c.decrypt(s.propietarioDireccionEnc),
+      const prop = opts.incluirPropietario && {
+        nombre: leer(s.propietarioNombreEnc),
+        movil: leer(s.propietarioMovilEnc),
+        dni: leerDni(s.propietarioDniEnc),
+        direccion: leer(s.propietarioDireccionEnc),
       };
       return {
         id: s.id,
@@ -281,7 +294,7 @@ export class RegistrosService {
         numColegiado: s.numColegiado,
         clinica: s.clinica,
         direccionVeterinario: s.direccionVeterinario,
-        propietario: opts.incluirPropietario && Object.values(prop).some(Boolean) ? prop : null,
+        propietario: prop && Object.values(prop).some(Boolean) ? prop : null,
         dniRetira: null,
         tieneDni: !!s.propietarioDniEnc,
         altaManual: false,

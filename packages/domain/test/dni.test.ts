@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { contieneDni, documentoValido, ocultarDnis, resolverDni, taparDnis } from '../src/dni';
+import {
+  conservarTapado,
+  contieneDni,
+  documentoValido,
+  ocultarConocidos,
+  ocultarDnis,
+  resolverDni,
+  taparDnis,
+} from '../src/dni';
 
 describe('DNI y NIE en textos (specs/023)', () => {
   it.each([
@@ -60,6 +68,29 @@ describe('documentos conocidos y registros (specs/023)', () => {
     ['3f2504e0-4f89-41d3-9a0c-abc12345678d', '3f2504e0-4f89-41d3-9a0c-abc12345678d'],
     ['12345678-abcd-4000-8000-000000000000', '12345678-abcd-4000-8000-000000000000'],
   ])('taparDnis(%s)', (t, esperado) => expect(taparDnis(t)).toBe(esperado));
+});
+
+describe('ocultarConocidos: datos revisados (specs/023)', () => {
+  it.each([
+    ['Ana 12345678Z', 'Ana ****'],
+    ['Ana 12.345.678', 'Ana ****'], // el conocido, sin la letra
+    ['Ana 87654321X', 'Ana ****'], // otro DNI con letra
+    ['Receta 87654321', 'Receta 87654321'],
+    ['+34 699 111 222', '+34 699 111 222'],
+    ['chip 941000024680135', 'chip 941000024680135'],
+  ])('%s → %s', (t, esperado) => expect(ocultarConocidos(t, ['12345678Z'])).toBe(esperado));
+});
+
+describe('conservarTapado: la máscara sin tocar no pisa el texto guardado', () => {
+  const G = 'Ana 12345678Z y Luis 87654321X';
+  it.each([
+    ['sin tocar', 'Ana **** y Luis ****', G, G],
+    ['texto sin máscara', 'Ana y Luis', G, 'Ana y Luis'],
+    ['cambiado al principio', 'Eva **** y Luis ****', G, 'Eva **** y Luis ****'],
+    ['cambiado al final', 'Ana **** y Luis **** hoy', G, 'Ana **** y Luis **** hoy'],
+    ['sin nada guardado', 'Ana ****', null, 'Ana ****'],
+    ['las partes no se solapan', 'aba****ba', 'aba', 'aba****ba'],
+  ])('%s', (_n, recibido, guardado, esperado) => expect(conservarTapado(recibido, guardado)).toBe(esperado));
 });
 
 describe('documentoValido (D-07)', () => {

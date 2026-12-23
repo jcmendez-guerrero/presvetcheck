@@ -36,6 +36,8 @@ import {
   type SolicitudForzado,
   type StockPorCn,
   parseFraccion,
+  conservarTapado,
+  ocultarConocidos,
   ocultarDnis,
   taparDnis,
   resolverDni,
@@ -79,7 +81,29 @@ export function fechaOriginalValida(fecha: string | null, fechaEmision: string |
   return fecha !== null && fecha <= hoy && (fechaEmision === null || fecha >= fechaEmision);
 }
 
-/** La ficha ya dispensada se envía enmascarada: si vuelve la máscara sin tocar, se conserva el DNI guardado. */
+/** Recupera los textos que vuelven tapados y sin tocar. Las líneas se emparejan por su `orden`: se pueden quitar. */
+function recuperarTapados<T>(v: T, guardado: unknown): T {
+  if (typeof v === 'string') return conservarTapado(v, typeof guardado === 'string' ? guardado : null) as T;
+  if (Array.isArray(v)) {
+    const previos = (guardado ?? []) as { orden?: number }[];
+    return v.map((x) =>
+      recuperarTapados(
+        x,
+        previos.find((p) => p.orden === x.orden),
+      ),
+    ) as T;
+  }
+  if (v !== null && typeof v === 'object')
+    return Object.fromEntries(
+      Object.entries(v).map(([k, x]) => [
+        k,
+        recuperarTapados(x, (guardado as Record<string, unknown> | null | undefined)?.[k]),
+      ]),
+    ) as T;
+  return v;
+}
+
+/** La ficha ya dispensada se envía enmascarada: lo que vuelve tapado y sin tocar conserva lo guardado. */
 function conservarDni(
   entrada: RecetaConfirmada,
   anterior: RecetaConfirmada | null,
@@ -88,33 +112,36 @@ function conservarDni(
   if (!primeraDispensacionAt) return entrada;
   const guardado = anterior?.titular.dni ?? null;
   const dni = resolverDni(entrada.titular.dni, guardado, maskDni(guardado));
-  return { ...entrada, titular: { ...entrada.titular, dni } };
+  return recuperarTapados({ ...entrada, titular: { ...entrada.titular, dni } }, anterior);
 }
 
-/** Textos de la extracción sin documentos: los conocidos (leído o confirmado) y cualquier DNI o NIE que aparezca. */
-function sinDnis<T>(v: T, conocidos: (string | null)[]): T {
-  if (typeof v === 'string') return ocultarDnis(v, conocidos) as T;
-  if (Array.isArray(v)) return v.map((x) => sinDnis(x, conocidos)) as T;
-  if (v !== null && typeof v === 'object')
-    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sinDnis(x, conocidos)])) as T;
+/** Aplica `limpiar` a todos los textos. */
+function sinDnis<T>(v: T, limpiar: (texto: string) => string): T {
+  if (typeof v === 'string') return limpiar(v) as T;
+  if (Array.isArray(v)) return v.map((x) => sinDnis(x, limpiar)) as T;
+  if (v !== null && typeof v === 'object' && !(v instanceof Date))
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sinDnis(x, limpiar)])) as T;
   return v;
 }
 
 /**
- * Ficha que se enseña en pantalla: desde la primera dispensación el DNI va enmascarado para todos (specs/023).
+ * Ficha que se enseña en pantalla: desde la primera dispensación el DNI va enmascarado para todos (specs/023), también
+ * si quedó escrito en otro campo. En lo leído por OCR se tapa además cualquier número que pueda ser un DNI sin letra.
  * `RecetasService.obtener` sigue dando el dato real porque la dispensación lo necesita.
  */
 export function enmascararFicha(f: Awaited<ReturnType<RecetasService['obtener']>>): typeof f {
   if (!f.primeraDispensacionAt) return f;
-  const titularSinDni = (c: RecetaConfirmada | null) =>
-    c && { ...c, titular: { ...c.titular, dni: maskDni(c.titular.dni) } };
+  const conMascara = (limpia: RecetaConfirmada | null, original: RecetaConfirmada | null) =>
+    limpia && { ...limpia, titular: { ...limpia.titular, dni: maskDni(original?.titular.dni ?? null) } };
   const leido = String(f.extraccion?.receta.titularDni?.valor ?? '');
   const conocidos = [leido, f.confirmacion?.titular.dni ?? null, f.extraido?.titular.dni ?? null];
+  const deOcr = (t: string) => ocultarDnis(t, conocidos);
+  const ficha = sinDnis(f, (t) => ocultarConocidos(t, conocidos));
   return {
-    ...f,
-    confirmacion: titularSinDni(f.confirmacion),
-    extraido: titularSinDni(f.extraido),
-    extraccion: sinDnis(f.extraccion, conocidos),
+    ...ficha,
+    confirmacion: conMascara(ficha.confirmacion, f.confirmacion),
+    extraido: conMascara(sinDnis(f.extraido, deOcr), f.extraido),
+    extraccion: sinDnis(f.extraccion, deOcr),
   };
 }
 

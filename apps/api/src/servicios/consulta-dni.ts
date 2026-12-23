@@ -1,7 +1,15 @@
 import { and, desc, eq, gte, inArray, lt } from 'drizzle-orm';
 import { appendAudit, auditEvent, usuario } from '@mmx/db';
 import { contieneDni } from '@mmx/domain';
-import { RegistrosService, aCsv, aXlsx, rangoMadrid, tablaTodasSalidas, type Salida } from '@mmx/reports';
+import {
+  ILEGIBLE,
+  RegistrosService,
+  aCsv,
+  aXlsx,
+  rangoMadrid,
+  tablaTodasSalidas,
+  type Salida,
+} from '@mmx/reports';
 import {
   ACCIONES_DNI,
   DomainError,
@@ -171,14 +179,18 @@ export class ConsultaDniService {
     };
   }
 
+  /** Salidas que cumplen los filtros. Si un DNI de ellas no se puede leer, no se entrega una lista incompleta. */
   private async salidas(f: FiltrosDni): Promise<Salida[]> {
     const lote = f.lote?.toUpperCase();
     // Sin el 7.º dígito (de control): el mismo medicamento puede constar con 6 o con 7.
     const cn = f.cn?.slice(0, 6);
     const todas = await this.reg.salidas(f.desde, f.hasta, { incluirPropietario: true, dniCompleto: true });
-    return todas.filter(
+    const pedidas = todas.filter(
       (s) => (!cn || s.cn.slice(0, 6) === cn) && (!lote || s.lote.trim().toUpperCase() === lote),
     );
+    if (pedidas.some((s) => s.propietario?.dni === ILEGIBLE || s.dniRetira === ILEGIBLE))
+      throw new DomainError('DNI_ILEGIBLE');
+    return pedidas;
   }
 
   private apuntar(

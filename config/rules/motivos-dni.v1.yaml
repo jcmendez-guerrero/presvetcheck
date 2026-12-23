@@ -5,5 +5,6 @@ version: motivos-dni.v1
 motivos:
   - { codigo: INSPECCION_SANITARIA, texto: Requerimiento de la inspección o autoridad sanitaria }
   - { codigo: JUDICIAL_POLICIAL, texto: Requerimiento judicial o policial }
-  - { codigo: ACCESO_TITULAR, texto: Solicitud de acceso de la propia persona titular del dato }
+  - { codigo: ACCESO_TITULAR, texto: Solicitud de acceso o rectificación de la propia persona titular del dato }
+  - { codigo: ALERTA_SANITARIA, texto: Alerta sanitaria o retirada urgente de un lote }
   - { codigo: OTRA_OBLIGACION, texto: Otra obligación legal, exige_explicacion: true }
