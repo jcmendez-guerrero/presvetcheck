@@ -19,6 +19,7 @@ import { findUp, loadRules, secretoKeyVault, tokenPostgresEntra } from '@mmx/sha
 import {
   IndiceCatalogo,
   BandejaSiweb,
+  ContactosService,
   DemoSalesMovementsSource,
   NotConfiguredSalesMovementsSource,
   OutboxService,
@@ -29,6 +30,7 @@ import {
   VariantResolver,
   crearCatalogWriter,
   resolverAlmacen,
+  ultimaPruebaContactos,
   ultimaPruebaEscritura,
 } from '@mmx/siweb';
 import { politica, type AppDeps } from './deps';
@@ -93,7 +95,7 @@ export async function crearDeps(
   let ventas: AppDeps['ventas'] = new NotConfiguredSalesMovementsSource();
   const deps0 = { config, rules: { bundle: rules.bundle, files: rules.files } };
   if (tokenSiweb) {
-    const sc = new SiwebClient({ baseUrl: config.SIWEB_BASE_URL, token: tokenSiweb });
+    const sc = new SiwebClient({ baseUrl: config.SIWEB_BASE_URL, token: tokenSiweb, log });
     let almacen: number | null = null;
     const almacenId = async () =>
       (almacen ??= (
@@ -121,8 +123,19 @@ export async function crearDeps(
         datosProducto: config.SIWEB_PRODUCT_DATA_WRITE,
       }),
       stockActual: (id) => sc.stock(id),
-      proveedores: async () =>
-        (await sc.proveedores()).map((c) => c.nombre_empresa?.trim() ?? '').filter(Boolean),
+      proveedores: async (limite) =>
+        (await sc.proveedores(undefined, limite))
+          .map((c) => ({ id: c.id, nombre: c.nombre_empresa?.trim() ?? '' }))
+          .filter((c) => c.nombre),
+      contactos: new ContactosService(
+        db,
+        sc,
+        {
+          activo: config.SIWEB_CONTACTS_WRITE && config.SIWEB_STOCK_WRITE_MODE !== 'off',
+          pruebaSuperada: async () => (await ultimaPruebaContactos(db)) !== null,
+        },
+        { log: (m, x) => log(`${m} ${JSON.stringify(x ?? {})}`) },
+      ),
     };
     stock = new SiwebStockPort(resolver, new StockService(sc, almacenId), () => politica(deps0));
     // TODO(decision D-02b): validar con tickets reales que las líneas llevan el CN en el nombre.

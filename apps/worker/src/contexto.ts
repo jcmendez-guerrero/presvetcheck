@@ -14,6 +14,7 @@ import {
 import type { AppConfig, RulesBundle } from '@mmx/shared';
 import { loadRules, secretoKeyVault, tokenPostgresEntra } from '@mmx/shared/node';
 import {
+  ContactosService,
   NotConfiguredSalesMovementsSource,
   TicketsSalesMovementsSource,
   OutboxService,
@@ -21,6 +22,7 @@ import {
   StockService,
   VariantResolver,
   resolverAlmacen,
+  ultimaPruebaContactos,
   ultimaPruebaEscritura,
   type SalesMovementsSource,
 } from '@mmx/siweb';
@@ -38,6 +40,7 @@ export interface Contexto {
   siweb: {
     client: SiwebClient;
     outbox: OutboxService;
+    contactos: ContactosService;
     resolver: VariantResolver;
     stock: StockService;
     almacenId: () => Promise<number>;
@@ -88,6 +91,15 @@ export async function crearContexto(
           pruebaVigente: () => ultimaPruebaEscritura(handle.db),
           pruebaSalidaVigente: () => ultimaPruebaEscritura(handle.db, { conSalida: true }),
           costeProveedorBase: loadRules().bundle.precios.coste_proveedor_base,
+        },
+        { log: (m, d) => log(m, d) },
+      ),
+      contactos: new ContactosService(
+        handle.db,
+        client,
+        {
+          activo: config.SIWEB_CONTACTS_WRITE && config.SIWEB_STOCK_WRITE_MODE !== 'off',
+          pruebaSuperada: async () => (await ultimaPruebaContactos(handle.db)) !== null,
         },
         { log: (m, d) => log(m, d) },
       ),

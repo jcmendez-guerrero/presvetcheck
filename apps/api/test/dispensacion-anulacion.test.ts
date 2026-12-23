@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { auditEvent, conciliacion, dispensacion, receta, recetaLinea } from '@mmx/db';
+import { RegistrosService } from '@mmx/reports';
 import { api, confirmar, crearReceta, entorno, recetaCorrecta, type Entorno } from './entorno';
 
 let E: Entorno;
@@ -32,11 +33,11 @@ const anular = (id: string) =>
   });
 
 /** Receta evaluada de una línea con `envases` cajas de 570016. */
-async function recetaLista(envases: number) {
+async function recetaLista(envases: number, registroDiferido = false) {
   const id = await crearReceta(E.app);
   await confirmar(E.app, id, (r) => {
     const c = recetaCorrecta()(r);
-    return { ...c, lineas: c.lineas?.map((l) => ({ ...l, cantidadEnvases: envases })) };
+    return { ...c, registroDiferido, lineas: c.lineas?.map((l) => ({ ...l, cantidadEnvases: envases })) };
   });
   await api(E.app, 'dev-empleado', 'POST', `/api/recetas/${id}/evaluar`, {});
   return id;
@@ -71,6 +72,35 @@ describe('dispensación concurrente y anulación', () => {
     expect(r.status).toBe(409);
     expect(r.json.error.code).toBe('CONFLICTO');
     expect(await E.h.db.select().from(dispensacion).where(eq(dispensacion.recetaId, id))).toHaveLength(1);
+  });
+
+  it('un borrador no da por completo el registro pendiente de una receta entregada en parte (specs/027)', async () => {
+    const id = await recetaLista(2, true);
+    const r = await dispensar(id, [envase]);
+    expect(r.status).toBe(201);
+    expect((await estados(id)).receta).toBe('DISPENSADA_PARCIAL');
+    const guardar = async (comprobadoConOriginal: boolean) => {
+      const base = (await api(E.app, 'dev-empleado', 'GET', `/api/recetas/${id}`)).json.confirmacion;
+      return api(E.app, 'dev-empleado', 'PUT', `/api/recetas/${id}/confirmacion`, {
+        ...base,
+        comprobadoConOriginal,
+        registroDiferido: false,
+      });
+    };
+    const pendientes = async () =>
+      ((await api(E.app, 'dev-empleado', 'GET', '/api/pendientes')).json.registros as { id: string }[]).map(
+        (x) => x.id,
+      );
+    const registro = async () =>
+      (
+        await new RegistrosService(E.deps).salidas('2020-01-01', '2030-12-31', {
+          incluirPropietario: false,
+          dniCompleto: false,
+        })
+      ).find((s) => s.recetaId === id)?.registro;
+    expect((await guardar(false)).status).toBe(200);
+    expect(await pendientes()).toContain(id);
+    expect(await registro()).toBe('pendiente');
   });
 
   it('anular recalcula la línea y la receta: parcial, luego pendiente y editable', async () => {

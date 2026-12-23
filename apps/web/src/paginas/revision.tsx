@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Search, XCircle } from 'lucide-react';
-import type { RecetaConfirmadaInput } from '@mmx/shared';
+import type { AvisoContacto, RecetaConfirmadaInput } from '@mmx/shared';
 import { ApiError, api, get, post, put } from '../lib/api';
 import { CN, type Motivo } from '../lib/textos';
 import { ListaMotivos } from '../componentes/estado';
@@ -16,6 +16,9 @@ import { Boton, Campo, Cargando, Etiqueta, Info, Mensaje, Tarjeta } from '../com
 import { AYUDA } from '../lib/ayudas';
 import { useBusquedaMedicamentos } from '../lib/busqueda';
 import { dniNieValido } from '@mmx/domain';
+import { editar, type DatosVeterinario } from '../lib/ficha-veterinario';
+import { CampoDeVeterinario, FichaVeterinario } from '../componentes/ficha-veterinario';
+import { AvisosContacto } from '../componentes/avisos-contacto';
 
 type Linea = NonNullable<RecetaConfirmadaInput['lineas']>[number];
 interface RecetaApi {
@@ -87,6 +90,17 @@ const ESPECIES = [
   { id: 47, t: 'Pollos', prod: true },
 ];
 
+/** Guarda la revisión y devuelve los avisos sobre el veterinario y la clínica (specs/027). */
+const guardar = async (id: string, r: RecetaConfirmadaInput) =>
+  (await put<{ avisos?: AvisoContacto[] }>(`/api/recetas/${id}/confirmacion`, r)).avisos ?? [];
+
+/**
+ * El borrador nunca va marcado como comprobado: eso solo lo guarda el botón que confirma. Si no, un dato a medio
+ * escribir registraría al veterinario en Siweb360, donde no se puede borrar (specs/027).
+ */
+const guardarBorrador = (id: string, r: RecetaConfirmadaInput) =>
+  put(`/api/recetas/${id}/confirmacion`, { ...r, comprobadoConOriginal: false, registroDiferido: false });
+
 /** Pantalla de revisión obligatoria (SPEC §4.1.1.3, §8.3). */
 export function Revision() {
   const { id } = useParams({ from: '/recetas/$id/revision' });
@@ -103,6 +117,7 @@ export function Revision() {
   const [msg, setMsg] = useState<{ t: 'ok' | 'error'; m: string } | null>(null);
   const [faltan, setFaltan] = useState<Motivo[] | null>(null);
   const [comprobando, setComprobando] = useState(false);
+  const [avisos, setAvisos] = useState<AvisoContacto[]>([]);
   const plataformas = useQuery({
     queryKey: ['plataformas'],
     queryFn: () =>
@@ -135,18 +150,21 @@ export function Revision() {
 
   // Borrador en servidor: no se pierden datos al recargar ni al salir de la página (SPEC §8).
   const pendiente = useRef<RecetaConfirmadaInput | null>(null);
+  const enviando = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => {
     if (!r || !cambiado.current) return;
     pendiente.current = r;
     const t = setTimeout(() => {
+      // Vacío si entretanto se ha confirmado.
+      if (!pendiente.current) return;
       pendiente.current = null;
-      void put(`/api/recetas/${id}/confirmacion`, r).catch(() => {});
+      enviando.current = guardarBorrador(id, r).catch(() => {});
     }, 1000);
     return () => clearTimeout(t);
   }, [r, id]);
   useEffect(
     () => () => {
-      if (pendiente.current) void put(`/api/recetas/${id}/confirmacion`, pendiente.current).catch(() => {});
+      if (pendiente.current) void guardarBorrador(id, pendiente.current).catch(() => {});
     },
     [id],
   );
@@ -168,7 +186,11 @@ export function Revision() {
   const evaluar = async (continuar = false) => {
     setComprobando(true);
     try {
-      await put(`/api/recetas/${id}/confirmacion`, r);
+      // Un borrador que llegara después desharía la confirmación.
+      pendiente.current = null;
+      await enviando.current;
+      const nuevos = await guardar(id, r);
+      setAvisos(nuevos);
       if (!continuar) {
         const c = await post<{ incidencias: Motivo[] }>(`/api/recetas/${id}/comprobar`);
         if (c.incidencias.length) {
@@ -180,8 +202,14 @@ export function Revision() {
         }
       }
       setFaltan(null);
-      await nav({ to: '/recetas/$id/resultado', params: { id } });
+      await nav({
+        to: '/recetas/$id/resultado',
+        params: { id },
+        search: nuevos.length ? { avisos: nuevos.join(',') } : {},
+      });
     } catch (e) {
+      // Si no se ha podido confirmar, lo escrito se guarda como borrador al salir.
+      pendiente.current ??= r;
       setMsg({
         t: 'error',
         m: e instanceof ApiError ? `${e.message} ${JSON.stringify(e.detalles ?? '')}` : 'Error al guardar',
@@ -468,9 +496,10 @@ export function Revision() {
                 info={AYUDA.vetColegiado}
                 dudoso={dud('receta.veterinarioNumColegiado')}
                 value={v.numColegiado ?? ''}
-                onChange={(e) =>
-                  set((x) => ({ ...x, veterinario: { ...v, numColegiado: txt(e.target.value) } }))
-                }
+                onChange={(e) => {
+                  const num = txt(e.target.value);
+                  set((x) => ({ ...x, veterinario: editar(x.veterinario ?? {}, 'numColegiado', num) }));
+                }}
               />
             </div>
             <label className="mt-3 flex items-center gap-3">
@@ -624,6 +653,7 @@ export function Revision() {
               </span>
             </label>
             {msg && <Mensaje tipo={msg.t}>{msg.m}</Mensaje>}
+            <AvisosContacto avisos={avisos} />
             {faltan && (
               <div data-testid="faltan-datos" role="alert" className="mt-4 flex flex-col gap-2">
                 <p className="font-semibold text-noconforme">
@@ -653,9 +683,10 @@ export function Revision() {
               <Boton
                 variante="secundario"
                 onClick={() =>
-                  void put(`/api/recetas/${id}/confirmacion`, r).then(() =>
-                    setMsg({ t: 'ok', m: 'Borrador guardado' }),
-                  )
+                  void (enviando.current = guardarBorrador(id, r).then(
+                    () => setMsg({ t: 'ok', m: 'Borrador guardado' }),
+                    () => setMsg({ t: 'error', m: 'No se ha podido guardar el borrador' }),
+                  ))
                 }
               >
                 Guardar borrador
@@ -677,14 +708,19 @@ export function DatosRegistro({
   set,
   dud,
   soloLecturaCimavet = false,
+  numFijo = false,
 }: {
   r: RecetaConfirmadaInput;
   set: (f: (x: RecetaConfirmadaInput) => RecetaConfirmadaInput) => void;
   dud: (k: string) => boolean;
   /** Alta manual: principio activo, forma y concentración solo pueden venir de CIMAVet (specs/011). */
   soloLecturaCimavet?: boolean;
+  /** Registro posterior a la dispensación: el número de colegiado ya no cambia. */
+  numFijo?: boolean;
 }) {
   const v = r.veterinario ?? {};
+  const cambiarVet = (f: (v: DatosVeterinario) => DatosVeterinario) =>
+    set((x) => ({ ...x, veterinario: f(x.veterinario ?? {}) }));
   const txt = (s: string) => (s.trim() === '' ? null : s);
   const setLinea = (i: number, l: Partial<Linea>) =>
     set((x) => ({ ...x, lineas: (x.lineas ?? []).map((y, j) => (j === i ? { ...y, ...l } : y)) }));
@@ -705,38 +741,46 @@ export function DatosRegistro({
           value={v.nombre ?? ''}
           onChange={(e) => set((x) => ({ ...x, veterinario: { ...v, nombre: txt(e.target.value) } }))}
         />
-        <Campo
+        <CampoDeVeterinario
+          campo="colegio"
+          v={v}
+          cambiar={cambiarVet}
           etiqueta="Colegio (provincia)"
           info={AYUDA.vetColegio}
-          value={v.colegio ?? ''}
-          onChange={(e) => set((x) => ({ ...x, veterinario: { ...v, colegio: txt(e.target.value) } }))}
+          dudoso={dud('receta.veterinarioColegio') || !v.colegio}
+          ayuda={v.colegio ? undefined : 'Sin el colegio no se puede registrar al veterinario en Siweb360.'}
         />
-        <Campo
+        <CampoDeVeterinario
+          campo="telefono"
+          v={v}
+          cambiar={cambiarVet}
           etiqueta="Teléfono del veterinario"
           info={AYUDA.vetTelefono}
           dudoso={dud('receta.veterinarioTelefono')}
-          value={v.telefono ?? ''}
-          onChange={(e) => set((x) => ({ ...x, veterinario: { ...v, telefono: txt(e.target.value) } }))}
         />
-        <Campo
+        <CampoDeVeterinario
+          campo="email"
+          v={v}
+          cambiar={cambiarVet}
           etiqueta="Correo del veterinario"
           info={AYUDA.vetCorreo}
-          value={v.email ?? ''}
-          onChange={(e) => set((x) => ({ ...x, veterinario: { ...v, email: txt(e.target.value) } }))}
         />
-        <Campo
+        <CampoDeVeterinario
+          campo="clinica"
+          v={v}
+          cambiar={cambiarVet}
           etiqueta="Clínica"
           info={AYUDA.vetClinica}
-          value={v.clinica ?? ''}
-          onChange={(e) => set((x) => ({ ...x, veterinario: { ...v, clinica: txt(e.target.value) } }))}
         />
-        <Campo
+        <CampoDeVeterinario
+          campo="direccion"
+          v={v}
+          cambiar={cambiarVet}
           etiqueta="Dirección del veterinario o de la clínica"
           info={AYUDA.vetDireccion}
           dudoso={dud('receta.veterinarioDireccion')}
-          value={v.direccion ?? ''}
-          onChange={(e) => set((x) => ({ ...x, veterinario: { ...v, direccion: txt(e.target.value) } }))}
         />
+        <FichaVeterinario v={v} cambiar={cambiarVet} numFijo={numFijo} />
         <Campo
           etiqueta="Nombre del titular"
           info={AYUDA.titularNombre}

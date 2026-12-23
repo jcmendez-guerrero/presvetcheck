@@ -19,8 +19,9 @@ particular el entrenamiento de modelos personalizados de Document Intelligence. 
 funciona con entrada manual.
 
 ## Secretos en Key Vault (se cargan fuera de la plantilla)
+
 | Secreto | Uso |
-|---|---|
+| --- | --- |
 | `database-url` | `postgres://mmx_app_user:…@<fqdn>:5432/mmx?sslmode=require` |
 | `column-encryption-key` | Clave AES-256 (32 bytes en base64) de las columnas personales |
 | `siweb-token` | Token Bearer de Siweb360 |
@@ -38,15 +39,20 @@ exportación con DNI completo). La autenticación integrada de Container Apps es
 valida el principal (`AUTH_EASYAUTH=true`) o el Bearer.
 
 ## Jobs (cron en UTC)
+
 | Job | Cron UTC | Hora en Madrid (verano / invierno) |
-|---|---|---|
+| --- | --- | --- |
 | `cimavet-delta` | `30 4 * * *` | 06:30 / 05:30 |
 | `cimavet-full` | `0 1 * * 0` | domingo 03:00 / 02:00 |
 | `outbox-dispatcher` | `*/5 8-19 * * 1-6` | cada 5 min, 10:00–21:55 / 09:00–20:55 |
 | `sales-reconciliation` | `0 19 * * *` | 21:00 / 20:00 |
 | `weekly-reports` | `0 5 * * 1` | lunes 07:00 / 06:00 |
+| `siweb-contacts-reconciliation` | `30 5 * * 1` | lunes 07:30 / 06:30 |
 | `retention-sweep` | `0 2 1 * *` | día 1, 04:00 / 03:00 |
 | `nomenclator-import`, `db-migrate` | manual | — |
+
+El job de contactos se llama `siweb-contacts` en Azure: el nombre completo pasa de 32 caracteres. La CI actualiza la
+imagen de todos los jobs, así que hay que desplegar Bicep **antes** de fusionar un cambio que añada uno.
 
 La réplica caliente de la app (D-08) usa reglas KEDA `cron` con zona `Europe/Madrid`, así que no depende del
 cambio de hora: L–V 10:15–20:15 y S 10:15–14:15 con `minReplicas=1`; el resto, 0.

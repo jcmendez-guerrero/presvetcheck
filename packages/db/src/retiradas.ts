@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNull, lt, notExists, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, lt, ne, notExists, sql } from 'drizzle-orm';
 import type { DbOrTx } from './client';
 import {
   movimientoJustificacion,
@@ -16,6 +16,13 @@ import {
 
 /** Operación del outbox que da la salida de una línea de retirada (constitución 1.2.0). */
 export const OPERACION_RETIRADA = 'stock_adjustment_withdrawal';
+
+/**
+ * Alta o actualización de un veterinario o una clínica como proveedor (specs/027). Comparte la tabla `outbox`, pero
+ * tiene su propio despachador (`ContactosService`) y su propia pantalla: el resto de consultas usa `sinContactos`.
+ */
+export const OPERACION_CONTACTO = 'siweb_sincronizar_contacto';
+export const sinContactos = ne(outbox.operation, OPERACION_CONTACTO);
 
 export type EstadoLineaRetiradaSiweb = 'vinculada' | 'enviada' | 'pendiente' | 'en_plazo' | 'importada';
 
@@ -112,7 +119,7 @@ export async function enviosPorRevisar(db: DbOrTx): Promise<string[]> {
       and(eq(outbox.operation, OPERACION_RETIRADA), eq(retiradaLinea.id, outbox.entidadId)),
     )
     .leftJoin(retiradaAnulacion, eq(retiradaAnulacion.retiradaId, retiradaLinea.retiradaId))
-    .where(inArray(outbox.status, ['failed', 'needs_reconciliation']));
+    .where(and(inArray(outbox.status, ['failed', 'needs_reconciliation']), sinContactos));
   const conSalida = await lineasVinculadas(
     db,
     filas.flatMap((f) => f.lineaId ?? []),
