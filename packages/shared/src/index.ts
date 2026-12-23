@@ -20,6 +20,7 @@ export * from './notas-siweb';
 export * from './schemas/registros';
 export * from './schemas/trazabilidad';
 export * from './schemas/analisis';
+export * from './schemas/informe-anual';
 export * from './ayuda/preguntas-ejemplo';
 export * from './ayuda/secciones';
 export * from './recepciones';

@@ -231,6 +231,7 @@ describe('Los colores y tamaños salen de los tokens', () => {
   // El impreso es blanco y negro; el código QR necesita fondo blanco en los dos temas.
   const PERMITIDO: Record<string, string[]> = {
     'paginas/retirada-albaran.tsx': ['bg-white'],
+    'componentes/documento-informe-anual.tsx': ['bg-white'],
     'componentes/movil-pc.tsx': ['bg-white'],
   };
   const raiz = resolve(__dirname);

@@ -433,6 +433,49 @@ describe('movimientos de Siweb360 sin justificar (US3)', () => {
     expect(await filas('bajas')).toEqual([]);
   });
 
+  it('devolución de cliente: pide la dispensación y ofrece las suyas (specs/030)', async () => {
+    const { app, h } = await conSiweb();
+    const at = new Date('2026-10-20T09:00:00Z');
+    const [disp] = await h.db
+      .insert(dispensacion)
+      .values({
+        canal: 'presencial',
+        conReceta: false,
+        metodoCaptura: 'manual',
+        cn: '999930',
+        nombreFarmaco: 'X',
+        lote: 'DV-1',
+        unidades: 1,
+        empleado: 'dev-empleado',
+        fechaVenta: new Date('2026-10-19T09:00:00Z'),
+      })
+      .returning();
+    await h.db.insert(siwebMovimiento).values({
+      id: 935001,
+      variantId: 1,
+      cn: '999930',
+      quantity: 1,
+      reason: 'manual',
+      createdAtSiweb: at,
+      leidoAt: at,
+    });
+    const url = '/api/movimientos-siweb/935001';
+    expect((await api(app, null, 'GET', `${url}/dispensaciones`)).status).toBe(401);
+    const l = await api(app, 'dev-empleado', 'GET', `${url}/dispensaciones`);
+    expect(l.json).toEqual({
+      dispensaciones: [{ id: disp!.id, fecha: '2026-10-19', lote: 'DV-1', unidades: 1, anulada: false }],
+    });
+    const body = { tipo: 'MOTIVO', motivo: 'DEVOLUCION_CLIENTE', nota: 'Se entregó otro' };
+    const mal = await api(app, 'dev-empleado', 'POST', `${url}/justificar`, body);
+    expect([mal.status, mal.json.error.code]).toEqual([422, 'DEVOLUCION_CLIENTE_SIN_DISPENSACION']);
+    const ok = await api(app, 'dev-empleado', 'POST', `${url}/justificar`, {
+      ...body,
+      errorDispensacion: true,
+      dispensacionId: disp!.id,
+    });
+    expect(ok.status).toBe(200);
+  });
+
   it('sin fecha de corte la bandeja está vacía', async () => {
     const { app } = await conSiweb({ ENTRY_CUTOVER_DATE: '' });
     const r = await api(app, 'dev-empleado', 'GET', '/api/movimientos-siweb');

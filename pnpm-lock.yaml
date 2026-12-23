@@ -373,6 +373,9 @@ importers:
       '@mmx/db':
         specifier: workspace:*
         version: link:../db
+      '@mmx/domain':
+        specifier: workspace:*
+        version: link:../domain
       '@mmx/shared':
         specifier: workspace:*
         version: link:../shared

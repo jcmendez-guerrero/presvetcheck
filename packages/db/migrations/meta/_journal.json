@@ -204,6 +204,13 @@
       "when": 1795200000000,
       "tag": "0028_contactos_veterinarios",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1795500000000,
+      "tag": "0031_informe_anual",
+      "breakpoints": true
     }
   ]
 }

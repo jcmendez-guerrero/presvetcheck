@@ -114,6 +114,8 @@ export const AYUDA_RETIRADA = {
   nota: 'Explica el motivo de la retirada. Es obligatoria cuando el motivo es «Otro».',
   proveedor:
     'Proveedor del que vino el lote. Se proponen los del registro de entradas; si no figura, escríbelo. Obligatorio en una devolución al proveedor.',
+  devueltoPorCliente:
+    'Márcalo si ya registraste su devolución, para que no cuente dos veces en el informe anual.',
   actualizarStock:
     'Al confirmar, da de baja estas unidades en el stock de Siweb360 (si la escritura de retiradas está activada). Desmárcala si ya las has dado de baja a mano.',
 } as const;

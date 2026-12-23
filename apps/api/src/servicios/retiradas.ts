@@ -9,12 +9,15 @@ import {
   entradaImportada,
   estadosLineasRetirada,
   importacion,
+  dispensacion,
+  movimientoJustificacion,
   outbox,
   recepcion,
   recepcionLinea,
   retirada,
   retiradaAnulacion,
   retiradaLinea,
+  siwebMovimiento,
   unidadesVinculadas,
   type DbOrTx,
 } from '@mmx/db';
@@ -80,6 +83,7 @@ export interface LineaPreparada {
   proveedorTexto: string | null;
   origenDatos: 'entradas' | 'manual';
   actualizarStock: boolean;
+  devueltoPorCliente: boolean;
   avisoStock: AvisoStockRetirada | null;
   stockLeido: number | null;
 }
@@ -243,6 +247,7 @@ export class RetiradasService {
         proveedorTexto: prov && 'texto' in prov ? prov.texto.trim() : null,
         origenDatos: conocido && conocido.caducidad === caducidad ? 'entradas' : 'manual',
         actualizarStock: l.actualizarStock,
+        devueltoPorCliente: l.devueltoPorCliente,
         avisoStock: !o.conStock
           ? null
           : lecturas === null
@@ -254,6 +259,65 @@ export class RetiradasService {
       });
     }
     return r;
+  }
+
+  /**
+   * Posiciones de las líneas «Lo devolvió un cliente» sin una devolución confirmada, de ese medicamento y lote, que las
+   * cubra y no se haya retirado ya (specs/030). Si Siweb360 no dio el lote, vale el de la dispensación.
+   */
+  async devolucionesSinCubrir(
+    lineas: { cn: string; lote: string; unidades: number; devueltoPorCliente: boolean }[],
+    db: DbOrTx = this.d.db,
+  ): Promise<Set<number>> {
+    const cns = [...new Set(lineas.filter((l) => l.devueltoPorCliente).map((l) => l.cn))];
+    const sinCubrir = new Set<number>();
+    if (!cns.length) return sinCubrir;
+    const cnMov = sql<string>`left(trim(${siwebMovimiento.cn}), 6)`;
+    const [devueltas, retiradas] = await Promise.all([
+      db
+        .select({
+          cn: cnMov,
+          lote: sql<
+            string | null
+          >`coalesce(nullif(trim(${siwebMovimiento.batchNumber}), ''), ${dispensacion.lote})`,
+          unidades: siwebMovimiento.quantity,
+        })
+        .from(movimientoJustificacion)
+        .innerJoin(siwebMovimiento, eq(siwebMovimiento.id, movimientoJustificacion.movimientoId))
+        .leftJoin(dispensacion, eq(dispensacion.id, movimientoJustificacion.dispensacionId))
+        .where(
+          and(
+            eq(movimientoJustificacion.tipo, 'MOTIVO'),
+            eq(movimientoJustificacion.motivo, 'DEVOLUCION_CLIENTE'),
+            inArray(cnMov, cns),
+            sql`not exists (select 1 from movimiento_justificacion s where s.sustituye_a = ${movimientoJustificacion.id})`,
+          ),
+        ),
+      db
+        .select({ cn: retiradaLinea.cn, lote: retiradaLinea.lote, unidades: retiradaLinea.unidades })
+        .from(retiradaLinea)
+        .leftJoin(retiradaAnulacion, eq(retiradaAnulacion.retiradaId, retiradaLinea.retiradaId))
+        .where(
+          and(
+            eq(retiradaLinea.devueltoPorCliente, true),
+            inArray(retiradaLinea.cn, cns),
+            isNull(retiradaAnulacion.id),
+          ),
+        ),
+    ]);
+    const quedan = new Map<string, number>();
+    const sumar = (x: { cn: string; lote: string | null; unidades: number }, signo: 1 | -1) => {
+      const k = `${x.cn}|${claveLote(x.lote ?? '')}`;
+      const n = (quedan.get(k) ?? 0) + signo * x.unidades;
+      quedan.set(k, n);
+      return n;
+    };
+    for (const x of devueltas) sumar(x, 1);
+    for (const x of retiradas) sumar(x, -1);
+    lineas.forEach((l, i) => {
+      if (l.devueltoPorCliente && sumar(l, -1) < 0) sinCubrir.add(i);
+    });
+    return sinCubrir;
   }
 
   /**
@@ -272,6 +336,9 @@ export class RetiradasService {
     },
   ): Promise<{ id: string; numero: string; lineaIds: string[] }> {
     await tx.execute(sql`select pg_advisory_xact_lock(${BLOQUEO_NUMERACION})`);
+    // Con el bloqueo: dos retiradas a la vez no usan la misma devolución.
+    if ((await this.devolucionesSinCubrir(a.lineas, tx)).size)
+      throw new DomainError('DEVOLUCION_CLIENTE_NO_ENCONTRADA');
     // El año en que se confirma o importa, no el de la fecha de la retirada (spec, Assumptions).
     const anio = Number(diaMadrid(a.ahora).slice(0, 4));
     const [ult] = await tx
@@ -347,6 +414,7 @@ export class RetiradasService {
             unidades: l.unidades,
             motivo: l.motivo,
             actualizarStock: l.actualizarStock,
+            devueltoPorCliente: l.devueltoPorCliente,
             avisoStock: l.avisoStock,
           })),
           escrituraStock,

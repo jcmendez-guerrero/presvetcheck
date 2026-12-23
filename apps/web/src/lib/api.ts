@@ -135,3 +135,4 @@ export async function descargar(url: string, nombre: string) {
 export const get = <T>(u: string, signal?: AbortSignal) => api<T>('GET', u, undefined, signal);
 export const post = <T>(u: string, b?: unknown) => api<T>('POST', u, b ?? {});
 export const put = <T>(u: string, b: unknown) => api<T>('PUT', u, b);
+export const patch = <T>(u: string, b: unknown) => api<T>('PATCH', u, b);

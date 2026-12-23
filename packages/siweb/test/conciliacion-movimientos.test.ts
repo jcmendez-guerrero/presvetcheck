@@ -24,6 +24,7 @@ import { SiwebClient } from '../src/client';
 import { OutboxService } from '../src/outbox';
 import {
   conciliarMovimientosDia,
+  dispensacionesDevolucion,
   justificarMovimiento,
   listarMovimientos,
 } from '../src/conciliacion-movimientos';
@@ -248,6 +249,124 @@ describe('conciliación nocturna de movimientos de Siweb360 (specs/011, US3)', (
       .where(eq(recepcion.id, l!.recepcionId));
     await vincular(lineaId);
     expect(await listarMovimientos(h.db, { corte: CORTE, estado: 'sin_justificar' })).toEqual([]);
+  });
+});
+
+describe('devolución de cliente (specs/030)', () => {
+  const CN = '999930';
+  const dev = (id: number, o: Record<string, unknown> = {}, motivo = 'DEVOLUCION_CLIENTE') =>
+    justificarMovimiento(
+      h.db,
+      id,
+      { tipo: 'MOTIVO', motivo, nota: 'Se entregó otro medicamento', ...o } as Parameters<
+        typeof justificarMovimiento
+      >[2],
+      'dev-empleado',
+      AHORA,
+    );
+  const vale = { errorDispensacion: true };
+  const d: Record<string, string> = {};
+
+  beforeAll(async () => {
+    const disp = {
+      canal: 'presencial',
+      conReceta: false,
+      cn: CN,
+      nombreFarmaco: 'X',
+      lote: 'DV-1',
+      unidades: 2,
+      metodoCaptura: 'manual',
+      empleado: 'dev-empleado',
+      fechaVenta: new Date('2026-05-10T10:00:00Z'),
+    };
+    const poner = async (clave: string, o: Partial<typeof dispensacion.$inferInsert> = {}) => {
+      const [x] = await h.db
+        .insert(dispensacion)
+        .values({ ...disp, ...o })
+        .returning();
+      d[clave] = x!.id;
+    };
+    await poner('dos');
+    await poner('fraccion', { unidades: 0, unidadesForma: 10 });
+    await poner('anulada', { unidades: 1 });
+    await poner('anulacion', { unidades: 1, anulaDispensacionId: d.anulada! });
+    await poner('otroCn', { cn: '999931' });
+    await poner('otroLote', { lote: 'DV-2' });
+    await poner('posterior', { fechaVenta: new Date('2026-05-21T10:00:00Z') });
+    const mov = {
+      variantId: 1,
+      cn: CN,
+      quantity: 1,
+      reason: 'manual',
+      batchNumber: ' dv-1',
+      createdAtSiweb: new Date('2026-05-20T10:00:00Z'),
+      leidoAt: AHORA,
+    };
+    await h.db.insert(siwebMovimiento).values([
+      { ...mov, id: 81001 },
+      { ...mov, id: 81002, quantity: 2 },
+      { ...mov, id: 81003 },
+      { ...mov, id: 81004, batchNumber: null },
+      { ...mov, id: 81005 },
+    ]);
+  });
+
+  it('exige confirmar el error y una dispensación o su fecha, solo una', async () => {
+    for (const o of [
+      {},
+      vale,
+      { dispensacionId: d.dos },
+      { ...vale, dispensacionId: d.dos, dispensadaEl: '2026-05-01' },
+    ])
+      await expect(dev(81001, o)).rejects.toMatchObject({ code: 'DEVOLUCION_CLIENTE_SIN_DISPENSACION' });
+  });
+
+  it('ofrece las del medicamento y lote anteriores a la devolución, también anuladas, sin datos del titular', async () => {
+    const lista = await dispensacionesDevolucion(h.db, 81001);
+    expect(new Map(lista.map((x) => [x.id, [x.unidades, x.anulada]]))).toEqual(
+      new Map([
+        [d.dos, [2, false]],
+        [d.fraccion, [1, false]],
+        [d.anulada, [1, true]],
+      ]),
+    );
+    expect(Object.keys(lista[0]!).sort()).toEqual(['anulada', 'fecha', 'id', 'lote', 'unidades']);
+    // Sin lote en Siweb360, las de cualquier lote.
+    expect((await dispensacionesDevolucion(h.db, 81004)).map((x) => x.id)).toContain(d.otroLote);
+  });
+
+  it.each(['otroCn', 'otroLote', 'posterior', 'anulacion'])('rechaza la dispensación «%s»', async (clave) => {
+    await expect(dev(81001, { ...vale, dispensacionId: d[clave] })).rejects.toMatchObject({
+      code: 'CONFLICTO',
+    });
+  });
+
+  it('rechaza una fecha posterior a la devolución', async () => {
+    await expect(dev(81001, { ...vale, dispensadaEl: '2026-05-21' })).rejects.toMatchObject({
+      code: 'VALIDACION',
+    });
+  });
+
+  it('no se devuelve más de lo entregado, sumando lo ya devuelto', async () => {
+    const j = await dev(81001, { ...vale, dispensacionId: d.dos });
+    expect(j).toMatchObject({ dispensacionId: d.dos, dispensadaEl: null });
+    await expect(dev(81002, { ...vale, dispensacionId: d.dos })).rejects.toMatchObject({ code: 'CONFLICTO' });
+    await dev(81003, { ...vale, dispensacionId: d.dos });
+    await expect(dev(81005, { ...vale, dispensacionId: d.dos })).rejects.toMatchObject({ code: 'CONFLICTO' });
+    // Volver a confirmar la misma devolución no la suma dos veces; sustituirla libera su unidad.
+    await dev(81003, { ...vale, dispensacionId: d.dos });
+    await dev(81003, {}, 'OTRO');
+    await dev(81005, { ...vale, dispensacionId: d.dos });
+  });
+
+  it('una fracción admite una caja, y se guarda la fecha si es anterior a la app', async () => {
+    await expect(dev(81002, { ...vale, dispensacionId: d.fraccion })).rejects.toMatchObject({
+      code: 'CONFLICTO',
+    });
+    expect(await dev(81002, { ...vale, dispensadaEl: '2025-12-31' })).toMatchObject({
+      dispensacionId: null,
+      dispensadaEl: '2025-12-31',
+    });
   });
 });
 

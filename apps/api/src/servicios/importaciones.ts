@@ -18,7 +18,13 @@ import {
   type RetiradaImportada,
 } from '@mmx/reports';
 import { aplicarDatosCimavet, datosCimavetImportacion, llevaMarca } from '@mmx/cimavet';
-import { DomainError, LineaRetiradaBody, normalizeText, type ProveedorRetirada } from '@mmx/shared';
+import {
+  DomainError,
+  LineaRetiradaBody,
+  normalizeText,
+  textoError,
+  type ProveedorRetirada,
+} from '@mmx/shared';
 import { ahoraDe, type AppDeps } from '../deps';
 import type { ContextoPeticion } from './recetas';
 import { RetiradasService } from './retiradas';
@@ -170,6 +176,7 @@ export class ImportacionesService {
         ...(f.nota ? { nota: f.nota } : {}),
         proveedor,
         actualizarStock: false,
+        devueltoPorCliente: f.devueltoPorCliente,
       });
       if (!m.length && !linea.success)
         m.push(...linea.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`));
@@ -180,7 +187,10 @@ export class ImportacionesService {
       if (av.length) avisos.push({ fila: f.fila, mensajes: av });
       out.push({ fila: f.fila, fecha: f.fecha, proveedor: nombre, linea: linea.data });
     }
-    return { filas: out, errores, avisos };
+    const sinCubrir = await svc.devolucionesSinCubrir(out.map((x) => x.linea));
+    for (const i of sinCubrir)
+      errores.push({ fila: out[i]!.fila, mensajes: [textoError('DEVOLUCION_CLIENTE_NO_ENCONTRADA')] });
+    return { filas: out.filter((_, i) => !sinCubrir.has(i)), errores, avisos };
   }
 
   private async hoja(fichero: { nombre: string; bytes: Uint8Array }) {

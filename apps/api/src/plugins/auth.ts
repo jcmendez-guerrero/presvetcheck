@@ -158,4 +158,6 @@ export const ROLES = {
   altaManual: ['veterinaria_responsable'] as Rol[],
   /** Panel de análisis (specs/026). */
   analisis: ['veterinaria_responsable', 'admin'] as Rol[],
+  /** Informe anual de existencias (specs/030). */
+  informeAnual: ['veterinaria_responsable', 'admin'] as Rol[],
 };

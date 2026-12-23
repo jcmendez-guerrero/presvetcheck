@@ -51,6 +51,8 @@ export const retiradaLinea = pgTable(
     /** entradas | manual */
     origenDatos: text().notNull(),
     actualizarStock: boolean().notNull(),
+    /** Lo devolvió un cliente y su devolución ya consta: no cuenta otra vez en el informe anual (specs/030). */
+    devueltoPorCliente: boolean().notNull().default(false),
     /** STOCK_INSUFICIENTE | STOCK_NO_CONSULTADO */
     avisoStock: text(),
     stockLeido: integer(),

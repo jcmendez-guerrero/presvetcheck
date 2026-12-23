@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { Link } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, descargar, get, post } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -6,12 +7,13 @@ import type { Tabla } from '../lib/registros-tabla';
 import { hoyIso } from '../lib/textos';
 import { Pagina } from '../componentes/layout';
 import { TablaRegistro } from '../componentes/tabla-registro';
-import { Boton, Campo, Etiqueta, Mensaje, Tarjeta } from '../componentes/ui';
+import { Boton, Campo, Etiqueta, Mensaje, Tarjeta, claseBoton } from '../componentes/ui';
 
 const SIN_OCULTAS: string[] = [];
 
 /** Registros y exportación de salidas A/B/C, entradas y psicótropos (SPEC §4.8, §8.10). */
 export function Registros() {
+  const { tiene } = useAuth();
   const inicioMes = `${hoyIso().slice(0, 8)}01`;
   const [f, setF] = useState({
     desde: inicioMes,
@@ -43,7 +45,16 @@ export function Registros() {
     }
   };
   return (
-    <Pagina titulo="Registros y reportes">
+    <Pagina
+      titulo="Registros y reportes"
+      acciones={
+        tiene('veterinaria_responsable', 'admin') && (
+          <Link to="/informe-anual" className={claseBoton('secundario')}>
+            Informe anual
+          </Link>
+        )
+      }
+    >
       <Tarjeta>
         <div className="grid gap-3 sm:grid-cols-4">
           <Campo
@@ -223,6 +234,7 @@ const PLANTILLAS = {
     'PROVEEDOR',
     'REFERENCIA ALERTA',
     'NOTA',
+    'LO DEVOLVIÓ UN CLIENTE',
   ],
 };
 type TipoImportacion = keyof typeof PLANTILLAS;

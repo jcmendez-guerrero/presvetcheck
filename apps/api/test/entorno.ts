@@ -232,7 +232,7 @@ type Usuario = 'dev-empleado' | 'dev-veterinaria' | 'dev-admin' | null;
 export async function api(
   app: FastifyInstance,
   u: Usuario,
-  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   url: string,
   body?: unknown,
   extra: { mfa?: boolean } = {},
