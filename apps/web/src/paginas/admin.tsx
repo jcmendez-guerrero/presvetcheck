@@ -436,6 +436,75 @@ interface EstadoStockDto {
   pruebaSalidaVigente: boolean;
   outbox: { pendientes: number; fallidos: number; enRevision: number };
   movimientosSinJustificar: number;
+  contactos: { activo: boolean; ultimaPrueba: { at: string } | null };
+}
+
+/** Prueba de contactos de Siweb360 (specs/027): paso previo a encender el alta de veterinarios y clínicas. */
+export function ContactosSiweb({ estado }: { estado: EstadoStockDto['contactos'] | undefined }) {
+  const [confirma, setConfirma] = useState(false);
+  const [r, setR] = useState<{
+    ok: boolean;
+    notasOk: boolean;
+    tipoRelacion: string | null;
+    tiposRelacion: string[] | null;
+  } | null>(null);
+  const { run, aviso } = useAccion();
+  return (
+    <Tarjeta
+      titulo="Veterinarios y clínicas en Siweb360"
+      subtitulo="La prueba crea un contacto llamado TEST-PRESVETCHECK, o reutiliza el que ya haya, y comprueba que se guarda bien."
+    >
+      {estado && (
+        <dl className="mb-3 grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2">
+          <dt className="font-medium">Alta de veterinarios y clínicas</dt>
+          <dd>{estado.activo ? 'Encendida' : 'Apagada: no se envía ninguno a Siweb360'}</dd>
+          <dt className="font-medium">Última prueba superada</dt>
+          <dd>{estado.ultimaPrueba ? fecha(estado.ultimaPrueba.at) : 'Ninguna'}</dd>
+        </dl>
+      )}
+      {estado?.activo && !estado.ultimaPrueba && (
+        <Mensaje tipo="aviso">Falta la prueba de contactos. Hasta hacerla no se envía ninguno.</Mensaje>
+      )}
+      <label className="my-3 flex min-h-11 items-center gap-3">
+        <input
+          type="checkbox"
+          className="h-6 w-6"
+          checked={confirma}
+          onChange={(e) => setConfirma(e.target.checked)}
+        />
+        Entiendo que el contacto de prueba se queda en Siweb360: desde la app no se puede borrar
+      </label>
+      <Boton
+        disabled={!confirma}
+        onClick={() =>
+          void run(
+            async () => setR(await post('/api/admin/siweb/prueba-contactos')),
+            'Prueba de contactos terminada',
+          )
+        }
+      >
+        Probar los contactos
+      </Boton>
+      {r && (
+        <Mensaje tipo={r.ok ? 'ok' : 'error'}>
+          {r.ok
+            ? 'Prueba superada: el contacto queda como proveedor.'
+            : r.tipoRelacion !== 'Proveedor'
+              ? 'El contacto no queda como proveedor. No enciendas el alta y avisa a soporte.'
+              : 'Las notas no se leen igual que se escribieron. No enciendas el alta y avisa a soporte.'}
+          {r.ok && !r.notasOk && ' Siweb360 no devuelve las notas: habrá que revisarlas a mano.'}
+          {r.tiposRelacion?.includes('Cliente') &&
+            ' En su ficha, Siweb360 lo sigue marcando también como cliente.'}
+        </Mensaje>
+      )}
+      {aviso}
+      <p className="mt-3">
+        <Link to="/contactos" className="font-semibold text-marca underline">
+          Abrir veterinarios y clínicas
+        </Link>
+      </p>
+    </Tarjeta>
+  );
 }
 
 /** Escritura de stock en Siweb360 (specs/011): estado y prueba de escritura previa a encenderla. */
@@ -552,6 +621,7 @@ function StockSiweb() {
         )}
         {aviso}
       </Tarjeta>
+      <ContactosSiweb estado={e?.contactos} />
     </div>
   );
 }

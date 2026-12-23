@@ -6,6 +6,7 @@ import type { AppConfig, ContextoLineaDto, RulesBundle } from '@mmx/shared';
 import type { LoadedRuleFile } from '@mmx/shared/node';
 import type {
   BandejaSiweb,
+  ContactosService,
   OutboxService,
   SalesMovementsSource,
   SiwebCatalogWriter,
@@ -36,8 +37,10 @@ export interface AppDeps {
     catalogo: SiwebCatalogWriter;
     outbox: OutboxService;
     stockActual: (variantId: number) => Promise<unknown>;
-    /** Nombres de los proveedores dados de alta en Siweb360 (para proponer el distribuidor). */
-    proveedores: () => Promise<string[]>;
+    /** Proveedores dados de alta en Siweb360, para proponer el distribuidor. */
+    proveedores: (limite: number) => Promise<{ id: number; nombre: string }[]>;
+    /** Veterinarios y clínicas como proveedores (specs/027). */
+    contactos?: ContactosService;
   } | null;
   /**
    * Movimientos de venta (tickets del TPV) para conciliar las salidas: Siweb360, tickets simulados en la demo

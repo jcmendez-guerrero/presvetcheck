@@ -20,6 +20,7 @@ const RUTAS: [string, string?][] = [
   ['/ayuda'],
   ['/movil'],
   ['/recetas/manual/nueva', 'dev-veterinaria'],
+  ['/contactos', 'dev-admin'],
   ['/admin', 'dev-admin'],
 ];
 /** Pantallas que destacan una sola acción principal (FR-014). */

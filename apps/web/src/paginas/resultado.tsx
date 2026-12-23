@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from '@tanstack/react-router';
+import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Repeat, Search } from 'lucide-react';
 import type { CodigoIncidencia, RespuestaCompararMedicamentos } from '@mmx/shared';
@@ -14,6 +14,7 @@ import { ModalForzado } from '../componentes/forzado';
 import { EstadoBusqueda, ListaResultados } from '../componentes/estado-busqueda';
 import { Pagina } from '../componentes/layout';
 import { RelacionarSiweb } from '../componentes/relacionar-siweb';
+import { AvisosContacto } from '../componentes/avisos-contacto';
 import { ConReceta } from '../componentes/visor-receta';
 import { ACCIONES_FIJAS, Boton, Cargando, Dialogo, Mensaje, Tarjeta } from '../componentes/ui';
 import { BotonPreguntarLinea, TablaComparativaCriterios } from '../componentes/asistente';
@@ -21,6 +22,7 @@ import { BotonPreguntarLinea, TablaComparativaCriterios } from '../componentes/a
 /** Resultado por línea (SPEC §8.4): estado con icono y texto, motivos legibles y acción principal. */
 export function Resultado() {
   const { id } = useParams({ from: '/recetas/$id/resultado' });
+  const { avisos } = useSearch({ from: '/recetas/$id/resultado' });
   const q = useQuery({
     queryKey: ['evaluacion', id],
     queryFn: () => post<Evaluacion>(`/api/recetas/${id}/evaluar`),
@@ -58,6 +60,7 @@ export function Resultado() {
         {e.resumen && <EstadoDecision decision={e.resumen} grande />}
         {e.validez && <span>Válida hasta el {fecha(e.validez.efectiva)}</span>}
       </div>
+      <AvisosContacto avisos={avisos?.split(',') ?? []} />
       <ConReceta recetaId={id}>
         {e.lineas.map((l) => (
           <TarjetaLinea

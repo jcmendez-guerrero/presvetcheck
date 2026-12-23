@@ -82,6 +82,27 @@ function titularDeReceta(conf: unknown, c: ColumnCipher, dniCompleto: boolean): 
   return Object.values(out).some(Boolean) ? out : null;
 }
 
+/**
+ * Datos del veterinario que constan en la receta (specs/027): su ficha cambia con el tiempo, la receta no. Lo
+ * rellenado desde la ficha (`deFicha`) no consta en el documento y sale vacío.
+ */
+function veterinarioDeReceta(
+  conf: unknown,
+  ficha: typeof veterinario.$inferSelect | null,
+): Pick<Salida, 'veterinario' | 'numColegiado' | 'clinica' | 'direccionVeterinario'> {
+  const v = conf
+    ? ((conf as { veterinario?: Record<string, unknown> }).veterinario ?? {})
+    : ((ficha ?? {}) as Record<string, unknown>);
+  const deFicha = Array.isArray(v.deFicha) ? v.deFicha : [];
+  const dato = (k: string) => (deFicha.includes(k) ? null : ((v[k] as string | null | undefined) ?? null));
+  return {
+    veterinario: dato('nombre'),
+    numColegiado: dato('numColegiado'),
+    clinica: dato('clinica'),
+    direccionVeterinario: dato('direccion'),
+  };
+}
+
 /** Limita una consulta a unos medicamentos (specs/022). Sin `cns`, todos. */
 export interface FiltroRegistros {
   /** Códigos nacionales de seis cifras. */
@@ -250,6 +271,7 @@ export class RegistrosService {
     const c = this.d.cipher;
     const propias: Salida[] = filas.map(({ d, r, v, p, pl, s, cc }) => {
       const dni = p ? c.decrypt(p.dniEnc) : null;
+      const datosVet = veterinarioDeReceta(r?.confirmacion, v);
       const firma = (s?.autorizacion as { firma?: { garante?: string } } | null)?.firma?.garante ?? null;
       return {
         id: d.id,
@@ -268,10 +290,8 @@ export class RegistrosService {
         unidadesTexto: d.unidadesTexto,
         fechaReceta: r?.fechaEmision ?? null,
         numeroReceta: r?.numero ?? null,
-        veterinario: v?.nombre ?? null,
-        numColegiado: v?.numColegiado ?? r?.numColegiado ?? null,
-        clinica: v?.clinica ?? null,
-        direccionVeterinario: v?.direccion ?? null,
+        ...datosVet,
+        numColegiado: datosVet.numColegiado ?? r?.numColegiado ?? null,
         propietario: !opts.incluirPropietario
           ? null
           : p
