@@ -62,6 +62,8 @@ alcance, numDni }] }`, de la más reciente a la más antigua.
 ## Cambios en rutas existentes
 
 - Registros de salidas: un dato del propietario que no se puede leer sale como «no se puede leer»; el resto carga igual.
+- Registros de salidas: un DNI escrito en el nombre, el móvil o la dirección del propietario sale como `****`. Solo la
+  exportación controlada lo da completo.
 - `GET /api/registros/salidas`: desaparece `dniCompleto`. El DNI sale siempre enmascarado.
 - `GET /api/registros/salidas` y `/todas-salidas` en JSON, para administración: cada tabla lleva
   `salidasConDni: (string | null)[]`, paralelo a `filas`. CSV y XLSX no cambian.

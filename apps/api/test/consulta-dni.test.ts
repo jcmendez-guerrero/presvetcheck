@@ -6,6 +6,8 @@ import {
   auditEvent,
   dispensacion,
   importacion,
+  propietario,
+  receta,
   salidaImportada,
   usuario,
   verifyAuditChain,
@@ -379,6 +381,78 @@ describe('un DNI guardado que no se puede leer', () => {
     const bien = await exportar({ ...dia, cn: '570016' });
     expect(bien.status).toBe(200);
     expect(bien.res.body).toContain(IMPORTADO);
+  });
+});
+
+describe('un DNI escrito en otro dato del propietario', () => {
+  const dia = { desde: '2026-02-03', hasta: '2026-02-03' };
+  const DIA = 'desde=2026-02-03&hasta=2026-02-03';
+  const DNIS = [IMPORTADO, TITULAR, RETIRA];
+  beforeAll(async () => {
+    const enc = (t: string) => E.deps.cipher.encrypt(t);
+    const [bien] = await E.h.db.select().from(salidaImportada).where(eq(salidaImportada.id, importada));
+    const { id: _id, ...resto } = bien!;
+    await E.h.db.insert(salidaImportada).values({
+      ...resto,
+      fila: 31,
+      fecha: dia.desde,
+      propietarioNombreEnc: enc(`Ana DNI ${IMPORTADO}`),
+      propietarioMovilEnc: enc('+34 699 111 222'),
+      propietarioDireccionEnc: enc('Calle Mayor 5, 28013 Madrid'),
+    });
+    const venta = {
+      canal: 'presencial',
+      cn: '570025',
+      nombreFarmaco: 'CON DNI EN OTRO DATO',
+      lote: 'L1',
+      unidades: 1,
+      metodoCaptura: 'manual',
+      empleado: 'dev-empleado',
+      fechaVenta: new Date('2026-02-03T08:00:00Z'),
+    };
+    const [r] = await E.h.db
+      .insert(receta)
+      .values({
+        tipo: 'papel',
+        estado: 'DISPENSADA',
+        creadaPor: 'dev-empleado',
+        confirmacion: {
+          _cifrado: true,
+          titular: { nombre: enc(`Luis ${TITULAR}`), dni: enc(TITULAR) },
+        } as never,
+      })
+      .returning();
+    const [p] = await E.h.db
+      .insert(propietario)
+      .values({ nombreEnc: enc('Eva'), direccionEnc: enc(`Recoge ${RETIRA}`), createdBy: 'dev-empleado' })
+      .returning();
+    await E.h.db.insert(dispensacion).values([
+      { ...venta, conReceta: true, recetaId: r!.id },
+      { ...venta, conReceta: false, propietarioId: p!.id, dniRetiraEnc: enc(RETIRA) },
+    ]);
+  });
+
+  it.each([
+    [`/api/registros/todas-salidas?${DIA}`, ['Ana DNI ****', 'Luis ****', 'Recoge ****']],
+    [`/api/registros/todas-salidas?${DIA}&formato=csv`, ['Ana DNI ****', 'Luis ****', 'Recoge ****']],
+    [`/api/registros/salidas?${DIA}&plantilla=A`, ['Luis ****']],
+    [`/api/registros/salidas?${DIA}&plantilla=B`, ['CON DNI EN OTRO DATO']], // sin columnas del propietario
+    [
+      `/api/registros/salidas?${DIA}&plantilla=C`,
+      ['Ana DNI ****', '+34 699 111 222', 'Calle Mayor 5, 28013 Madrid'],
+    ],
+  ])('los registros normales lo ocultan y respetan lo demás: %s', async (url, esperados) => {
+    const r = await api(E.app, 'dev-empleado', 'GET', `${url}&incluirPropietario=1`);
+    expect(r.status).toBe(200);
+    for (const d of DNIS) expect(r.res.body).not.toContain(d);
+    for (const t of esperados) expect(r.res.body).toContain(t);
+  });
+
+  it('la exportación controlada no cambia', async () => {
+    const r = await exportar(dia);
+    expect(r.status).toBe(200);
+    for (const t of [`Ana DNI ${IMPORTADO}`, `Luis ${TITULAR}`, `Recoge ${RETIRA}`])
+      expect(r.res.body).toContain(t);
   });
 });
 

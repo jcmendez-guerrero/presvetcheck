@@ -24,6 +24,7 @@ import {
   veterinario,
 } from '@mmx/db';
 import type { ColumnCipher, Db } from '@mmx/db';
+import { ocultarConocidos } from '@mmx/domain';
 import { fechaEntrada, type Baja, type Entrada, type MovimientoPsicotropo } from './entradas';
 import {
   DomainError,
@@ -74,23 +75,39 @@ function lector(c: ColumnCipher, dniCompleto: boolean) {
     const dni = leer(enc);
     return dniCompleto || dni === ILEGIBLE ? dni : maskDni(dni);
   };
-  return { leer, leerDni };
+  /** Datos del propietario; `retiraEnc` es el otro documento de la salida. Sin DNI completo, tampoco en los textos. */
+  const propietario = (
+    enc: Record<'nombre' | 'movil' | 'dni' | 'direccion', string | null | undefined>,
+    retiraEnc?: string | null,
+  ): Salida['propietario'] => {
+    const conocidos = dniCompleto ? [] : [leer(enc.dni), leer(retiraEnc)].filter((d) => d !== ILEGIBLE);
+    const texto = (e: string | null | undefined) => {
+      const t = leer(e);
+      return dniCompleto || !t ? t : ocultarConocidos(t, conocidos);
+    };
+    const out = {
+      nombre: texto(enc.nombre),
+      movil: texto(enc.movil),
+      dni: leerDni(enc.dni),
+      direccion: texto(enc.direccion),
+    };
+    return Object.values(out).some(Boolean) ? out : null;
+  };
+  return { leerDni, propietario };
 }
 
 /**
  * Titular de la receta (cifrado en la confirmación) para las salidas con receta: se lee al exportar, así que
  * incluye lo transcrito después de dispensar (dispensación ágil).
  */
-function titularDeReceta(conf: unknown, { leer, leerDni }: ReturnType<typeof lector>): Salida['propietario'] {
+function titularDeReceta(
+  conf: unknown,
+  { propietario }: ReturnType<typeof lector>,
+  retiraEnc: string | null,
+): Salida['propietario'] {
   const t = (conf as { _cifrado?: boolean; titular?: Record<string, string | null> } | null)?.titular;
   if (!t || !(conf as { _cifrado?: boolean })._cifrado) return null;
-  const out = {
-    nombre: leer(t.nombre),
-    movil: leer(t.telefono),
-    dni: leerDni(t.dni),
-    direccion: leer(t.direccion),
-  };
-  return Object.values(out).some(Boolean) ? out : null;
+  return propietario({ nombre: t.nombre, movil: t.telefono, dni: t.dni, direccion: t.direccion }, retiraEnc);
 }
 
 /** Consultas de los registros de entradas y salidas (API y reportes semanales). */
@@ -175,13 +192,11 @@ export class RegistrosService {
         propietario: !opts.incluirPropietario
           ? null
           : p
-            ? {
-                nombre: lee.leer(p.nombreEnc),
-                movil: lee.leer(p.movilEnc),
-                dni: lee.leerDni(p.dniEnc),
-                direccion: lee.leer(p.direccionEnc),
-              }
-            : titularDeReceta(r?.confirmacion, lee),
+            ? lee.propietario(
+                { nombre: p.nombreEnc, movil: p.movilEnc, dni: p.dniEnc, direccion: p.direccionEnc },
+                d.dniRetiraEnc,
+              )
+            : titularDeReceta(r?.confirmacion, lee, d.dniRetiraEnc),
         dniRetira: opts.incluirPropietario ? lee.leerDni(d.dniRetiraEnc) : null,
         tieneDni: !!(d.dniRetiraEnc || (p ? p.dniEnc : dniTitularEnc(r?.confirmacion))),
         tipoReceta: r?.tipo ?? null,
@@ -266,14 +281,8 @@ export class RegistrosService {
         ),
       )
       .orderBy(asc(salidaImportada.fecha), asc(salidaImportada.fila));
-    const { leer, leerDni } = lector(this.d.cipher, opts.dniCompleto);
+    const lee = lector(this.d.cipher, opts.dniCompleto);
     return filas.map(({ s, i }) => {
-      const prop = opts.incluirPropietario && {
-        nombre: leer(s.propietarioNombreEnc),
-        movil: leer(s.propietarioMovilEnc),
-        dni: leerDni(s.propietarioDniEnc),
-        direccion: leer(s.propietarioDireccionEnc),
-      };
       return {
         id: s.id,
         canal: s.plantilla === 'C' ? 'online' : 'presencial',
@@ -294,7 +303,14 @@ export class RegistrosService {
         numColegiado: s.numColegiado,
         clinica: s.clinica,
         direccionVeterinario: s.direccionVeterinario,
-        propietario: prop && Object.values(prop).some(Boolean) ? prop : null,
+        propietario: opts.incluirPropietario
+          ? lee.propietario({
+              nombre: s.propietarioNombreEnc,
+              movil: s.propietarioMovilEnc,
+              dni: s.propietarioDniEnc,
+              direccion: s.propietarioDireccionEnc,
+            })
+          : null,
         dniRetira: null,
         tieneDni: !!s.propietarioDniEnc,
         altaManual: false,
