@@ -16,7 +16,7 @@ test.describe('Elevación de Tarjetas y Delimitación de Superficies (AC 2.2)', 
       // Localizar tarjetas operativas o de mostrador
       const tarjetas = Array.from(
         document.querySelectorAll(
-          '[data-testid="boton-receta"], article, .tarjeta, main div.rounded-2xl, main div.rounded-xl, main a.rounded-2xl',
+          '[data-testid="boton-receta"], article, .tarjeta, main section.rounded-xl, main div.rounded-xl, main a.rounded-xl',
         ),
       );
 
@@ -76,7 +76,7 @@ test.describe('Elevación de Tarjetas y Delimitación de Superficies (AC 2.2)', 
 
       const tarjetas = Array.from(
         document.querySelectorAll(
-          '[data-testid="boton-receta"], article, .tarjeta, main div.rounded-2xl, main div.rounded-xl, main a.rounded-2xl',
+          '[data-testid="boton-receta"], article, .tarjeta, main section.rounded-xl, main div.rounded-xl, main a.rounded-xl',
         ),
       );
 

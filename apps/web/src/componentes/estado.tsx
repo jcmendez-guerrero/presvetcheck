@@ -14,13 +14,13 @@ const ICONO = {
 export function EstadoDecision({ decision, grande }: { decision: string; grande?: boolean }) {
   const d = DECISION[decision] ?? {
     texto: decision,
-    clase: 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200',
+    clase: 'bg-fondo text-texto',
   };
   const I = ICONO[decision as keyof typeof ICONO] ?? AlertTriangle;
   return (
     <span
       data-decision={decision}
-      className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 font-bold shadow-xs ring-1 ring-black/5 dark:ring-white/10 ${d.clase} ${
+      className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 font-bold shadow-xs ring-1 ring-borde ${d.clase} ${
         grande ? 'text-lg px-4 py-2' : 'text-sm'
       }`}
     >
@@ -39,12 +39,12 @@ export function TarjetaDefecto({ m }: { m: Motivo }) {
   return (
     <div
       role="alert"
-      className={`rounded-xl border-l-4 p-4 shadow-xs transition-all dark:bg-superficie ${
+      className={`rounded-xl border-l-4 p-4 shadow-xs ${
         esDuro
-          ? 'border-noconforme bg-noconforme-bg/80 dark:bg-noconforme-bg/20 ring-1 ring-noconforme/30'
+          ? 'border-noconforme bg-noconforme-bg ring-1 ring-noconforme/30'
           : bloquea
-            ? 'border-noconforme bg-noconforme-bg dark:bg-noconforme-bg/20'
-            : 'border-sustituir bg-sustituir-bg dark:bg-sustituir-bg/20'
+            ? 'border-noconforme bg-noconforme-bg'
+            : 'border-sustituir bg-sustituir-bg'
       }`}
     >
       <div className="flex items-start justify-between gap-3">
@@ -65,30 +65,30 @@ export function TarjetaDefecto({ m }: { m: Motivo }) {
         <span
           className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-extrabold uppercase tracking-wide ${
             esDuro
-              ? 'bg-noconforme text-white'
+              ? 'bg-noconforme text-superficie'
               : bloquea
-                ? 'bg-noconforme/20 text-noconforme'
-                : 'bg-sustituir/20 text-sustituir'
+                ? 'bg-superficie text-noconforme'
+                : 'bg-superficie text-sustituir'
           }`}
         >
           {esDuro ? 'Bloqueante Duro' : bloquea ? 'Bloqueante' : 'Aviso'}
         </span>
       </div>
 
-      <div className="mt-2 space-y-1 text-sm text-texto dark:text-slate-200 pl-7">
+      <div className="mt-2 space-y-1 text-sm text-texto pl-7">
         {t.donde && (
           <p>
-            <strong className="text-marca-apoyo dark:text-acento">Dónde mirar:</strong> {t.donde}
+            <strong className="text-marca">Dónde mirar:</strong> {t.donde}
           </p>
         )}
         {t.accion && (
           <p>
-            <strong className="text-marca-apoyo dark:text-acento">Qué hacer:</strong> {t.accion}
+            <strong className="text-marca">Qué hacer:</strong> {t.accion}
           </p>
         )}
         {esDuro && (
-          <p className="text-xs font-bold text-noconforme mt-1">
-            ⚠️ No se puede forzar bajo ninguna circunstancia (Principio III de la Constitución).
+          <p className="text-sm font-bold text-noconforme mt-1">
+            No se puede forzar bajo ninguna circunstancia (Principio III de la Constitución).
           </p>
         )}
       </div>

@@ -64,24 +64,22 @@ export function Vademecum() {
   };
 
   return (
-    <Pagina titulo="Vademécum · Comparador de sustitución">
-      <p className="text-slate-600 mb-6 text-sm">
-        Herramienta de verificación reglamentaria oficial (RD 1157/2021). Contrasta la equivalencia técnica
-        entre dos medicamentos veterinarios autorizados en CIMAVet desglosando los 7 criterios normativos.
-      </p>
-
+    <Pagina
+      titulo="Vademécum · Comparador de sustitución"
+      descripcion="Herramienta de verificación reglamentaria oficial (RD 1157/2021). Contrasta la equivalencia técnica entre dos medicamentos veterinarios autorizados en CIMAVet desglosando los 7 criterios normativos."
+    >
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Medicamento A */}
         <Tarjeta titulo="1. Medicamento prescrito o de referencia (A)">
           {!medA ? (
             <div className="space-y-2">
-              <label htmlFor="input-med-a" className="block text-xs font-semibold text-slate-700">
+              <label htmlFor="input-med-a" className="block text-sm font-semibold text-texto">
                 Buscar en vademécum
               </label>
               <input
                 id="input-med-a"
                 type="search"
-                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
+                className="min-h-11 w-full rounded-lg border border-borde-campo p-2 text-sm"
                 placeholder="Nombre, principio activo o Código nacional..."
                 value={qA}
                 onChange={(e) => setQA(e.target.value)}
@@ -107,11 +105,11 @@ export function Vademecum() {
                       >
                         <div>
                           <strong className="block text-texto">{it.nombre}</strong>
-                          <span className="text-xs text-texto-muted dark:text-slate-400">
+                          <span className="text-sm text-texto-atenuado">
                             CN {it.cn} · {it.labtitular ?? '—'}
                           </span>
                         </div>
-                        <span className="text-xs text-marca font-medium">Elegir</span>
+                        <span className="text-sm text-marca font-medium">Elegir</span>
                       </li>
                     ))}
                   </ul>
@@ -119,10 +117,10 @@ export function Vademecum() {
               )}
             </div>
           ) : (
-            <div className="rounded-lg bg-slate-50 p-3 flex justify-between items-center">
+            <div className="rounded-lg bg-fondo p-3 flex justify-between items-center">
               <div>
-                <strong className="block text-slate-900">{medA.nombre}</strong>
-                <span className="text-xs text-slate-500">
+                <strong className="block text-texto">{medA.nombre}</strong>
+                <span className="text-sm text-texto-atenuado">
                   CN {medA.cn} · {medA.labtitular ?? '—'} · Reg: {medA.nregistro}
                 </span>
               </div>
@@ -132,7 +130,7 @@ export function Vademecum() {
                   setMedA(null);
                   setQA('');
                 }}
-                className="text-xs text-marca underline"
+                className="text-sm text-marca underline"
               >
                 Cambiar
               </button>
@@ -144,13 +142,13 @@ export function Vademecum() {
         <Tarjeta titulo="2. Medicamento candidato o sustituto (B)">
           {!medB ? (
             <div className="space-y-2">
-              <label htmlFor="input-med-b" className="block text-xs font-semibold text-slate-700">
+              <label htmlFor="input-med-b" className="block text-sm font-semibold text-texto">
                 Buscar en vademécum
               </label>
               <input
                 id="input-med-b"
                 type="search"
-                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
+                className="min-h-11 w-full rounded-lg border border-borde-campo p-2 text-sm"
                 placeholder="Nombre, principio activo o Código nacional..."
                 value={qB}
                 onChange={(e) => setQB(e.target.value)}
@@ -176,11 +174,11 @@ export function Vademecum() {
                       >
                         <div>
                           <strong className="block text-texto">{it.nombre}</strong>
-                          <span className="text-xs text-texto-muted dark:text-slate-400">
+                          <span className="text-sm text-texto-atenuado">
                             CN {it.cn} · {it.labtitular ?? '—'}
                           </span>
                         </div>
-                        <span className="text-xs text-marca dark:text-acento font-medium">Elegir</span>
+                        <span className="text-sm text-marca font-medium">Elegir</span>
                       </li>
                     ))}
                   </ul>
@@ -188,10 +186,10 @@ export function Vademecum() {
               )}
             </div>
           ) : (
-            <div className="rounded-lg bg-slate-50 p-3 flex justify-between items-center">
+            <div className="rounded-lg bg-fondo p-3 flex justify-between items-center">
               <div>
-                <strong className="block text-slate-900">{medB.nombre}</strong>
-                <span className="text-xs text-slate-500">
+                <strong className="block text-texto">{medB.nombre}</strong>
+                <span className="text-sm text-texto-atenuado">
                   CN {medB.cn} · {medB.labtitular ?? '—'} · Reg: {medB.nregistro}
                 </span>
               </div>
@@ -201,7 +199,7 @@ export function Vademecum() {
                   setMedB(null);
                   setQB('');
                 }}
-                className="text-xs text-marca underline"
+                className="text-sm text-marca underline"
               >
                 Cambiar
               </button>
@@ -215,12 +213,12 @@ export function Vademecum() {
         <Tarjeta titulo="3. Parámetros de destino">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="select-especie" className="block text-xs font-semibold text-texto mb-1">
+              <label htmlFor="select-especie" className="block text-sm font-semibold text-texto mb-1">
                 Especie animal
               </label>
               <select
                 id="select-especie"
-                className="w-full rounded-lg border border-borde p-2 text-sm bg-superficie text-texto"
+                className="w-full rounded-lg border border-borde-campo p-2 text-sm bg-superficie text-texto"
                 value={especie}
                 onChange={(e) => setEspecie(e.target.value)}
                 data-testid="select-especie"
@@ -233,13 +231,13 @@ export function Vademecum() {
               </select>
             </div>
             <div>
-              <label htmlFor="input-indicacion" className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="input-indicacion" className="block text-sm font-semibold text-texto mb-1">
                 Indicación o patología clínica (opcional)
               </label>
               <input
                 id="input-indicacion"
                 type="text"
-                className="w-full rounded-lg border border-slate-300 p-2 text-sm"
+                className="min-h-11 w-full rounded-lg border border-borde-campo p-2 text-sm"
                 placeholder="Ej. Infección cutánea, dermatitis..."
                 value={indicacion}
                 onChange={(e) => setIndicacion(e.target.value)}
@@ -286,8 +284,8 @@ export function Vademecum() {
             }
           >
             {resultado.motivos.length > 0 && (
-              <div className="mb-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
-                <p className="font-semibold text-slate-800">Motivos observados por el motor:</p>
+              <div className="mb-4 rounded-lg bg-fondo p-3 text-sm text-texto">
+                <p className="font-semibold text-texto">Motivos observados por el motor:</p>
                 <ul className="mt-1 list-disc pl-5 space-y-1">
                   {resultado.motivos.map((m, idx) => (
                     <li key={idx}>{m}</li>
@@ -297,7 +295,7 @@ export function Vademecum() {
             )}
 
             <div className="space-y-2">
-              <h4 className="font-semibold text-sm text-slate-800">
+              <h4 className="font-semibold text-sm text-texto">
                 Desglose de los 7 criterios de equivalencia (RD 1157/2021)
               </h4>
               <TablaComparativaCriterios comparativa={resultado.evidencias.comparativa} />
@@ -311,7 +309,7 @@ export function Vademecum() {
             )}
 
             {resultado.decision === 'EQUIVALENTE' && !resultado.esBloqueanteDuro && (
-              <div className="mt-4 rounded-lg bg-pedir-bg p-3 text-xs text-slate-700 space-y-1">
+              <div className="mt-4 rounded-lg bg-pedir-bg p-3 text-sm text-texto space-y-1">
                 <p className="font-semibold text-marca">
                   Obligaciones legales del dispensador ante la sustitución (RD 1157/2021):
                 </p>

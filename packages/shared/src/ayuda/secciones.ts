@@ -36,7 +36,13 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
       {
         p: [
           { b: 'Móvil' },
-          ' (barra azul): enseña un código QR. Léelo con la cámara del móvil y desde él podrás fotografiar recetas y albaranes o facturas, y leer los códigos de los envases; todo llega a la pantalla del ordenador. El emparejamiento caduca solo y no debe compartirse.',
+          ' (barra de arriba): enseña un código QR. Léelo con la cámara del móvil y desde él podrás fotografiar recetas y albaranes o facturas, y leer los códigos de los envases; todo llega a la pantalla del ordenador. El emparejamiento caduca solo y no debe compartirse.',
+        ],
+      },
+      {
+        p: [
+          { b: 'Plegar menú' },
+          ' (arriba, junto al logotipo): deja el menú lateral solo con iconos y da más sitio a la pantalla. Al pasar el ratón por un icono, o al llegar con el tabulador, sale su nombre. El navegador recuerda cómo lo dejaste; en pantallas estrechas el menú se abre completo con el botón de menú.',
         ],
       },
     ],

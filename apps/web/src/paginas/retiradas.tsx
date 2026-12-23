@@ -13,6 +13,7 @@ import {
 import { Pagina } from '../componentes/layout';
 import { CampoEscaneo } from '../componentes/escaner';
 import {
+  ACCIONES_FIJAS,
   Boton,
   CabeceraOrden,
   Campo,
@@ -334,7 +335,7 @@ export function NuevaRetirada() {
                 value={l.unidades}
                 onChange={(e) => cambiar(l.clave, { unidades: e.target.value })}
               />
-              <label className="flex flex-col gap-1">
+              <label className="flex flex-col gap-1 text-sm">
                 <Etiqueta texto="Motivo" info={AY.motivo} />
                 <select
                   className={SELECT}
@@ -362,7 +363,7 @@ export function NuevaRetirada() {
                 value={l.nota}
                 onChange={(e) => cambiar(l.clave, { nota: e.target.value })}
               />
-              <label className="flex flex-col gap-1">
+              <label className="flex flex-col gap-1 text-sm">
                 <Etiqueta
                   texto={l.motivo === 'DEVOLUCION_PROVEEDOR' ? 'Proveedor (obligatorio)' : 'Proveedor'}
                   info={AY.proveedor}
@@ -420,7 +421,7 @@ export function NuevaRetirada() {
       </div>
       <Campo etiqueta="Nota del albarán (opcional)" value={nota} onChange={(e) => setNota(e.target.value)} />
       {error && <Mensaje tipo="error">{error}</Mensaje>}
-      <div>
+      <div className={ACCIONES_FIJAS}>
         <Boton cargando={enviando} onClick={() => void confirmar()}>
           Confirmar retirada
         </Boton>
@@ -490,7 +491,7 @@ export function Retiradas() {
         <div className="grid gap-3 sm:grid-cols-3">
           {campo('desde', 'Desde', 'date')}
           {campo('hasta', 'Hasta', 'date')}
-          <label className="flex flex-col gap-1">
+          <label className="flex flex-col gap-1 text-sm">
             <Etiqueta texto="Motivo" />
             <select
               className={SELECT}
@@ -550,11 +551,11 @@ export function Retiradas() {
           </Mensaje>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="tabla">
               <caption className="sr-only">
                 Retiradas de medicamentos. Pulsa una cabecera para ordenar.
               </caption>
-              <thead className="border-b border-borde text-left">
+              <thead>
                 <tr>
                   {tabla.columnas.map((c, i) => {
                     const sentido = orden?.columna === i ? orden.sentido : null;
@@ -563,7 +564,7 @@ export function Retiradas() {
                         key={c}
                         nombre={c}
                         sentido={sentido}
-                        className="whitespace-nowrap p-2"
+                        className="whitespace-nowrap"
                         onOrdenar={() =>
                           setOrden({ columna: i, sentido: sentido === 'asc' ? 'desc' : 'asc' })
                         }
@@ -578,7 +579,7 @@ export function Retiradas() {
                   const [numero, ...resto] = tabla.filas[i]!;
                   return (
                     <tr key={id} className={FILA_TABLA}>
-                      <td className="p-2">
+                      <td>
                         <Link
                           to="/retiradas/$id"
                           params={{ id }}
@@ -589,9 +590,7 @@ export function Retiradas() {
                         </Link>
                       </td>
                       {resto.map((v, j) => (
-                        <td key={j} className="p-2">
-                          {v}
-                        </td>
+                        <td key={j}>{v}</td>
                       ))}
                     </tr>
                   );

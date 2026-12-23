@@ -22,6 +22,8 @@ import { api, entorno, type Entorno } from './entorno';
 /** Trazabilidad por lote (specs/022). Todos los datos son inventados. */
 const CN = '570016';
 const PERSONAL = ['Propietaria Inventada', '600111222', '12345678Z', '5678', 'Calle Inventada', 'nota libre'];
+// Los UUID son aleatorios y a veces contienen '5678' por azar.
+const sinIds = (cuerpo: string) => cuerpo.replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, '');
 let E: Entorno;
 let recetaId: string;
 
@@ -264,7 +266,7 @@ describe('GET /api/trazabilidad/recorrido', () => {
 
   it('nunca lleva datos del propietario ni notas (FR-019)', async () => {
     const cuerpos = [(await ver(CN, 'TZ-A')).res.body, (await buscar({ q: 'tz-a' })).res.body];
-    for (const b of cuerpos) for (const dato of PERSONAL) expect(b).not.toContain(dato);
+    for (const b of cuerpos) for (const dato of PERSONAL) expect(sinIds(b)).not.toContain(dato);
   });
 
   it.each([
@@ -291,7 +293,7 @@ describe('GET /api/trazabilidad/recorrido sin lote (FR-007b)', () => {
       saldo: 6,
     });
     expect(t.lotes.map((l) => l.lote)).toEqual(['TZ-A', 'TZ/B 1']);
-    for (const dato of PERSONAL) expect(r.res.body).not.toContain(dato);
+    for (const dato of PERSONAL) expect(sinIds(r.res.body)).not.toContain(dato);
   });
 
   it('una entrada importada sin lote se encuentra y se puede seguir', async () => {

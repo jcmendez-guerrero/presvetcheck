@@ -25,7 +25,7 @@ const ANCHO_FIJA = 'w-[min(20rem,45cqw)]';
 /** Lo que se enfoca fuera de la columna fija guarda su hueco al desplazarse, para no quedar debajo (WCAG 2.4.11). */
 const HUECO_FIJA = 'scroll-ml-[min(20rem,45cqw)]';
 const BOTON_FILA =
-  'inline-flex min-h-9 min-w-9 scroll-mt-32 cursor-pointer items-center justify-center rounded-lg text-marca hover:bg-superficie';
+  'inline-flex min-h-11 min-w-11 scroll-mt-32 cursor-pointer items-center justify-center rounded-lg text-marca hover:bg-superficie';
 
 /** Filas de la página. Memorizado: escribir en un filtro no vuelve a pintarlas hasta que cambia el resultado. */
 const Filas = memo(function Filas({
@@ -56,7 +56,7 @@ const Filas = memo(function Filas({
             <th
               scope="row"
               aria-label={nombre}
-              className="sticky left-0 z-10 bg-inherit text-left align-top font-medium"
+              className="sticky left-0 z-10 bg-inherit p-0 align-top text-sm font-medium normal-case tracking-normal text-texto"
             >
               <div className={`flex flex-wrap items-center gap-x-1 p-1 ${ANCHO_FIJA}`}>
                 <span
@@ -94,7 +94,7 @@ const Filas = memo(function Filas({
             {resto.map((j) => (
               <td
                 key={j}
-                className={`whitespace-nowrap p-1 ${esNumerica(tabla.columnas[j]!) ? 'text-right tabular-nums' : ''}`}
+                className={`whitespace-nowrap ${esNumerica(tabla.columnas[j]!) ? 'text-right' : ''}`}
               >
                 {fila[j]}
               </td>
@@ -181,7 +181,7 @@ function IrAPagina({
         id={id}
         inputMode="numeric"
         autoComplete="off"
-        className={`min-h-11 w-20 rounded-lg border px-2 ${error ? 'border-noconforme' : 'border-borde'}`}
+        className={`min-h-11 w-20 rounded-lg border px-2 ${error ? 'border-noconforme' : 'border-borde-campo'}`}
         value={texto}
         aria-invalid={error || undefined}
         aria-describedby={error ? `${id}-error` : undefined}
@@ -338,11 +338,11 @@ export function TablaRegistro({
             e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         }}
       >
-        <table className="text-xs">
+        <table className="tabla">
           <caption className="sr-only">
             {tabla.nombre}. Pulsa una cabecera para ordenar; debajo de cada una hay un filtro.
           </caption>
-          <thead className="sticky top-0 z-20 border-b border-borde bg-superficie text-texto">
+          <thead className="sticky top-0 z-20 border-b border-borde bg-superficie">
             <tr>
               {visibles.map((i, k) => {
                 const c = tabla.columnas[i]!;
@@ -353,8 +353,8 @@ export function TablaRegistro({
                     nombre={c}
                     sentido={sentido}
                     // Fija: `w-px` y sin `nowrap` para que el ancho lo dé la celda del filtro, no el título.
-                    className={`p-1 align-bottom ${
-                      k === 0 ? 'sticky left-0 z-10 w-px bg-superficie' : 'whitespace-nowrap'
+                    className={`align-bottom ${
+                      k === 0 ? 'sticky left-0 z-10 w-px bg-superficie px-1' : 'whitespace-nowrap'
                     } ${esNumerica(c) ? 'text-right' : 'text-left'}`}
                     classNameBoton={`[text-align:inherit] ${k === 0 ? '' : HUECO_FIJA}`}
                     onOrdenar={() => {
@@ -374,13 +374,13 @@ export function TablaRegistro({
             </tr>
             <tr>
               {visibles.map((i, k) => (
-                <td key={i} className={k === 0 ? 'sticky left-0 z-10 bg-superficie' : 'p-1'}>
+                <td key={i} className={k === 0 ? 'sticky left-0 z-10 bg-superficie p-0' : 'px-1.5 py-1'}>
                   <div className={k === 0 ? `p-1 ${ANCHO_FIJA}` : undefined}>
                     <input
                       type="search"
                       aria-label={`Filtrar por ${tabla.columnas[i]}`}
                       placeholder="Filtrar"
-                      className={`min-h-9 w-full min-w-24 rounded-lg border border-borde bg-superficie px-2 text-texto ${k === 0 ? '' : HUECO_FIJA}`}
+                      className={`min-h-11 w-full min-w-24 rounded-lg border px-2 ${k === 0 ? '' : HUECO_FIJA}`}
                       value={filtros.porColumna[i] ?? ''}
                       onChange={(e) =>
                         cambiar({ ...filtros, porColumna: { ...filtros.porColumna, [i]: e.target.value } })
@@ -423,7 +423,7 @@ export function TablaRegistro({
       )}
       <div role="status" className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center">
         {copiada && (
-          <span className="rounded-xl bg-mmx-noche px-5 py-3 font-semibold text-white shadow-lg">
+          <span className="rounded-xl bg-texto px-5 py-3 font-semibold text-superficie shadow-lg">
             Fila copiada
           </span>
         )}

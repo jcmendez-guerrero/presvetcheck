@@ -1,4 +1,4 @@
-import { useRef, type ComponentType } from 'react';
+import { useEffect, useRef, type ComponentType } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import {
   BookOpen,
@@ -10,6 +10,8 @@ import {
   MessageSquare,
   Package,
   PackageMinus,
+  PanelLeftClose,
+  PanelLeftOpen,
   Route,
   Search,
   Settings,
@@ -158,101 +160,192 @@ export const SECCIONES_NAVEGACION: SeccionNavegacion[] = [
   },
 ];
 
+interface PropsLista {
+  plegado?: boolean;
+  /** Se llama al elegir una opción (el cajón se cierra). */
+  alElegir?: () => void;
+  Rotulo: 'h2' | 'h3';
+}
+
+/** Grupos y opciones permitidas. La comparten el menú fijo (desplegado o plegado) y el cajón de pantallas pequeñas. */
+function ListaNavegacion({ plegado = false, alElegir, Rotulo }: PropsLista) {
+  const { tiene } = useAuth();
+  const secciones = SECCIONES_NAVEGACION.map((s) => ({
+    ...s,
+    items: s.items.filter((item) => !item.roles || tiene(...item.roles)),
+  })).filter((s) => s.items.length > 0);
+
+  return secciones.map((seccion, i) => (
+    <div key={seccion.id} className="space-y-1">
+      {plegado && i > 0 && <hr data-separador aria-hidden className="mx-2 mb-2 border-borde" />}
+      <Rotulo
+        className={
+          plegado
+            ? 'sr-only'
+            : 'px-3 pb-1 font-sans text-xs font-bold uppercase tracking-wider text-texto-atenuado'
+        }
+      >
+        {seccion.titulo}
+      </Rotulo>
+      {seccion.items.map((item) => {
+        const Icono = item.icono;
+        const props = {
+          ...(alElegir ? { onClick: alElegir } : {}),
+          activeOptions: { exact: item.exacto ?? false },
+          className: `group relative flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-texto-atenuado transition-colors hover:bg-fondo hover:text-marca [&.active]:bg-secundario [&.active]:font-bold [&.active]:text-marca [&.active]:shadow-[inset_3px_0_0_var(--color-marca)] ${
+            plegado ? 'w-12 justify-center' : ''
+          }`,
+          activeProps: { 'aria-current': 'page' as const, className: 'active' },
+        };
+        const contenido = (
+          <>
+            <Icono className="h-5 w-5 shrink-0" aria-hidden="true" />
+            <span className={plegado ? ETIQUETA_EMERGENTE : 'truncate'}>{item.texto}</span>
+          </>
+        );
+        return item.busqueda ? (
+          <Link key={item.id} to="/venta" search={item.busqueda} {...props}>
+            {contenido}
+          </Link>
+        ) : (
+          <Link key={item.id} to={item.a} {...props}>
+            {contenido}
+          </Link>
+        );
+      })}
+    </div>
+  ));
+}
+
+/**
+ * Con el menú plegado, el texto de la opción sale al lado de su icono. Va en posición fija para que no lo recorte la
+ * zona desplazable; la altura (--y) la mide `useEtiquetas`. El ::before une icono y etiqueta para poder pasar el ratón.
+ */
+const ETIQUETA_EMERGENTE =
+  "pointer-events-none fixed left-[72px] top-(--y) z-10 -translate-y-1/2 whitespace-nowrap rounded-lg bg-texto px-3 py-2 text-sm font-semibold text-superficie opacity-0 shadow-lg before:absolute before:inset-y-0 before:-left-3 before:w-3 before:content-[''] group-hover:pointer-events-auto group-hover:opacity-100 group-focus-visible:pointer-events-auto group-focus-visible:opacity-100 group-data-oculta:pointer-events-none! group-data-oculta:opacity-0!";
+
+/** Coloca la etiqueta de la opción señalada o enfocada; Escape la oculta sin mover el foco (WCAG 1.4.13). */
+function useEtiquetas(plegado: boolean) {
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const n = nav.current;
+    if (!plegado || !n) return;
+    const mostrar = (e: { target: EventTarget | null }) => {
+      const enlace = (e.target as Element | null)?.closest('a');
+      n.querySelectorAll('[data-oculta]').forEach((a) => a !== enlace && a.removeAttribute('data-oculta'));
+      if (!enlace) return;
+      const r = enlace.getBoundingClientRect();
+      enlace.style.setProperty('--y', `${r.top + r.height / 2}px`);
+    };
+    const senaladas = () => n.querySelectorAll('a:hover, a:focus-visible');
+    const recolocar = () => senaladas().forEach((a) => mostrar({ target: a }));
+    const ocultar = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') senaladas().forEach((a) => a.setAttribute('data-oculta', ''));
+    };
+    recolocar(); // Al plegar con el ratón, el foco puede estar ya en una opción.
+    n.addEventListener('mouseover', mostrar);
+    n.addEventListener('focusin', mostrar);
+    n.addEventListener('scroll', recolocar);
+    document.addEventListener('keydown', ocultar);
+    return () => {
+      n.removeEventListener('mouseover', mostrar);
+      n.removeEventListener('focusin', mostrar);
+      n.removeEventListener('scroll', recolocar);
+      document.removeEventListener('keydown', ocultar);
+    };
+  }, [plegado]);
+  return nav;
+}
+
 interface PropsSidebar {
   abiertoMovil: boolean;
   alCerrarMovil: () => void;
+  plegado: boolean;
+  alCambiarPlegado: (plegado: boolean) => void;
 }
 
-export function Sidebar({ abiertoMovil, alCerrarMovil }: PropsSidebar) {
-  const { tiene, config, usuario, cambiarUsuarioDev } = useAuth();
+export function Sidebar({ abiertoMovil, alCerrarMovil, plegado, alCambiarPlegado }: PropsSidebar) {
+  const { config, usuario, cambiarUsuarioDev } = useAuth();
   const navigate = useNavigate();
   const cajonRef = useRef<HTMLDivElement>(null);
+  const nav = useEtiquetas(plegado);
+  const IconoPlegar = plegado ? PanelLeftOpen : PanelLeftClose;
+  const textoPlegar = plegado ? 'Desplegar menú' : 'Plegar menú';
 
   useFocusTrap(cajonRef, abiertoMovil, alCerrarMovil);
 
   return (
     <>
-      {/* 1. Barra lateral fija en escritorio (>= 1024px) */}
+      {/* 1. Barra lateral fija en escritorio (>= 1024px). Sin transform ni backdrop-filter: descolocarían las etiquetas. */}
       <aside
-        className="hidden lg:flex order-1 w-64 xl:w-72 sticky top-0 h-screen flex-col bg-white dark:bg-superficie border-r border-slate-200/90 dark:border-white/10 shrink-0 z-20"
+        className={`sticky top-0 z-40 order-1 hidden h-screen shrink-0 flex-col border-r border-borde bg-menu transition-[width] duration-200 lg:flex ${
+          plegado ? 'w-[72px]' : 'w-64'
+        }`}
         aria-label="Barra lateral de navegación"
       >
         {/* Cabecera institucional con espacio normativo garantizado */}
-        <div className="p-5 border-b border-slate-200/90 dark:border-white/10 flex flex-col gap-1.5 shrink-0">
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => void navigate({ to: '/' })}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                void navigate({ to: '/' });
-              }
-            }}
-            className="logo-clearspace -m-2 cursor-pointer rounded-xl focus-visible:ring-2 focus-visible:ring-dorado outline-hidden transition-opacity hover:opacity-90"
-            aria-label="Mundo Mascotix · Inicio"
+        <div
+          className={`flex shrink-0 border-b border-borde ${
+            plegado ? 'flex-col items-center gap-1 py-2' : 'items-start justify-between py-3 pl-4 pr-2'
+          }`}
+        >
+          <div className="min-w-0">
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => void navigate({ to: '/' })}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  void navigate({ to: '/' });
+                }
+              }}
+              className={`flex cursor-pointer items-center rounded-lg transition-opacity hover:opacity-90 ${
+                plegado ? 'h-11 w-11 justify-center' : 'logo-clearspace -m-2'
+              }`}
+              aria-label="Mundo Mascotix · Inicio"
+            >
+              {plegado ? (
+                <img src="/favicon.png" alt="Mundo Mascotix" className="h-8 w-8" />
+              ) : (
+                <img
+                  src="/logo-horizontal.png"
+                  alt="Mundo Mascotix"
+                  className="h-8 w-auto object-contain dark:invert dark:hue-rotate-180"
+                />
+              )}
+            </div>
+            {!plegado && (
+              <div className="px-1 pt-1">
+                <p className="whitespace-nowrap font-titulo text-sm font-bold tracking-tight text-marca">
+                  Medicamentos Veterinarios
+                </p>
+                <p className="text-xs font-semibold tracking-wider text-texto-atenuado">M.V./I-192/M</p>
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-texto-atenuado hover:bg-fondo hover:text-marca"
+            aria-label={textoPlegar}
+            title={textoPlegar}
+            aria-expanded={!plegado}
+            aria-controls="navegacion-principal"
+            // El ratón no quita el foco al campo de escaneo ni al que se esté rellenando.
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => alCambiarPlegado(!plegado)}
           >
-            <img
-              src="/logo-horizontal.png"
-              alt="Mundo Mascotix"
-              className="h-9 xl:h-10 w-auto object-contain dark:brightness-110"
-            />
-          </div>
-          <div className="px-1 pt-1">
-            <p className="font-titulo text-sm xl:text-base font-bold text-marca-apoyo dark:text-acento tracking-tight">
-              Medicamentos Veterinarios
-            </p>
-            <p className="text-[11px] font-semibold tracking-wider text-slate-400 dark:text-slate-400">
-              M.V./I-192/M
-            </p>
-          </div>
+            <IconoPlegar aria-hidden className="h-5 w-5" />
+          </button>
         </div>
 
-        {/* Navegación vertical categorizada por 4 secciones */}
-        <nav className="flex-1 overflow-y-auto px-3.5 py-4 space-y-6" aria-label="Navegación principal">
-          {SECCIONES_NAVEGACION.map((seccion) => {
-            const itemsVisibles = seccion.items.filter((item) => !item.roles || tiene(...item.roles));
-            if (itemsVisibles.length === 0) return null;
-
-            return (
-              <div key={seccion.id} className="space-y-1">
-                <h2 className="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400">
-                  {seccion.titulo}
-                </h2>
-                <div className="space-y-0.5 pt-1">
-                  {itemsVisibles.map((item) => {
-                    const Icono = item.icono;
-                    const propsComunes = {
-                      activeOptions: { exact: item.exacto ?? false },
-                      className:
-                        'min-h-[44px] flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 hover:text-marca dark:hover:bg-white/5 dark:hover:text-acento transition-all cursor-pointer [&.active]:bg-pedir-bg [&.active]:text-marca [&.active]:font-bold [&.active]:shadow-xs dark:[&.active]:bg-acento/15 dark:[&.active]:text-acento',
-                      activeProps: {
-                        'aria-current': 'page' as const,
-                        className:
-                          'bg-pedir-bg text-marca font-bold shadow-xs dark:bg-acento/15 dark:text-acento active',
-                      },
-                    };
-                    const contenido = (
-                      <>
-                        <Icono className="h-5 w-5 shrink-0" aria-hidden="true" />
-                        <span className="truncate">{item.texto}</span>
-                      </>
-                    );
-
-                    return item.busqueda ? (
-                      <Link key={item.id} to="/venta" search={item.busqueda} {...propsComunes}>
-                        {contenido}
-                      </Link>
-                    ) : (
-                      <Link key={item.id} to={item.a} {...propsComunes}>
-                        {contenido}
-                      </Link>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
+        <nav
+          ref={nav}
+          id="navegacion-principal"
+          className={`flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 ${plegado ? 'space-y-2' : 'space-y-5'}`}
+          aria-label="Navegación principal"
+        >
+          <ListaNavegacion plegado={plegado} Rotulo="h2" />
         </nav>
       </aside>
 
@@ -262,17 +355,17 @@ export function Sidebar({ abiertoMovil, alCerrarMovil }: PropsSidebar) {
           role="dialog"
           aria-modal="true"
           aria-label="Menú de navegación principal"
-          className="fixed inset-0 z-50 flex justify-start bg-black/60 backdrop-blur-xs lg:hidden"
+          className="fixed inset-0 z-50 flex justify-start bg-black/60 lg:hidden"
           onClick={(e) => {
             if (e.target === e.currentTarget) alCerrarMovil();
           }}
         >
           <div
             ref={cajonRef}
-            className="flex h-full w-4/5 max-w-sm flex-col bg-white p-5 shadow-2xl dark:bg-superficie dark:text-texto overflow-y-auto"
+            className="flex h-full w-4/5 max-w-sm flex-col overflow-y-auto bg-menu p-5 text-texto shadow-2xl"
           >
             {/* Cabecera del drawer con botón de cierre accesible */}
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-superficie-borde shrink-0">
+            <div className="flex shrink-0 items-center justify-between border-b border-borde pb-4">
               <div
                 role="button"
                 tabIndex={0}
@@ -287,16 +380,14 @@ export function Sidebar({ abiertoMovil, alCerrarMovil }: PropsSidebar) {
                     alCerrarMovil();
                   }
                 }}
-                className="flex items-center gap-2 cursor-pointer outline-hidden"
+                className="flex min-h-11 cursor-pointer items-center gap-2"
               >
                 <img src="/favicon.png" alt="Mascotix" className="h-7 w-7" />
-                <span className="font-titulo text-base font-bold text-marca dark:text-acento">
-                  Mundo Mascotix
-                </span>
+                <span className="font-titulo text-base font-bold text-marca">Mundo Mascotix</span>
               </div>
               <button
                 type="button"
-                className="rounded-xl p-2 text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10 cursor-pointer"
+                className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg text-texto-atenuado hover:bg-fondo"
                 onClick={alCerrarMovil}
                 aria-label="Cerrar menú"
               >
@@ -305,60 +396,18 @@ export function Sidebar({ abiertoMovil, alCerrarMovil }: PropsSidebar) {
             </div>
 
             {/* Navegación por secciones dentro del drawer móvil */}
-            <nav className="mt-4 flex flex-col gap-5 flex-1" aria-label="Navegación móvil">
-              {SECCIONES_NAVEGACION.map((seccion) => {
-                const itemsVisibles = seccion.items.filter((item) => !item.roles || tiene(...item.roles));
-                if (itemsVisibles.length === 0) return null;
-
-                return (
-                  <div key={seccion.id} className="space-y-1">
-                    <h3 className="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400">
-                      {seccion.titulo}
-                    </h3>
-                    <div className="space-y-1 pt-1">
-                      {itemsVisibles.map((item) => {
-                        const Icono = item.icono;
-                        const propsComunes = {
-                          onClick: alCerrarMovil,
-                          activeOptions: { exact: item.exacto ?? false },
-                          className:
-                            'min-h-[44px] flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-base font-semibold text-slate-700 dark:text-slate-200 hover:bg-pedir-bg hover:text-marca dark:hover:bg-pedir-bg/20 dark:hover:text-acento [&.active]:bg-pedir-bg [&.active]:text-marca dark:[&.active]:bg-acento/20 dark:[&.active]:text-acento',
-                          activeProps: {
-                            'aria-current': 'page' as const,
-                            className: 'bg-pedir-bg text-marca dark:bg-acento/20 dark:text-acento active',
-                          },
-                        };
-                        const contenido = (
-                          <>
-                            <Icono className="h-5 w-5 shrink-0" aria-hidden="true" />
-                            <span>{item.texto}</span>
-                          </>
-                        );
-
-                        return item.busqueda ? (
-                          <Link key={item.id} to="/venta" search={item.busqueda} {...propsComunes}>
-                            {contenido}
-                          </Link>
-                        ) : (
-                          <Link key={item.id} to={item.a} {...propsComunes}>
-                            {contenido}
-                          </Link>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
+            <nav className="mt-4 flex flex-1 flex-col gap-5" aria-label="Navegación móvil">
+              <ListaNavegacion alElegir={alCerrarMovil} Rotulo="h3" />
             </nav>
 
             {/* Selector de desarrollo en móvil */}
             {config?.authMode === 'dev' && (
-              <div className="mt-6 border-t border-slate-100 pt-4 dark:border-superficie-borde flex flex-col gap-2 shrink-0">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              <label className="mt-6 flex shrink-0 flex-col gap-2 border-t border-borde pt-4">
+                <span className="text-xs font-bold uppercase tracking-wider text-texto-atenuado">
                   Usuario de prueba
                 </span>
                 <select
-                  className="min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-texto dark:bg-superficie dark:border-superficie-borde"
+                  className="min-h-11 rounded-lg border border-borde-campo bg-superficie px-3 text-sm font-semibold text-texto"
                   value={usuario?.id ?? ''}
                   onChange={(e) => cambiarUsuarioDev(e.target.value)}
                 >
@@ -368,7 +417,7 @@ export function Sidebar({ abiertoMovil, alCerrarMovil }: PropsSidebar) {
                     </option>
                   ))}
                 </select>
-              </div>
+              </label>
             )}
           </div>
         </div>

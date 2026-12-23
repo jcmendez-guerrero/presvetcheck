@@ -1,5 +1,14 @@
-import { useId, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
-import { Info as IconoInfo, Loader2 } from 'lucide-react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ButtonHTMLAttributes,
+  type InputHTMLAttributes,
+  type ReactNode,
+} from 'react';
+import { CircleAlert, CircleCheck, Info as IconoInfo, Loader2, TriangleAlert } from 'lucide-react';
+import { useFocusTrap } from '../lib/a11y';
 import type { Orden } from '../lib/registros-tabla';
 
 /**
@@ -8,7 +17,7 @@ import type { Orden } from '../lib/registros-tabla';
  * la celda fija se pinta por encima de la fila. Los colores forzados del sistema quitan fondo y sombra: ahí, contorno.
  */
 export const FILA_TABLA =
-  'group border-t border-borde bg-superficie even:bg-fondo hover:bg-pedir-bg focus-within:bg-pedir-bg hover:*:[box-shadow:inset_0_2px_var(--color-marca),inset_0_-2px_var(--color-marca)] focus-within:*:[box-shadow:inset_0_2px_var(--color-marca),inset_0_-2px_var(--color-marca)] forced-colors:hover:*:outline-2 forced-colors:hover:*:-outline-offset-2 forced-colors:focus-within:*:outline-2 forced-colors:focus-within:*:-outline-offset-2';
+  'group bg-superficie even:bg-fondo hover:bg-pedir-bg focus-within:bg-pedir-bg hover:*:[box-shadow:inset_0_2px_var(--color-marca),inset_0_-2px_var(--color-marca)] focus-within:*:[box-shadow:inset_0_2px_var(--color-marca),inset_0_-2px_var(--color-marca)] forced-colors:hover:*:outline-2 forced-colors:hover:*:-outline-offset-2 forced-colors:focus-within:*:outline-2 forced-colors:focus-within:*:-outline-offset-2';
 
 /** «Orden: Fecha, ascendente», para el texto que se anuncia. */
 export const textoOrden = (columna: string, sentido: Orden['sentido']) =>
@@ -38,7 +47,7 @@ export function CabeceraOrden({
     >
       <button
         type="button"
-        className={`cursor-pointer font-semibold hover:underline ${classNameBoton}`}
+        className={`cursor-pointer uppercase tracking-wide hover:underline ${classNameBoton}`}
         onClick={onOrdenar}
       >
         {nombre} <span aria-hidden>{sentido === 'asc' ? '↑' : sentido ? '↓' : '↕'}</span>
@@ -50,6 +59,25 @@ export function CabeceraOrden({
 
 export type VarianteBoton = 'principal' | 'secundario' | 'contorno' | 'peligro' | 'texto';
 export type TamanoBoton = 'sm' | 'md' | 'lg';
+
+/** Clases de `Boton`, también para los enlaces y selectores de fichero con aspecto de botón. */
+export function claseBoton(variante: VarianteBoton, tamano: TamanoBoton = 'md') {
+  const v: Record<VarianteBoton, string> = {
+    principal: 'bg-accion text-sobre-accion shadow-xs hover:bg-accion-hover',
+    secundario: 'bg-secundario text-marca border border-marca/25 hover:border-marca',
+    contorno: 'bg-transparent text-texto border border-borde-campo hover:bg-texto/5',
+    peligro: 'bg-noconforme-bg text-noconforme hover:bg-noconforme hover:text-superficie',
+    texto: 'text-marca underline hover:no-underline',
+  };
+
+  const t: Record<TamanoBoton, string> = {
+    sm: 'min-h-11 px-3 py-1.5 text-sm',
+    md: 'min-h-11 px-4 py-2 text-sm',
+    lg: 'min-h-12 px-5 py-2.5 text-base',
+  };
+
+  return `inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${v[variante]} ${t[tamano]}`;
+}
 
 export function Boton({
   variante = 'principal',
@@ -66,31 +94,12 @@ export function Boton({
   cargando?: boolean;
   icono?: ReactNode;
 }) {
-  const v: Record<VarianteBoton, string> = {
-    principal:
-      'bg-marca text-white shadow-sm hover:bg-marca-hover dark:bg-marca dark:hover:bg-marca-hover dark:text-mmx-noche font-semibold active:scale-[0.98]',
-    secundario:
-      'bg-white text-marca border-2 border-marca hover:bg-pedir-bg dark:bg-superficie dark:text-marca dark:border-marca dark:hover:bg-pedir-bg/20 active:scale-[0.98]',
-    contorno:
-      'bg-transparent text-texto border border-borde hover:bg-black/5 dark:text-texto dark:border-borde dark:hover:bg-white/5 active:scale-[0.98]',
-    peligro:
-      'bg-white text-noconforme border-2 border-noconforme hover:bg-noconforme-bg dark:bg-superficie dark:hover:bg-noconforme-bg/20 active:scale-[0.98]',
-    texto:
-      'text-marca underline hover:text-marca-hover dark:text-marca dark:hover:text-marca-hover hover:no-underline px-2 py-1',
-  };
-
-  const t: Record<TamanoBoton, string> = {
-    sm: 'min-h-10 px-3 py-1.5 text-sm rounded-lg',
-    md: 'min-h-11 px-5 py-2.5 text-base rounded-xl',
-    lg: 'min-h-12 px-6 py-3 text-lg rounded-2xl',
-  };
-
   return (
     <button
       type="button"
       disabled={disabled || cargando}
       aria-busy={cargando ? true : undefined}
-      className={`inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${v[variante]} ${t[tamano]} ${className}`}
+      className={`${claseBoton(variante, tamano)} ${className}`}
       {...p}
     >
       {cargando ? (
@@ -122,7 +131,7 @@ export function Info({ texto }: { texto: string }) {
         tabIndex={0}
         aria-describedby={id}
         aria-label="Ayuda"
-        className="cursor-help rounded-full text-texto-muted dark:text-acento outline-none focus-visible:ring-2 focus-visible:ring-dorado"
+        className="relative cursor-help rounded-full before:absolute before:-inset-1 before:content-[''] text-texto-atenuado outline-none focus-visible:ring-2 focus-visible:ring-dorado"
         onClick={(e) => e.preventDefault()}
       >
         <IconoInfo aria-hidden className="h-4 w-4" />
@@ -153,7 +162,7 @@ export function Etiqueta({
       {texto}
       {info && <Info texto={info} />}
       {dudoso && (
-        <span className="ml-2 inline-flex items-center rounded-md bg-dorado-bg px-2 py-0.5 text-xs font-bold text-dorado ring-1 ring-dorado/30 dark:bg-dorado-bg dark:text-dorado dark:ring-dorado/40">
+        <span className="ml-2 inline-flex items-center rounded-md bg-dorado-bg px-2 py-0.5 text-xs font-bold text-dorado ring-1 ring-dorado/30">
           Revisar
         </span>
       )}
@@ -182,21 +191,21 @@ export function Campo({
       <input
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? id : undefined}
-        className={`min-h-11 rounded-xl border px-3 text-base text-texto transition-all duration-150 ${
+        className={`min-h-11 rounded-lg border px-3 text-base text-texto transition-colors duration-150 ${
           error
-            ? 'border-noconforme bg-noconforme-bg dark:bg-noconforme-bg/30 dark:border-noconforme'
+            ? 'border-noconforme bg-noconforme-bg'
             : dudoso
-              ? 'border-dorado bg-dorado-bg/50 dark:bg-dorado-bg/40 dark:border-dorado'
-              : 'border-borde bg-superficie dark:bg-superficie dark:border-borde dark:text-texto'
+              ? 'border-dorado bg-dorado-bg/50'
+              : 'border-borde-campo bg-superficie'
         }`}
         {...p}
       />
       {error && (
-        <span id={id} className="text-xs font-semibold text-noconforme">
+        <span id={id} className="text-sm font-semibold text-noconforme">
           {error}
         </span>
       )}
-      {ayuda && <span className="text-xs text-texto-atenuado dark:text-texto-muted">{ayuda}</span>}
+      {ayuda && <span className="text-sm text-texto-atenuado">{ayuda}</span>}
     </label>
   );
 }
@@ -218,16 +227,14 @@ export function Tarjeta({
 }) {
   return (
     <section
-      className={`rounded-2xl bg-superficie p-5 transition-all duration-200 text-texto ${
-        destacada
-          ? 'border-2 border-marca/40 shadow-md dark:border-acento/50 dark:border-t-acento/70 dark:shadow-[0_8px_32px_-4px_rgba(96,171,184,0.25)]'
-          : 'border border-slate-200/90 shadow-sm dark:border-white/10 dark:border-t-white/15 dark:shadow-[0_4px_24px_-4px_rgba(0,0,0,0.45)]'
+      className={`rounded-xl border bg-superficie p-5 text-texto ${
+        destacada ? 'border-2 border-marca/40 shadow-md' : 'border-borde shadow-xs'
       } ${className}`}
     >
       {(titulo || subtitulo) && (
         <div className="mb-3">
-          {titulo && <h2 className="text-xl font-bold text-marca dark:text-acento">{titulo}</h2>}
-          {subtitulo && <p className="text-sm text-texto-muted dark:text-texto-muted">{subtitulo}</p>}
+          {titulo && <h2 className="text-lg font-bold text-marca">{titulo}</h2>}
+          {subtitulo && <p className="text-sm text-texto-atenuado">{subtitulo}</p>}
         </div>
       )}
       {children}
@@ -243,27 +250,136 @@ export function Mensaje({
   tipo: 'error' | 'aviso' | 'ok' | 'info';
   children: ReactNode;
 }) {
-  const c = {
-    error: 'bg-noconforme-bg text-noconforme dark:bg-noconforme-bg/30 dark:text-noconforme',
-    aviso: 'bg-sustituir-bg text-sustituir dark:bg-sustituir-bg/30 dark:text-sustituir',
-    ok: 'bg-dispensar-bg text-dispensar dark:bg-dispensar-bg/30 dark:text-dispensar',
-    info: 'bg-pedir-bg text-pedir dark:bg-pedir-bg/30 dark:text-pedir',
+  const [c, Icono] = {
+    error: ['bg-noconforme-bg text-noconforme', CircleAlert] as const,
+    aviso: ['bg-sustituir-bg text-sustituir', TriangleAlert] as const,
+    ok: ['bg-dispensar-bg text-dispensar', CircleCheck] as const,
+    info: ['bg-pedir-bg text-pedir', IconoInfo] as const,
   }[tipo];
   return (
     <div
       role={tipo === 'error' ? 'alert' : 'status'}
-      className={`rounded-xl px-4 py-3 font-medium ring-1 ring-black/5 dark:ring-white/10 ${c}`}
+      className={`flex items-start gap-2.5 rounded-xl px-4 py-3 font-medium ring-1 ring-borde print:ring-black/5 ${c}`}
     >
-      {children}
+      <Icono aria-hidden className="mt-0.5 h-5 w-5 shrink-0 print:hidden" />
+      <div className="min-w-0 flex-1">{children}</div>
     </div>
   );
 }
 
 export function Cargando({ texto = 'Cargando…' }: { texto?: string }) {
   return (
-    <div className="flex items-center gap-3 p-4 text-texto-atenuado dark:text-texto-muted" role="status">
-      <Loader2 className="h-5 w-5 animate-spin text-marca dark:text-acento" />
+    <div className="flex items-center gap-3 p-4 text-texto-atenuado" role="status">
+      <Loader2 className="h-5 w-5 animate-spin text-marca" />
       <span className="font-medium animate-pulse">{texto}</span>
+    </div>
+  );
+}
+
+/** Barra de acciones de un formulario largo: queda a la vista al pie mientras se rellena. */
+export const ACCIONES_FIJAS =
+  'sticky bottom-0 z-10 mt-3 flex flex-wrap gap-3 border-t border-borde bg-superficie py-3';
+
+const TONOS = {
+  dispensar: 'bg-dispensar-bg text-dispensar',
+  sustituir: 'bg-sustituir-bg text-sustituir',
+  noconforme: 'bg-noconforme-bg text-noconforme',
+  pedir: 'bg-pedir-bg text-pedir',
+  psicotropo: 'bg-psicotropo-bg text-psicotropo',
+  neutro: 'bg-fondo-secundario text-texto-atenuado',
+};
+
+/** Estado breve: siempre con icono y texto, nunca solo color. */
+export function Pildora({
+  tono,
+  icono,
+  children,
+}: {
+  tono: keyof typeof TONOS;
+  icono: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:shrink-0 ${TONOS[tono]}`}
+    >
+      {icono}
+      {children}
+    </span>
+  );
+}
+
+/** Ventana modal: retiene el foco, lo devuelve al cerrar y no deja desplazar la página de detrás. */
+export function Dialogo({
+  titulo,
+  idTitulo,
+  icono,
+  pie,
+  children,
+  alEscape,
+  rol = 'dialog',
+  ancho = 'max-w-xl',
+  enfocarTitulo = false,
+}: {
+  titulo: ReactNode;
+  idTitulo?: string;
+  icono?: ReactNode;
+  pie: ReactNode;
+  children: ReactNode;
+  /** Sin él, Escape no cierra: la decisión se toma con los botones. */
+  alEscape?: () => void;
+  rol?: 'dialog' | 'alertdialog';
+  ancho?: string;
+  /** El foco inicial va al título y no al primer botón. */
+  enfocarTitulo?: boolean;
+}) {
+  const panel = useRef<HTMLDivElement>(null);
+  const idAuto = useId();
+  const id = idTitulo ?? idAuto;
+  useFocusTrap(panel, true, alEscape);
+  useEffect(() => {
+    const raiz = document.documentElement;
+    const previo = raiz.style.overflow;
+    raiz.style.overflow = 'hidden';
+    return () => {
+      raiz.style.overflow = previo;
+    };
+  }, []);
+  return (
+    <div
+      role={rol}
+      aria-modal="true"
+      aria-labelledby={id}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+    >
+      <div
+        ref={panel}
+        className={`flex max-h-[90vh] w-full flex-col gap-4 rounded-xl baja:overflow-auto baja:overscroll-contain border border-borde bg-superficie p-6 text-texto shadow-2xl ${ancho}`}
+      >
+        <div className="flex items-center gap-3">
+          {icono && (
+            <span
+              aria-hidden
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-secundario text-marca"
+            >
+              {icono}
+            </span>
+          )}
+          <h2
+            id={id}
+            {...(enfocarTitulo ? { tabIndex: -1, 'data-autofocus': true } : {})}
+            className="text-xl font-bold text-marca outline-none"
+          >
+            {titulo}
+          </h2>
+        </div>
+        {/* El cuerpo se desplaza y el pie queda fijo; el margen deja sitio al anillo de foco.
+            Con poca altura (o mucho zoom) se desplaza el panel entero: si no, el cuerpo quedaría en una rendija. */}
+        <div className="-mx-1.5 flex min-h-0 flex-col gap-4 overflow-auto overscroll-contain p-1.5 baja:shrink-0 baja:overflow-visible">
+          {children}
+        </div>
+        <div className="flex flex-wrap justify-end gap-3">{pie}</div>
+      </div>
     </div>
   );
 }

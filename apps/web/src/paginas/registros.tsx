@@ -128,12 +128,14 @@ export function Registros() {
         </div>
       </Tarjeta>
       <Tarjeta titulo="Informes de conjunto">
-        <p className="mb-3 text-sm text-slate-700">
+        <p className="mb-3 text-sm text-texto">
           Para el periodo elegido arriba. Llevan los datos del propietario si marcas «Incluir datos del
           propietario».
         </p>
         <div className="flex flex-wrap gap-3">
-          <Boton onClick={() => void ver('todas-salidas')}>Todas las salidas</Boton>
+          <Boton variante="secundario" onClick={() => void ver('todas-salidas')}>
+            Todas las salidas
+          </Boton>
           <Boton
             variante="secundario"
             onClick={() =>
@@ -142,7 +144,9 @@ export function Registros() {
           >
             Todas las salidas XLSX
           </Boton>
-          <Boton onClick={() => void ver('movimientos')}>Ver entradas y salidas</Boton>
+          <Boton variante="secundario" onClick={() => void ver('movimientos')}>
+            Ver entradas y salidas
+          </Boton>
           <Boton
             variante="secundario"
             onClick={() =>
@@ -313,7 +317,7 @@ function ImportarAnteriores() {
 
   return (
     <Tarjeta titulo="Importar datos anteriores">
-      <p className="mb-3 text-sm text-slate-700">
+      <p className="mb-3 text-sm text-texto">
         Para incorporar las entradas, salidas y retiradas que llevabais antes de la app. Usa un Excel (.xlsx)
         o CSV con las mismas columnas que exporta la app (en cualquier orden). Primero se analiza: cada fila
         se valida contra CIMAVet y se enseñan los errores fila a fila; solo se importa si no hay ninguno. Las
@@ -345,7 +349,7 @@ function ImportarAnteriores() {
               info="Si el fichero tiene la columna «TIPO DE SALIDA» (como el informe «Todas las salidas»), se toma de ahí. Si no, indica cuál es."
             />
             <select
-              className="min-h-11 rounded-lg border border-borde bg-superficie px-3 text-texto"
+              className="min-h-11 rounded-lg border border-borde-campo bg-superficie px-3 text-texto"
               value={plantilla}
               onChange={(e) => setPlantilla(e.target.value)}
             >
@@ -374,10 +378,10 @@ function ImportarAnteriores() {
         </label>
       </div>
       <div className="mt-3 flex flex-wrap gap-3">
-        <Boton disabled={!fichero || ocupado} onClick={() => void analizar()}>
+        <Boton variante="secundario" disabled={!fichero || ocupado} onClick={() => void analizar()}>
           Analizar el fichero
         </Boton>
-        <Boton variante="secundario" onClick={plantillaCsv}>
+        <Boton variante="contorno" onClick={plantillaCsv}>
           Descargar plantilla de {tipo}
         </Boton>
       </div>
@@ -429,6 +433,7 @@ function ImportarAnteriores() {
             </Mensaje>
           )}
           <Boton
+            variante="secundario"
             disabled={ocupado || vista.totalErrores > 0 || vista.validas === 0}
             onClick={() => void importar()}
           >

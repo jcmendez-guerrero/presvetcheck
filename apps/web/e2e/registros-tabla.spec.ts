@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { doBoxesCollide, esperarFilaResaltada, fondoDe, type BoundingBox } from './helpers';
+import { auditarPantalla, doBoxesCollide, esperarFilaResaltada, fondoDe, type BoundingBox } from './helpers';
 
 /** Tabla de Registros (specs/020): filtrar, ordenar, copiar una fila y ficha del medicamento, con la API simulada. */
 
@@ -804,6 +804,19 @@ for (const ancho of [768, 375])
     await boton.click();
     await expect(page.getByRole('dialog')).toBeVisible();
   });
+
+test('con filas, filtros y el control de columnas abierto cumple el estilo común en claro y en oscuro (specs/023)', async ({
+  page,
+}) => {
+  await abrir(page, FILAS_FECHA, CON_FECHA);
+  await page.getByLabel('Filtrar por LOTE').fill('A');
+  await page.locator('summary', { hasText: 'Columnas' }).click();
+  await page.addStyleTag({ content: '*, ::before, ::after { transition: none !important }' });
+  for (const oscuro of [false, true]) {
+    await page.evaluate((o) => document.documentElement.classList.toggle('dark', o), oscuro);
+    expect(await auditarPantalla(page)).toEqual([]);
+  }
+});
 
 test('rendimiento: 5.000 filas y 36 columnas se filtran y ordenan en menos de 1 s (SC-002)', async ({
   page,

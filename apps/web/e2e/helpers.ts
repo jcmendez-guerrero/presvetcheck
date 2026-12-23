@@ -2,8 +2,7 @@
  * Utilidades compartidas para pruebas E2E en Playwright
  * PresVetCheck - Mundo Mascotix
  */
-
-import { expect, type Locator } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 export interface BoundingBox {
   left: number;
@@ -168,3 +167,139 @@ export async function esperarFilaResaltada(fila: Locator, fondoNormal: string) {
   }
 }
 export const fondoDe = (l: Locator) => l.evaluate((e) => getComputedStyle(e).backgroundColor);
+
+/**
+ * Audita la pantalla visible (specs/023, D13) y devuelve cada incumplimiento con su elemento: contraste, letra de
+ * 12 px (14 px en campos y celdas), controles de 44 × 44 px y desplazamiento horizontal.
+ */
+export async function auditarPantalla(page: Page): Promise<string[]> {
+  const { textos, tamanos, sobra } = await page.evaluate(() => {
+    const lienzo = document.createElement('canvas');
+    lienzo.width = lienzo.height = 1;
+    const ctx = lienzo.getContext('2d', { willReadFrequently: true })!;
+    // El navegador resuelve cualquier formato de color (oklab, color-mix…) al pintarlo.
+    const rgba = (color: string) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+      return { r: r!, g: g!, b: b!, a: a! / 255 };
+    };
+    const nombre = (el: Element) => {
+      const id = el.getAttribute('data-testid') ?? el.id;
+      const texto = (el.textContent?.trim() || el.getAttribute('aria-label') || '').slice(0, 40);
+      return `<${el.tagName.toLowerCase()}${id ? ` ${id}` : ''}> «${texto}» [${String(el.getAttribute('class') ?? '').slice(0, 70)}]`;
+    };
+    const visible = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return (
+        r.width > 1 && r.height > 1 && el.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+      );
+    };
+    const desactivado = (el: Element) => !!el.closest(':disabled, [aria-disabled="true"], [inert]');
+    const CAMPO = 'input:not([type=checkbox], [type=radio], [type=file]), select, textarea';
+
+    const textos = [];
+    for (const el of document.body.querySelectorAll('*')) {
+      const campo = el.matches(CAMPO);
+      const propio = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim());
+      if ((!campo && !propio) || el.closest('option, script, style, svg') || !visible(el)) continue;
+      const cs = getComputedStyle(el);
+      const fondos = [];
+      for (let p: Element | null = el; p; p = p.parentElement) {
+        const f = rgba(getComputedStyle(p).backgroundColor);
+        if (f.a > 0) fondos.push(f);
+        if (f.a === 1) break;
+      }
+      textos.push({
+        nombre: nombre(el),
+        color: rgba(cs.color),
+        fondos,
+        px: parseFloat(cs.fontSize),
+        negrita: Number(cs.fontWeight) >= 700,
+        minimo: campo || el.matches('td') ? 14 : 12,
+        desactivado: desactivado(el),
+      });
+    }
+
+    const tamanos: string[] = [];
+    const CONTROL =
+      'a[href], button, input:not([type=hidden]), select, textarea, summary, label:has(input[type=file]), [role=button], [role=option], [role=radio]';
+    for (const el of document.body.querySelectorAll(CONTROL)) {
+      if (!visible(el)) continue;
+      // Un enlace dentro de un texto no puede medir 44 px sin separar las líneas (excepción de WCAG 2.5.8).
+      if (el.matches('a') && getComputedStyle(el).display === 'inline') continue;
+      let { left, top, right, bottom } = el.getBoundingClientRect();
+      const etiqueta = el.matches('[type=checkbox], [type=radio]') && (el as HTMLInputElement).labels?.[0];
+      if (etiqueta) {
+        const e = etiqueta.getBoundingClientRect();
+        [left, top] = [Math.min(left, e.left), Math.min(top, e.top)];
+        [right, bottom] = [Math.max(right, e.right), Math.max(bottom, e.bottom)];
+      }
+      const [an, al] = [right - left, bottom - top];
+      if (an < 43.5 || al < 43.5) tamanos.push(`tamaño ${an.toFixed(0)}×${al.toFixed(0)}: ${nombre(el)}`);
+    }
+    return {
+      textos,
+      tamanos,
+      sobra: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    };
+  });
+
+  const fallos = sobra > 0 ? [`desplazamiento horizontal de ${sobra} px`] : [];
+  for (const t of textos) {
+    if (t.px < t.minimo) fallos.push(`letra de ${t.px} px (mínimo ${t.minimo}): ${t.nombre}`);
+    if (t.desactivado) continue;
+    let fondo = { r: 255, g: 255, b: 255, a: 1 };
+    for (const f of t.fondos.reverse()) fondo = { ...compositeColor(f, fondo), a: 1 };
+    const texto = compositeColor(t.color, fondo);
+    const ratio = contrastRatio(
+      relativeLuminance(texto.r, texto.g, texto.b),
+      relativeLuminance(fondo.r, fondo.g, fondo.b),
+    );
+    const grande = t.px >= 24 || (t.px >= 18.66 && t.negrita);
+    if (ratio < (grande ? 3 : 4.5)) fallos.push(`contraste ${ratio.toFixed(2)}: ${t.nombre}`);
+  }
+  return [...new Set([...fallos, ...tamanos])];
+}
+
+/** Receta de demostración (EXTRACTOR=fake) hasta el resultado, con la API real. Sin firma no es conforme. */
+export async function recetaHastaResultado(
+  page: Page,
+  { firma = true, enRevision }: { firma?: boolean; enRevision?: () => Promise<void> } = {},
+) {
+  await page.goto('/recetas/nueva');
+  await page.getByTestId('subir-receta').setInputFiles({
+    name: 'receta.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+      'base64',
+    ),
+  });
+  await page.getByTestId('enviar-receta').click();
+  await expect(page.getByRole('heading', { name: 'Revisión de datos' })).toBeVisible();
+  await enRevision?.();
+  await page.getByTestId('especie').selectOption('14');
+  if (firma) await page.getByTestId('firma').check();
+  await page.getByTestId('comprobado').check();
+  await page.getByTestId('evaluar').click();
+  if (!firma) await page.getByRole('button', { name: 'Continuar igualmente' }).click();
+  await expect(page.getByRole('heading', { name: 'Resultado' })).toBeVisible();
+}
+
+/** Sustitución en curso, sin datos reales, para las pantallas que la muestran. */
+export const SUSTITUCION = {
+  id: 'x',
+  estado: 'PROPUESTA',
+  modo: 'POST',
+  cnPropuesto: '570017',
+  puedeDispensar: false,
+  prescrito: { cn: '570016', nombre: 'Medicamento prescrito' },
+  sustituto: { cn: '570017', nombre: 'Medicamento sustituto', laboratorio: 'Laboratorio' },
+  plantillaAvisoVeterinario: 'Texto de aviso al veterinario.',
+  etiqueta: 'Etiqueta',
+  recetaId: '00000000-0000-4000-8000-000000000009',
+  lineaOrden: 1,
+  equivalencia: null,
+};
