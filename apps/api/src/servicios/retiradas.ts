@@ -21,6 +21,7 @@ import {
 import { hoy, normalizarCaducidad, numeroRetirada, validarRetirada } from '@mmx/domain';
 import {
   DomainError,
+  MAX_RETIRADAS_LISTA,
   claveLote,
   diaMadrid,
   normalizeText,
@@ -560,7 +561,7 @@ export class RetiradasService {
         ),
       )
       .orderBy(desc(retirada.fecha), desc(retirada.secuencia))
-      .limit(500);
+      .limit(MAX_RETIRADAS_LISTA);
     if (!cabeceras.length) return [];
     const ids = cabeceras.map((c) => c.id);
     const lineas = await this.d.db

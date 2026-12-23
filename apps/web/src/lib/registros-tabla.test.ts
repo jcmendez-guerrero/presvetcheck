@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { FichaMedicamento } from '@mmx/shared';
 import {
+  enPantalla,
   fichaComoTexto,
   filaComoTexto,
   filaParaHoja,
   filtrar,
+  filtrosActivos,
   indexar,
   ordenar,
   type Celda,
@@ -43,6 +45,45 @@ describe('filtrar', () => {
     ['sin resultados', 'zzz', {}, []],
   ])('%s', (_n, general, porColumna, esperado) => {
     expect(filtrar(indice, { general, porColumna })).toEqual(esperado);
+  });
+});
+
+describe('enPantalla', () => {
+  it.each<[string, string[], string[], number[]]>([
+    ['medicamento ya el primero', ['MEDICAMENTO', 'LOTE'], [], [0, 1]],
+    ['medicamento el tercero', ['FECHA', 'TIPO', 'NOMBRE DEL FÁRMACO', 'LOTE'], [], [2, 0, 1, 3]],
+    ['medicamento el cuarto', ['A', 'B', 'C', 'MEDICAMENTO'], [], [3, 0, 1, 2]],
+    ['oculta por nombre', ['FECHA', 'MEDICAMENTO', 'LOTE'], ['FECHA'], [1, 2]],
+    ['el medicamento no se oculta', ['FECHA', 'MEDICAMENTO'], ['MEDICAMENTO'], [1, 0]],
+    ['ignora las que no tiene', ['MEDICAMENTO', 'LOTE'], ['DNI'], [0, 1]],
+    ['todas ocultas', ['FECHA', 'MEDICAMENTO', 'LOTE'], ['FECHA', 'MEDICAMENTO', 'LOTE'], [1]],
+  ])('%s', (_n, columnas, ocultas, esperado) => {
+    const antes = [...columnas];
+    expect(enPantalla(columnas, ocultas)).toEqual(esperado);
+    expect(columnas).toEqual(antes);
+  });
+});
+
+describe('filtrosActivos', () => {
+  const columnas = ['MEDICAMENTO', 'LOTE', 'VETERINARIO'];
+  it.each<[string, string, Record<number, string>, [number | null, string, string][]]>([
+    ['ninguno', '', {}, []],
+    ['solo la búsqueda', 'amoxi', {}, [[null, 'Búsqueda', 'amoxi']]],
+    [
+      'la búsqueda primero y el texto tal como se escribió',
+      'Amoxi',
+      { 2: 'García', 1: 'l2345 ' },
+      [
+        [null, 'Búsqueda', 'Amoxi'],
+        [1, 'LOTE', 'l2345 '],
+        [2, 'VETERINARIO', 'García'],
+      ],
+    ],
+    ['lo que no filtra no cuenta', '  ', { 1: '', 2: '¿?' }, []],
+  ])('%s', (_n, general, porColumna, esperado) => {
+    expect(
+      filtrosActivos(columnas, { general, porColumna }).map((f) => [f.columna, f.nombre, f.texto]),
+    ).toEqual(esperado);
   });
 });
 
