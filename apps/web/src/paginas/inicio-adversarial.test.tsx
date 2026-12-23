@@ -477,11 +477,8 @@ describe('Oráculo Adversarial de Inicio (Dashboard - Milestone 3)', () => {
     it('las tarjetas tienen estilos calibrados para elevación en modo claro y oscuro', () => {
       const html = renderToString(<Inicio />);
 
-      expect(html).toContain('bg-white');
-      expect(html).toContain('dark:bg-superficie');
-      expect(html).toContain('border-slate-200/90');
-      expect(html).toContain('dark:border-white/10');
-      expect(html).toContain('dark:border-t-white/15');
+      expect(html).toContain('bg-superficie');
+      expect(html).toContain('border-borde');
       expect(html).toContain('shadow-xs');
     });
 

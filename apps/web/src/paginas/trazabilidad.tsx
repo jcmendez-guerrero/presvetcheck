@@ -18,7 +18,7 @@ import { ApiError, descargar, get, post } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { CN, fecha } from '../lib/textos';
 
-const ENLACE = 'font-semibold text-marca underline dark:text-acento print:text-black print:no-underline';
+const ENLACE = 'font-semibold text-marca underline print:text-black print:no-underline';
 
 /** Los resultados de cada medicamento juntos, en el orden en que llegan. Sin código nacional no se puede saber si lo son. */
 function porMedicamento(rs: ResultadoBusqueda[]): ResultadoBusqueda[][] {
@@ -61,8 +61,8 @@ function Buscador() {
   const r = b.data;
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-extrabold text-marca dark:text-acento">Trazabilidad</h1>
-      <p className="text-texto-muted">
+      <h1 className="text-2xl font-extrabold text-marca">Trazabilidad</h1>
+      <p className="text-texto-atenuado">
         De dónde vino un medicamento o un lote y a dónde ha ido, en todos los registros conservados.
       </p>
       <CampoEscaneo
@@ -70,7 +70,7 @@ function Buscador() {
         gsSubstitute={config?.scannerGsSubstitute}
         onLectura={(raw, metodo) => void leer(raw, metodo)}
       />
-      <p className="text-sm text-texto-muted">Pulsa Intro para buscar.</p>
+      <p className="text-sm text-texto-atenuado">Pulsa Intro para buscar.</p>
       <fieldset className="flex flex-wrap gap-3">
         <legend className="mb-1 text-sm font-medium">Limitar a unas fechas (opcional)</legend>
         <Campo etiqueta="Desde" type="date" value={desde} onChange={(e) => setDesde(e.target.value)} />
@@ -134,7 +134,7 @@ function Buscador() {
                             : `Lote ${x.lote ?? '—'}. Sin código nacional: no se puede seguir su recorrido`}
                         </span>
                       )}
-                      <span className="block text-texto-muted">
+                      <span className="block text-texto-atenuado">
                         Caducidad {x.caducidades.map(fecha).join(', ') || '—'} · Movimientos del{' '}
                         {fecha(x.primerMovimiento)} al {fecha(x.ultimoMovimiento)}
                         {x.saldo !== null && ` · Saldo según los registros: ${x.saldo}`}
@@ -204,7 +204,7 @@ function VerRecorrido({ cn, lote }: { cn: string; lote: string | undefined }) {
       )}
       <article className="flex flex-col gap-4 print:bg-white print:text-black">
         <header>
-          <h1 className="text-2xl font-extrabold text-marca dark:text-acento print:text-black">
+          <h1 className="text-2xl font-extrabold text-marca print:text-black">
             {t.lote ? `Trazabilidad del lote ${t.lote}` : 'Trazabilidad del medicamento'}
           </h1>
           <p className="text-lg font-bold">{t.nombre}</p>
@@ -220,7 +220,7 @@ function VerRecorrido({ cn, lote }: { cn: string; lote: string | undefined }) {
             </p>
           )}
           {otras.length > 0 && <p className="text-sm">También escrito como: {otras.join(', ')}</p>}
-          <p className="text-sm text-texto-muted print:text-black">
+          <p className="text-sm text-texto-atenuado print:text-black">
             {t.registrosDesde && `Registros conservados desde el ${fecha(t.registrosDesde)}. `}
             Generado por {t.generado.por} el {fecha(t.generado.at)}.
           </p>
@@ -228,7 +228,10 @@ function VerRecorrido({ cn, lote }: { cn: string; lote: string | undefined }) {
 
         {t.avisos.map((a) => (
           <Mensaje key={a.codigo} tipo="aviso">
-            <span aria-hidden>⚠ </span>
+            {/* En pantalla ya hay un icono; este es solo para el impreso. */}
+            <span aria-hidden className="hidden print:inline">
+              ⚠{' '}
+            </span>
             {textoAvisoTraza(a)}
           </Mensaje>
         ))}
@@ -283,7 +286,11 @@ function VerRecorrido({ cn, lote }: { cn: string; lote: string | undefined }) {
                     'Referencia',
                     'Registrado por',
                   ].map((c) => (
-                    <th key={c} scope="col" className="p-2">
+                    <th
+                      key={c}
+                      scope="col"
+                      className="p-2 not-print:text-xs not-print:tracking-wide not-print:text-texto-atenuado not-print:uppercase"
+                    >
                       {c}
                     </th>
                   ))}
@@ -312,7 +319,11 @@ function Lotes({ t }: { t: Recorrido }) {
           <thead>
             <tr className="border-b-2 border-borde text-left">
               {['Lote', 'Caducidad', 'Entradas', 'Altas', 'Salidas', 'Bajas', 'Saldo'].map((c) => (
-                <th key={c} scope="col" className="p-2">
+                <th
+                  key={c}
+                  scope="col"
+                  className="p-2 not-print:text-xs not-print:tracking-wide not-print:text-texto-atenuado not-print:uppercase"
+                >
                   {c}
                 </th>
               ))}

@@ -104,6 +104,9 @@ UI navegable de los flujos principales, IaC Bicep y CI. Criterios de aceptación
 Paleta de marca: primario `#016581`, secundario `#2F8198`, acento claro `#60ABB8`, fondo `#F2F8F9`, texto/oscuro `#002028`, acento dorado `#E3A857`. Tipografías: Bricolage Grotesque (títulos), Inter (cuerpo). Colores semánticos de estado (no de marca): **SUSTITUIR = ámbar** (`#B45309` sobre
 `#FEF3C7`), **NO_CONFORME = rojo** (`#B91C1C` sobre `#FEE2E2`), **DISPENSAR = verde** (`#047857` sobre `#D1FAE5`), **PEDIR = azul marca** (`#016581` sobre `#E0F2F7`). El estado nunca se comunica solo por color: siempre icono + texto.
 
+Estilo de la interfaz (specs/023): colores, esquinas y sombras salen de los tokens de `apps/web/src/estilos.css`, en claro y en oscuro. La acción principal va en azul petróleo (`accion`), una sola por pantalla, diálogo o tarjeta de línea; las demás, en `secundario`, y las destructivas, en rojo.
+Texto, campos y tablas de 14 px o más; rótulos y notas, de 12 px o más. Los impresos salen siempre con los colores claros.
+
 ---
 
 ## 3. Estructura del repositorio
@@ -789,6 +792,8 @@ Todas bajo `/api`, JSON, autenticación Entra, autorización por rol (sección 9
 11. **Administración:** mapeo CN↔Siweb360, distribuidores, reglas (solo lectura del YAML activo y su aprobación), exclusiones de sustitución, outbox y reconciliación, estado de sincronización CIMAVet y consumo mensual del asistente.
 12. **Asistente de consultas:** botón «Preguntar» y panel lateral en cualquier pantalla (y «Preguntar sobre esta línea» en Resultado y Dispensación, sin quitar el foco del campo de escaneo al cerrarse); respuestas con fuentes citadas y su versión, tarjetas «Simulación» y «Resultado de la aplicación»
     pintadas desde el motor, valoración útil/incorrecta y página «Consultas al asistente» (cada persona ve las suyas; veterinaria responsable y administración, las de todos).
+
+El menú lateral se puede plegar en escritorio (specs/023): de 256 px con textos a 72 px con iconos, cuyo nombre sale al pasar el ratón o al llegar con el teclado. El navegador recuerda la elección. Por debajo de 1024 px se usa el cajón con textos.
 
 Requisitos transversales: textos en español y comprensibles para personal no técnico; objetivos táctiles ≥ 44 px; foco de teclado en el campo de escaneo; sonido distinto para escaneo correcto/incorrecto; sin pérdida de datos si se recarga (borrador en servidor); accesibilidad AA.
 

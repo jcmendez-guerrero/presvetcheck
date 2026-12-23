@@ -113,7 +113,7 @@ export function TrasDispensar({
       )}
       {pendienteRegistro && r && (
         <Tarjeta titulo="Datos para el registro de salidas">
-          <p className="mb-3 text-slate-700">
+          <p className="mb-3 text-texto">
             Ya está dispensado. Transcribe ahora los datos de la receta o déjalo pendiente para más tarde.
           </p>
           <DatosRegistro
@@ -168,8 +168,8 @@ export function TrasDispensar({
           >
             Comprobar ahora
           </Boton>
-          <div className="mt-4 border-t border-slate-200 pt-3">
-            <p className="mb-2 text-sm font-medium text-slate-700">
+          <div className="mt-4 border-t border-borde pt-3">
+            <p className="mb-2 text-sm font-medium text-texto">
               Vincular a ticket de venta (soporta multi-receta):
             </p>
             <div className="flex flex-wrap items-end gap-2">
@@ -225,7 +225,7 @@ function CobroDemo({
   const [hecho, setHecho] = useState<string | null>(null);
   return (
     <Tarjeta titulo="Demo: cobro en el TPV" className="border-2 border-dashed border-dorado">
-      <p className="mb-2 text-sm text-slate-700">
+      <p className="mb-2 text-sm text-texto">
         En la tienda esto lo hace el TPV de Siweb360. Aquí puedes simular el ticket (cambia las unidades para
         provocar una discrepancia).
       </p>
@@ -244,6 +244,7 @@ function CobroDemo({
         </div>
       ))}
       <Boton
+        variante="secundario"
         className="mt-3"
         data-testid="simular-cobro"
         disabled={!!hecho}

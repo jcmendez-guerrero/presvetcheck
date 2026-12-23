@@ -220,11 +220,10 @@ export function Revision() {
   };
 
   return (
-    <Pagina titulo="Revisión de datos">
-      <p className="text-slate-700">
-        Comprueba cada dato con la receta original. Los campos marcados «Revisar» se han leído con poca
-        seguridad o no se han encontrado.
-      </p>
+    <Pagina
+      titulo="Revisión de datos"
+      descripcion="Comprueba cada dato con la receta original. Los campos marcados «Revisar» se han leído con poca seguridad o no se han encontrado."
+    >
       {!q.data.extraccion && !manual && (
         <Mensaje tipo="aviso">
           No se ha podido leer la receta automáticamente (el servicio no ha respondido a tiempo o no está
@@ -242,7 +241,7 @@ export function Revision() {
                 <span className="font-semibold">Receta en papel guardada en:</span> {q.data.custodiaPapel}
               </p>
             )}
-            <p className="mt-3 text-sm text-slate-600">
+            <p className="mt-3 text-sm text-texto-atenuado">
               Elige el medicamento y la especie de la lista de CIMAVet: la forma, el principio activo y la
               concentración se rellenan solos.
             </p>
@@ -281,7 +280,7 @@ export function Revision() {
               role="alert"
               tabIndex={-1}
               aria-labelledby="titulo-resumen-errores"
-              className="rounded-2xl border-2 border-noconforme bg-noconforme-bg/85 p-4 shadow-sm focus:outline-none focus:ring-3 focus:ring-dorado dark:bg-noconforme-bg/20"
+              className="rounded-xl border-2 border-noconforme bg-noconforme-bg/85 p-4 shadow-sm focus:outline-none focus:ring-3 focus:ring-dorado"
             >
               <h2
                 id="titulo-resumen-errores"
@@ -299,11 +298,11 @@ export function Revision() {
             </div>
           )}
           <Tarjeta titulo="1 · Para dispensar">
-            <p className="mb-3 text-sm text-slate-600">
+            <p className="mb-3 text-sm text-texto-atenuado">
               Lo imprescindible para saber si se puede dispensar y cruzarlo con el envase que vas a entregar.
             </p>
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="sm:col-span-2 rounded-lg border border-dashed border-slate-300 p-3 bg-slate-50">
+              <div className="sm:col-span-2 rounded-lg border border-dashed border-borde-campo p-3 bg-fondo">
                 <label className="flex items-center gap-3">
                   <input
                     type="checkbox"
@@ -321,7 +320,7 @@ export function Revision() {
                   />
                   <span className="text-sm font-medium">
                     Modo formación (retrospectivo)
-                    <span className="block text-xs font-normal text-slate-500">
+                    <span className="block text-sm font-normal text-texto-atenuado">
                       Permite revisar y practicar con transacciones históricas donde los medicamentos ya
                       fueron entregados.
                     </span>
@@ -361,7 +360,7 @@ export function Revision() {
                   {dud('receta.antimicrobianos') && (
                     <span className="rounded bg-dorado/30 px-1.5 text-xs">Revisar</span>
                   )}
-                  <span className="block text-xs text-slate-600">
+                  <span className="block text-sm text-texto-atenuado">
                     Validez de 5 días y declaración del art. 107.3 y 4 en cada medicamento
                   </span>
                 </span>
@@ -417,7 +416,7 @@ export function Revision() {
                 {r.fechaEmision && validez.data?.validez && (
                   <p
                     data-testid="aviso-validez"
-                    className={`rounded-lg px-2 py-1 text-sm font-semibold ${validez.data.validez.caducada ? 'bg-red-100 text-red-800' : 'text-slate-600'}`}
+                    className={`rounded-lg px-2 py-1 text-sm font-semibold ${validez.data.validez.caducada ? 'bg-noconforme-bg text-noconforme' : 'text-texto-atenuado'}`}
                   >
                     {validez.data.validez.caducada
                       ? `Receta caducada: era válida hasta el ${fechaEs(validez.data.validez.validaHasta)} (plazo máximo ${validez.data.validez.plazoMaximo}). No se puede dispensar.`
@@ -429,7 +428,7 @@ export function Revision() {
                   <p
                     data-testid="error-validez"
                     role="alert"
-                    className="rounded-lg bg-red-100 px-2 py-1 text-sm font-semibold text-red-800"
+                    className="rounded-lg bg-noconforme-bg px-2 py-1 text-sm font-semibold text-noconforme"
                   >
                     {validez.error.message}
                   </p>
@@ -610,7 +609,7 @@ export function Revision() {
           {/* Animales productores de alimentos: los datos de registro se piden antes de dispensar. */}
           {r.especieProduccion && (
             <Tarjeta titulo="Datos de la explotación y del tratamiento (animal de producción)">
-              <p className="mb-3 text-sm text-slate-600">
+              <p className="mb-3 text-sm text-texto-atenuado">
                 En animales productores de alimentos estos datos se comprueban antes de dispensar.
               </p>
               <DatosRegistro r={r} set={set} dud={dud} soloLecturaCimavet={manual} />
@@ -646,7 +645,7 @@ export function Revision() {
                 </span>{' '}
                 <Info texto={AYUDA.comprobado} />
                 {!r.especieProduccion && !manual && (
-                  <span className="block text-sm text-slate-600">
+                  <span className="block text-sm text-texto-atenuado">
                     y que incluye el resto de datos obligatorios (titular, veterinario, indicación,
                     posología), que se anotan después de dispensar.
                   </span>
@@ -662,7 +661,7 @@ export function Revision() {
                   la receta original:
                 </p>
                 <ListaMotivos motivos={faltan} />
-                <p className="text-sm text-slate-600">
+                <p className="text-sm text-texto-atenuado">
                   Corrige los datos arriba y vuelve a pulsar «Ver qué dispensar». Si de verdad no consta en la
                   receta, puedes continuar: el resultado lo indicará.
                 </p>
@@ -840,7 +839,7 @@ export function DatosRegistro({
       {(r.lineas ?? []).map((l, i) => {
         const k = (c: string) => dud(`lineas.${i}.${c}`);
         return (
-          <fieldset key={l.orden} className="rounded-xl border border-slate-200 p-3">
+          <fieldset key={l.orden} className="rounded-xl border border-borde p-3">
             <legend className="px-1 font-semibold">
               Medicamento {l.orden}
               {l.medicamentoTexto ? ` · ${l.medicamentoTexto}` : ''}
@@ -986,7 +985,7 @@ function LineaForm({
             {ficha.data ? (
               <>
                 <p className="text-lg font-semibold">{ficha.data.presentacion}</p>
-                <p className="text-sm text-slate-700">
+                <p className="text-sm text-texto">
                   {[
                     ficha.data.forma,
                     ficha.data.principiosActivos &&
@@ -1011,9 +1010,9 @@ function LineaForm({
                 )}
               </>
             ) : ficha.isError ? (
-              <p className="text-sm font-semibold text-red-800">Este código nacional no está en CIMAVet</p>
+              <p className="text-sm font-semibold text-noconforme">Este código nacional no está en CIMAVet</p>
             ) : (
-              <p className="animate-pulse text-sm text-slate-600">Consultando CIMAVet…</p>
+              <Cargando texto="Consultando CIMAVet…" />
             )}
             <PanelStock
               s={stock.data}
@@ -1023,7 +1022,7 @@ function LineaForm({
               cn={l.cn}
               onRelacionado={() => void stock.refetch()}
             />
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-texto-atenuado">
               {CN} <strong>{l.cn}</strong> · nº de registro {l.nregistro}{' '}
               <Boton variante="texto" onClick={() => setBuscar(true)}>
                 Cambiar
@@ -1042,7 +1041,7 @@ function LineaForm({
               />
               <Search aria-hidden className="h-6 w-6 self-center text-marca" />
             </div>
-            <p className="mt-1 text-xs text-slate-600">
+            <p className="mt-1 text-sm text-texto-atenuado">
               Elige el medicamento y la presentación exactos. Nunca se elige solo.
             </p>
             <EstadoBusqueda
@@ -1056,12 +1055,12 @@ function LineaForm({
                 {cand.resultados.map((c, j) => (
                   <li
                     key={c.cn}
-                    className={`flex flex-wrap items-center justify-between gap-2 rounded-lg bg-superficie p-2.5 ring-1 text-texto ${j === 0 ? 'ring-marca dark:ring-acento' : 'ring-slate-200 dark:ring-white/10'}`}
+                    className={`flex flex-wrap items-center justify-between gap-2 rounded-lg bg-superficie p-2.5 ring-1 text-texto ${j === 0 ? 'ring-marca' : 'ring-borde'}`}
                   >
                     <span className="text-sm">
                       {c.nombre}
                       <br />
-                      <span className="text-texto-muted dark:text-slate-400">
+                      <span className="text-texto-atenuado">
                         {CN} {c.cn} · {c.labtitular ?? '—'} {c.comerc === false && '· no comercializado'}
                       </span>
                       {c.autorizadoEspecie === false && (
@@ -1072,7 +1071,7 @@ function LineaForm({
                     </span>
                     <Boton
                       data-testid={`elegir-${c.cn}`}
-                      variante={j === 0 ? 'principal' : 'secundario'}
+                      variante="secundario"
                       onClick={() => void elegir(c)}
                     >
                       Elegir
@@ -1146,7 +1145,7 @@ function PanelStock({
   cn: string;
   onRelacionado: () => void;
 }) {
-  if (cargando) return <p className="mt-2 animate-pulse text-sm">Consultando el stock en Siweb360…</p>;
+  if (cargando) return <Cargando texto="Consultando el stock en Siweb360…" />;
   if (!s && !fallo) return null;
   if (!s || s.estado !== 'OK' || !s.propuesta)
     return (
@@ -1217,7 +1216,7 @@ function CimavetRegistro({
     return f.isError ? (
       <Mensaje tipo="error">Este código nacional no está en CIMAVet</Mensaje>
     ) : f.isFetching ? (
-      <p className="mb-3 animate-pulse text-sm text-slate-600">Consultando CIMAVet…</p>
+      <Cargando texto="Consultando CIMAVet…" />
     ) : null;
   const d = f.data;
   const filas: [string, string | null, string | null | undefined][] = [
@@ -1232,17 +1231,17 @@ function CimavetRegistro({
         Según CIMAVet <Info texto={AYUDA.cimavet} />
       </p>
       <p className="font-semibold">{d.presentacion}</p>
-      <p className="text-slate-600">
+      <p className="text-texto-atenuado">
         {CN} {d.cn} · nº de registro {d.nregistro}
         {d.labtitular ? ` · ${d.labtitular}` : ''}
       </p>
       <dl className="mt-2 grid gap-x-3 gap-y-1 sm:grid-cols-[auto_1fr]">
         {filas.map(([e, c, t]) => (
           <div key={e} className="contents">
-            <dt className="text-slate-600">{e}</dt>
+            <dt className="text-texto-atenuado">{e}</dt>
             <dd className={!igual(c, t) ? 'font-semibold text-sustituir' : ''}>
               {c ?? '—'}
-              {!igual(c, t) && <span className="ml-2 text-xs">(transcrito: {t})</span>}
+              {!igual(c, t) && <span className="ml-2 text-sm">(transcrito: {t})</span>}
             </dd>
           </div>
         ))}

@@ -5,7 +5,7 @@ import { ApiError, api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { prepararPagina, type PaginaPreparada } from '../lib/imagen';
 import { Pagina } from '../componentes/layout';
-import { Boton, Mensaje, Tarjeta } from '../componentes/ui';
+import { Boton, claseBoton, Mensaje, Tarjeta } from '../componentes/ui';
 
 const DEMOS = ['demo-compania-papel', 'demo-solo-principio-activo', 'demo-produccion-electronica'];
 
@@ -55,13 +55,13 @@ export function NuevaReceta() {
   return (
     <Pagina titulo="Nueva receta">
       <Tarjeta titulo="Fotografía o escanea la receta">
-        <p className="mb-3 text-slate-700">Coloca la receta entera dentro del encuadre, sobre fondo liso y con buena luz. Puedes añadir varias páginas.</p>
+        <p className="mb-3 text-texto">Coloca la receta entera dentro del encuadre, sobre fondo liso y con buena luz. Puedes añadir varias páginas.</p>
         <div className="flex flex-wrap gap-3">
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-marca px-5 py-3 font-semibold text-white">
+          <label className={claseBoton(paginas.length ? 'secundario' : 'principal')}>
             <Camera aria-hidden className="h-5 w-5" /> Hacer foto
             <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => void anadir(e.currentTarget)} />
           </label>
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border-2 border-marca px-5 py-3 font-semibold text-marca">
+          <label className={claseBoton('secundario')}>
             <Upload aria-hidden className="h-5 w-5" /> Subir fichero (PDF, JPEG, PNG, HEIC)
             <input data-testid="subir-receta" type="file" accept="image/*,application/pdf" multiple className="sr-only" onChange={(e) => void anadir(e.currentTarget)} />
           </label>
@@ -94,7 +94,7 @@ export function NuevaReceta() {
         )}
         {error && <Mensaje tipo="error">{error}</Mensaje>}
         <div className="mt-4">
-          <Boton data-testid="enviar-receta" disabled={!paginas.length || enviando || preparando > 0} onClick={() => void enviar()}>
+          <Boton data-testid="enviar-receta" variante={paginas.length ? 'principal' : 'secundario'} disabled={!paginas.length || enviando || preparando > 0} onClick={() => void enviar()}>
             {enviando ? 'Leyendo la receta…' : 'Continuar a la revisión'}
           </Boton>
         </div>
