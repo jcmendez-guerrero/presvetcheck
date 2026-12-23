@@ -81,18 +81,17 @@ export function Contactos() {
     <Boton
       role="tab"
       aria-selected={p === id}
-      variante={p === id ? 'principal' : 'secundario'}
+      variante={p === id ? 'secundario' : 'contorno'}
       onClick={() => setP(id)}
     >
       {texto}
     </Boton>
   );
   return (
-    <Pagina titulo="Veterinarios y clínicas">
-      <p>
-        Los veterinarios y las clínicas de las recetas se registran solos como proveedores en Siweb360. Aquí
-        está lo que necesita que alguien lo mire.
-      </p>
+    <Pagina
+      titulo="Veterinarios y clínicas"
+      descripcion="Los veterinarios y las clínicas de las recetas se registran solos como proveedores en Siweb360. Aquí está lo que necesita que alguien lo mire."
+    >
       <div className="flex flex-wrap gap-2" role="tablist">
         {pestana('revisar', `Por revisar (${porRevisar.length})`)}
         {pestana('diferencias', `Diferencias (${diferencias.length})`)}
@@ -102,7 +101,7 @@ export function Contactos() {
       {msg && <Mensaje tipo={msg.t}>{msg.m}</Mensaje>}
       {p === 'revisar' && (
         <Tarjeta titulo="Por revisar">
-          {!porRevisar.length && <p>No hay nada por revisar.</p>}
+          {!porRevisar.length && <Mensaje tipo="info">No hay nada por revisar.</Mensaje>}
           <ul className="divide-y">
             {porRevisar.map((c) => (
               <PorRevisar
@@ -119,7 +118,7 @@ export function Contactos() {
       )}
       {p === 'diferencias' && (
         <Tarjeta titulo="Diferencias">
-          {!diferencias.length && <p>No hay diferencias por resolver.</p>}
+          {!diferencias.length && <Mensaje tipo="info">No hay diferencias por resolver.</Mensaje>}
           <ul className="divide-y">
             {diferencias.map((d) => (
               <Diferencia
@@ -376,7 +375,7 @@ function Completar({
           onChange={(e) => setV({ ...v, [k]: e.target.value })}
         />
       ))}
-      <Boton type="submit" disabled={ocupado || !Object.keys(datos).length}>
+      <Boton type="submit" variante="secundario" disabled={ocupado || !Object.keys(datos).length}>
         Guardar
       </Boton>
     </form>
@@ -472,7 +471,9 @@ function Conciliaciones({ admin, ocupado, hacer }: { admin: boolean; ocupado: bo
       }
     >
       {q.error && <Mensaje tipo="error">{(q.error as Error).message}</Mensaje>}
-      {q.data && !q.data.conciliaciones.length && <p>Todavía no se ha hecho ninguna.</p>}
+      {q.data && !q.data.conciliaciones.length && (
+        <Mensaje tipo="info">Todavía no se ha hecho ninguna.</Mensaje>
+      )}
       <ul className="divide-y">
         {q.data?.conciliaciones.map((c) => (
           <li key={c.id} className="py-2">

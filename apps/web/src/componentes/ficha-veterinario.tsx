@@ -249,7 +249,7 @@ function BuscadorContactos({
         <label className="flex flex-col gap-1">
           <span className="font-medium">Buscar</span>
           <select
-            className="min-h-11 rounded-xl border border-borde bg-superficie px-3 text-base"
+            className="min-h-11 rounded-lg border border-borde-campo bg-superficie px-3 text-base"
             value={tipo}
             onChange={(e) => {
               setTipo(e.target.value as EntidadContacto);
