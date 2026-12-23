@@ -59,6 +59,8 @@ export default defineConfig({
         MANUAL_PRESCRIPTION_ENTRY: 'enabled',
         // Modo formación activado para la prueba del lote propuesto (specs/021); por defecto está desactivado.
         RETROSPECTIVE_DISPENSATION_MODE: 'enabled',
+        // Panel de análisis activado para su prueba (specs/026); por defecto está desactivado.
+        ANALYTICS_DASHBOARD: 'enabled',
         PORT: '3101',
         LOG_LEVEL: 'warn',
         NODE_ENV: 'development',

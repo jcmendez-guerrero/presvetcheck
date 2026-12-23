@@ -20,6 +20,7 @@ const RUTAS: [string, string?][] = [
   ['/ayuda'],
   ['/movil'],
   ['/recetas/manual/nueva', 'dev-veterinaria'],
+  ['/analisis', 'dev-veterinaria'],
   ['/contactos', 'dev-admin'],
   ['/admin', 'dev-admin'],
 ];

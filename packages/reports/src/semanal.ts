@@ -64,7 +64,7 @@ export function semanaAnterior(hoyIso: string): { desde: string; hasta: string; 
   return { desde: iso(lunes), hasta: iso(domingo), etiqueta: `${iso(lunes)}_${iso(domingo)}` };
 }
 
-const sumarDias = (iso: string, n: number) => {
+export const sumarDias = (iso: string, n: number) => {
   const d = new Date(`${iso}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
