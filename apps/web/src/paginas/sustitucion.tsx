@@ -5,7 +5,7 @@ import { Copy } from 'lucide-react';
 import { ApiError, get, post } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { CN } from '../lib/textos';
-import { BandaSustitucion } from '../componentes/bandas';
+import { Bandas, BandaSustitucion } from '../componentes/bandas';
 import { Pagina } from '../componentes/layout';
 import { ConReceta } from '../componentes/visor-receta';
 import { Boton, Campo, Cargando, Mensaje, Tarjeta } from '../componentes/ui';
@@ -68,10 +68,12 @@ export function Sustitucion() {
   const paso = PASOS.indexOf(s.estado);
   return (
     <>
-      <BandaSustitucion
-        prescrito={`${s.prescrito?.nombre ?? '—'} (${CN} ${s.prescrito?.cn ?? '—'})`}
-        sustituto={`${s.sustituto?.nombre ?? ''} · ${s.sustituto?.laboratorio ?? ''} (${CN} ${s.cnPropuesto})`}
-      />
+      <Bandas>
+        <BandaSustitucion
+          prescrito={`${s.prescrito?.nombre ?? '—'} (${CN} ${s.prescrito?.cn ?? '—'})`}
+          sustituto={`${s.sustituto?.nombre ?? ''} · ${s.sustituto?.laboratorio ?? ''} (${CN} ${s.cnPropuesto})`}
+        />
+      </Bandas>
       <Pagina titulo="Sustitución">
         <ConReceta recetaId={s.recetaId}>
           <p>

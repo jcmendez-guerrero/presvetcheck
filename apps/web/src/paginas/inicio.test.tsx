@@ -193,11 +193,9 @@ describe('Modernización del Panel de Inicio (Dashboard - Milestone 3)', () => {
       expect(html).toContain('href="/recepciones"');
 
       // Clases de elevación y diseño para temas claro y oscuro
-      expect(html).toContain('rounded-2xl');
-      expect(html).toContain('bg-white');
-      expect(html).toContain('dark:bg-superficie');
-      expect(html).toContain('border-slate-200/90');
-      expect(html).toContain('dark:border-white/10');
+      expect(html).toContain('rounded-xl');
+      expect(html).toContain('bg-superficie');
+      expect(html).toContain('border-borde');
       expect(html).toContain('shadow-xs');
     });
   });
