@@ -217,6 +217,14 @@ export const envSchema = z
     if (env.NODE_ENV === 'production') {
       req('BLOB_ACCOUNT_URL', 'en producción');
       req('KEY_VAULT_URL', 'en producción');
+      // La app web solo entra con esa cabecera: sin ella arrancaría y nadie podría entrar (specs/028).
+      if (env.AUTH_MODE === 'entra' && !env.AUTH_EASYAUTH) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['AUTH_EASYAUTH'],
+          message: 'AUTH_EASYAUTH=true es obligatoria en producción con AUTH_MODE=entra',
+        });
+      }
       if (env.EXTRACTOR === 'fake') {
         ctx.addIssue({
           code: 'custom',

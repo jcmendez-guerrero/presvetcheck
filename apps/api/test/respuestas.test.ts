@@ -1,0 +1,48 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { receta } from '@mmx/db';
+import { api, confirmar, crearReceta, entorno, recetaCorrecta, type Entorno } from './entorno';
+
+/** Lo que las respuestas dejaron de llevar, o toleran, al describirlas (specs/028, US1). */
+let E: Entorno;
+let id: string;
+beforeAll(async () => {
+  E = await entorno();
+  id = await crearReceta(E.app);
+  await confirmar(E.app, id, recetaCorrecta('R-RESP-1'));
+}, 180_000);
+afterAll(async () => {
+  await E.app.close();
+});
+
+describe('respuestas descritas', () => {
+  it('la receta no lleva la lectura en bruto de la imagen, solo su texto y el modelo', async () => {
+    const { json } = await api(E.app, 'dev-empleado', 'GET', `/api/recetas/${id}`);
+    expect(json).not.toHaveProperty('extraido');
+    expect(Object.keys(json.extraccion).sort()).toEqual(['modelo', 'ocrTexto']);
+  });
+
+  it('una evaluación guardada con códigos que ya no existen no impide abrir la receta', async () => {
+    await E.h.db
+      .update(receta)
+      .set({ evaluacion: { incidencias: [{ code: 'CODIGO_ANTIGUO' }] } as never })
+      .where(eq(receta.id, id));
+    const { status, json } = await api(E.app, 'dev-empleado', 'GET', `/api/recetas/${id}`);
+    expect(status).toBe(200);
+    expect(json.evaluacion).toBeNull();
+  });
+
+  it('los tickets llegan sin observaciones ni datos de la empresa', async () => {
+    const cobro = await api(E.app, 'dev-empleado', 'POST', '/api/demo/tpv', { cn: '570016', unidades: 2 });
+    const { json } = await api(
+      E.app,
+      'dev-empleado',
+      'GET',
+      `/api/conciliacion/tickets?search=${cobro.json.numero}`,
+    );
+    expect(Object.keys(json.tickets[0]).sort()).toEqual(
+      ['estado', 'fecha', 'hora', 'id', 'items', 'numero', 'total'].sort(),
+    );
+    expect(json.tickets[0].items[0]).toMatchObject({ cantidad: 2, subtotal: expect.any(Number) });
+  });
+});

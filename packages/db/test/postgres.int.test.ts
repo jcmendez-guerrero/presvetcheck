@@ -103,6 +103,58 @@ describe('PostgreSQL 16', () => {
     );
   });
 
+  it('API (specs/028): el rastro de acceso es de solo inserción y solo se purga pasado 1 año', async () => {
+    const como = <T>(f: (tx: Parameters<Parameters<typeof h.db.transaction>[0]>[0]) => Promise<T>) =>
+      h.db.transaction(async (tx) => {
+        await tx.execute(sql`set local role mmx_app`);
+        return f(tx);
+      });
+    const anotar = (at: string) =>
+      como(async (tx) => {
+        const [r] = (await tx.execute(sql`insert into acceso_api
+          (id, at, origen, persona, operacion, estado, datos_titular)
+          values (gen_random_uuid(), ${at}::timestamptz, 'persona', 'p', 'getX', 200, true)
+          returning id`)) as unknown as Array<{ id: string }>;
+        return r!.id;
+      });
+    const viejo = await anotar('2020-01-01T00:00:00Z');
+    const reciente = await anotar(new Date().toISOString());
+
+    await expect(como((tx) => tx.execute(sql`update acceso_api set persona = 'otra'`))).rejects.toThrow();
+    await expect(como((tx) => tx.execute(sql`truncate acceso_api`))).rejects.toThrow();
+    await expect(como((tx) => tx.execute(sql`delete from acceso_api where id = ${viejo}`))).rejects.toThrow();
+    await expect(h.db.execute(sql`update acceso_api set persona = 'otra'`)).rejects.toThrow();
+    const purgar = (id: string) =>
+      como(async (tx) => {
+        await tx.execute(sql`set local mmx.purga_retencion = 'on'`);
+        await tx.execute(sql`delete from acceso_api where id = ${id}`);
+      });
+    await expect(purgar(reciente)).rejects.toThrow();
+    await purgar(viejo);
+    const quedan = (await h.db.execute(sql`select id from acceso_api`)) as unknown as Array<{ id: string }>;
+    expect(quedan.map((x) => x.id)).toEqual([reciente]);
+  });
+
+  it('API (specs/028): un cliente no se borra, y no se admite uno mal dado de alta', async () => {
+    const alta = (clave: string, tipo: string, limite: number) =>
+      h.db.execute(sql`insert into cliente_api
+        (app_id, clave, nombre, tipo, responsable, finalidad, limite_minuto)
+        values (gen_random_uuid(), ${clave}, 'N', ${tipo}, 'Equipo', 'Para probar el alta', ${limite})`);
+    await alta('informes', 'servicio', 120);
+    await expect(alta('informes', 'servicio', 120)).rejects.toThrow();
+    await expect(alta('Con Espacios', 'servicio', 120)).rejects.toThrow();
+    await expect(alta('desconocido', 'servicio', 120)).rejects.toThrow();
+    await expect(alta('otro', 'persona', 120)).rejects.toThrow();
+    await expect(alta('otro', 'agente', 0)).rejects.toThrow();
+    const [p] = (await h.db.execute(sql`select
+      has_table_privilege('mmx_app', 'cliente_api', 'DELETE') as borrar,
+      has_table_privilege('mmx_app', 'cliente_api', 'UPDATE') as cambiar,
+      has_table_privilege('mmx_app', 'idempotencia_api', 'DELETE') as liberar`)) as unknown as Array<
+      Record<string, boolean>
+    >;
+    expect(p).toEqual({ borrar: false, cambiar: true, liberar: true });
+  });
+
   it('retiradas (specs/018): solo inserción y una sola anulación por retirada', async () => {
     const filas = (r: unknown) => r as Array<{ id: string }>;
     const ret = filas(

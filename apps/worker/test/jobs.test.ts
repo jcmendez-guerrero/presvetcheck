@@ -5,7 +5,9 @@ import ExcelJS from 'exceljs';
 import { eq, sql } from 'drizzle-orm';
 import { CimavetClient, CimavetRepository } from '@mmx/cimavet';
 import {
+  accesoApi,
   ColumnCipher,
+  idempotenciaApi,
   salidaImportada,
   procedimientoAprobado,
   discrepancia,
@@ -378,6 +380,31 @@ describe('worker', () => {
     expect(
       (await h.db.select().from(auditEvent).where(eq(auditEvent.accion, 'retencion_eliminar'))).length,
     ).toBe(1);
+  });
+
+  it('retention-sweep borra el rastro de acceso de más de 1 año y las respuestas guardadas de más de 30 días', async () => {
+    // El reloj del job es el 19 de octubre de 2026.
+    const acceso = {
+      origen: 'persona',
+      persona: 'p',
+      operacion: 'x',
+      estado: 200,
+      datosTitular: true,
+    } as const;
+    await h.db.insert(accesoApi).values([
+      { ...acceso, at: new Date('2025-10-18T05:00:00Z') },
+      { ...acceso, at: new Date('2025-10-20T05:00:00Z') },
+    ]);
+    const guardada = { cliente: 'c', huella: 'h' };
+    await h.db.insert(idempotenciaApi).values([
+      { ...guardada, clave: 'vieja', createdAt: new Date('2026-09-18T05:00:00Z') },
+      { ...guardada, clave: 'reciente', createdAt: new Date('2026-09-20T05:00:00Z') },
+    ]);
+    expect(await JOBS['retention-sweep']!(ctx, {})).toMatchObject({ accesosApi: 1 });
+    expect((await h.db.select().from(accesoApi)).map((a) => a.at.toISOString().slice(0, 10))).toEqual([
+      '2025-10-20',
+    ]);
+    expect((await h.db.select().from(idempotenciaApi)).map((i) => i.clave)).toEqual(['reciente']);
   });
 
   it('con la marca de purga, la base de datos sigue impidiendo borrar filas de menos de 5 años', async () => {

@@ -12,11 +12,26 @@ import {
   retiradaLinea,
 } from '@mmx/db';
 import {
+  AlbaranLeido,
   CerrarOutboxBody,
   ConsultaStockRetrospectivoBody,
   DomainError,
   JustificarMovimientoBody,
+  LecturaAlbaranDto,
+  LineaGuardada,
+  LineaVinculada,
   MovimientosSiwebQuery,
+  PedidoCreado,
+  PedidoEstado,
+  PedidosLista,
+  ProveedoresRecepcion,
+  RecepcionCabecera,
+  RecepcionDetalle,
+  RecepcionFinalizada,
+  RecepcionesLista,
+  SinContenido,
+  SustitucionDetalle,
+  SustitucionRespuesta,
 } from '@mmx/shared';
 import { OPERACION_ENTRADA, candidatosVinculo, justificarMovimiento, listarMovimientos } from '@mmx/siweb';
 import { ahoraDe, type AppDeps } from '../deps';
@@ -120,6 +135,8 @@ export async function rutasOperativa(app: App, d: AppDeps) {
         tags: ['sustituciones'],
         summary: 'Inicia la sustitución con un sustituto propuesto',
         body: SustitucionCrearDto,
+        response: { 201: SustitucionRespuesta },
+        'x-errores': ['CONFLICTO', 'PROCEDIMIENTO_NO_APROBADO', 'FECHA_ORIGINAL_INVALIDA'],
       },
     },
     async (req, reply) =>
@@ -127,7 +144,15 @@ export async function rutasOperativa(app: App, d: AppDeps) {
   );
   app.get(
     '/api/sustituciones/:id',
-    { preHandler: pre, schema: { tags: ['sustituciones'], params: IdParam } },
+    {
+      preHandler: pre,
+      schema: {
+        tags: ['sustituciones'],
+        summary: 'Datos de una sustitución',
+        params: IdParam,
+        response: { 200: SustitucionDetalle },
+      },
+    },
     async (req) => sust.detalle(req.params.id),
   );
   app.post(
@@ -140,6 +165,8 @@ export async function rutasOperativa(app: App, d: AppDeps) {
           'Transiciones: consentimiento, aviso-veterinario, autorizacion-garante, anotacion, firma-garante, rechazar (lo registra el empleado)',
         params: SustitucionAccionParams,
         body: SustitucionAccionDto,
+        response: { 200: SustitucionDetalle },
+        'x-errores': ['SUSTITUCION_REQUISITOS', 'TRANSICION_NO_PERMITIDA'],
       },
     },
     async (req) => sust.accion(req.params.id, req.params.accion, req.body ?? {}, ctx(req)),
@@ -148,7 +175,16 @@ export async function rutasOperativa(app: App, d: AppDeps) {
   // ── Recepciones ────────────────────────────────────────────────────────────────
   app.post(
     '/api/recepciones',
-    { preHandler: pre, schema: { tags: ['recepciones'], body: RecepcionDto } },
+    {
+      preHandler: pre,
+      schema: {
+        tags: ['recepciones'],
+        summary: 'Abre una recepción de mercancía',
+        body: RecepcionDto,
+        response: { 201: RecepcionCabecera },
+        'x-errores': ['CONFLICTO'],
+      },
+    },
     async (req, reply) => reply.status(201).send(await rec.crear(req.body, ctx(req))),
   );
   app.get(
@@ -158,6 +194,7 @@ export async function rutasOperativa(app: App, d: AppDeps) {
       schema: {
         tags: ['recepciones'],
         summary: 'Distribuidores conocidos: los de la app y los proveedores de Siweb360',
+        response: { 200: ProveedoresRecepcion },
       },
     },
     async () => rec.proveedores(),
@@ -171,6 +208,8 @@ export async function rutasOperativa(app: App, d: AppDeps) {
         summary:
           'Lee el albarán o la factura antes de crear la recepción: número, proveedor, fecha, líneas y posibles duplicados',
         consumes: ['multipart/form-data'],
+        response: { 201: AlbaranLeido },
+        'x-errores': ['EXTRACTOR_NO_CONFIGURADO'],
       },
     },
     async (req, reply) => {
@@ -194,6 +233,7 @@ export async function rutasOperativa(app: App, d: AppDeps) {
         summary:
           'Lo leído de un albarán que aún no tiene recepción (por ejemplo, el enviado desde el móvil): igual que la lectura al subirlo',
         params: z.object({ documentoId: z.uuid() }),
+        response: { 200: AlbaranLeido },
       },
     },
     async (req) => rec.lectura(req.params.documentoId),
@@ -207,14 +247,12 @@ export async function rutasOperativa(app: App, d: AppDeps) {
         summary: 'Foto o PDF del albarán de la recepción (`pagina`: la página, por defecto la 1)',
         params: IdParam,
         querystring: z.object({ pagina: z.coerce.number().int().min(1).default(1) }),
+        'x-ficheros': MIMES_ALBARAN,
       },
     },
     async (req, reply) => {
       const b = await rec.documento(req.params.id, req.query.pagina);
-      return reply
-        .header('Content-Type', b.mime)
-        .header('Cache-Control', 'private, max-age=300')
-        .send(Buffer.from(b.bytes));
+      return reply.header('Content-Type', b.mime).send(Buffer.from(b.bytes));
     },
   );
   app.get(
@@ -225,13 +263,22 @@ export async function rutasOperativa(app: App, d: AppDeps) {
         tags: ['recepciones'],
         summary: 'Lista filtrable y paginada de recepciones',
         querystring: ListarRecepcionesQuery,
+        response: { 200: RecepcionesLista },
       },
     },
     async (req) => rec.listar(req.query),
   );
   app.get(
     '/api/recepciones/:id',
-    { preHandler: pre, schema: { tags: ['recepciones'], params: IdParam } },
+    {
+      preHandler: pre,
+      schema: {
+        tags: ['recepciones'],
+        summary: 'Datos de una recepción con sus líneas',
+        params: IdParam,
+        response: { 200: RecepcionDetalle },
+      },
+    },
     async (req) => rec.detalle(req.params.id),
   );
   app.put(
@@ -243,6 +290,8 @@ export async function rutasOperativa(app: App, d: AppDeps) {
         summary: 'Cambia la cabecera de una recepción abierta',
         params: IdParam,
         body: EditarRecepcionDto,
+        response: { 200: RecepcionDetalle },
+        'x-errores': ['RECEPCION_NO_EDITABLE', 'CONFLICTO'],
       },
     },
     async (req) => rec.editar(req.params.id, req.body, ctx(req)),
@@ -256,6 +305,8 @@ export async function rutasOperativa(app: App, d: AppDeps) {
         summary: 'Corrige la cabecera de una recepción finalizada (con motivo, queda auditado)',
         params: IdParam,
         body: CorregirRecepcionDto,
+        response: { 200: RecepcionDetalle },
+        'x-errores': ['RECEPCION_NO_EDITABLE', 'CONFLICTO'],
       },
     },
     async (req) => rec.corregir(req.params.id, req.body, ctx(req)),
@@ -269,16 +320,28 @@ export async function rutasOperativa(app: App, d: AppDeps) {
         summary: 'Descarta una recepción abierta (no se borra)',
         params: IdParam,
         body: z.object({ motivo: z.string() }),
+        response: { 204: SinContenido },
+        'x-errores': ['RECEPCION_NO_EDITABLE'],
       },
     },
     async (req, reply) => {
       await rec.descartar(req.params.id, req.body.motivo, ctx(req));
-      return reply.status(204).send();
+      return reply.status(204).send(null);
     },
   );
   app.post(
     '/api/recepciones/:id/lineas',
-    { preHandler: pre, schema: { tags: ['recepciones'], params: IdParam, body: LineaEntradaDto } },
+    {
+      preHandler: pre,
+      schema: {
+        tags: ['recepciones'],
+        summary: 'Añade una línea de medicamento a una recepción abierta',
+        params: IdParam,
+        body: LineaEntradaDto,
+        response: { 201: LineaGuardada },
+        'x-errores': ['RECEPCION_NO_EDITABLE', 'ENTRADA_CADUCADA', 'MEDICAMENTO_NO_EN_SISTEMA'],
+      },
+    },
     async (req, reply) => reply.status(201).send(await rec.anadirLinea(req.params.id, req.body, ctx(req))),
   );
   app.post(
@@ -290,6 +353,8 @@ export async function rutasOperativa(app: App, d: AppDeps) {
         summary: 'Lee el albarán o la factura (Document Intelligence) y propone las líneas',
         params: IdParam,
         consumes: ['multipart/form-data'],
+        response: { 200: LecturaAlbaranDto },
+        'x-errores': ['RECEPCION_NO_EDITABLE', 'EXTRACTOR_NO_CONFIGURADO'],
       },
     },
     async (req) => {
@@ -313,6 +378,8 @@ export async function rutasOperativa(app: App, d: AppDeps) {
         summary: 'Modifica una línea de una recepción abierta',
         params: z.object({ id: z.uuid(), lineaId: z.uuid() }),
         body: EditarLineaEntradaDto,
+        response: { 200: LineaGuardada },
+        'x-errores': ['RECEPCION_NO_EDITABLE', 'ENTRADA_CADUCADA', 'MEDICAMENTO_NO_EN_SISTEMA'],
       },
     },
     async (req) => rec.editarLinea(req.params.id, req.params.lineaId, req.body, ctx(req)),
@@ -327,6 +394,8 @@ export async function rutasOperativa(app: App, d: AppDeps) {
           'Enlaza un «otro producto» con su SKU de Siweb360 (recepción abierta, o línea pendiente de alta ya finalizada)',
         params: z.object({ id: z.uuid(), lineaId: z.uuid() }),
         body: LineaSkuDto,
+        response: { 200: LineaVinculada },
+        'x-errores': ['RECEPCION_NO_EDITABLE', 'SKU_NO_ENCONTRADO', 'SIWEB_NO_DISPONIBLE'],
       },
     },
     async (req) => rec.vincularSku(req.params.id, req.params.lineaId, req.body.sku, ctx(req)),
@@ -335,16 +404,31 @@ export async function rutasOperativa(app: App, d: AppDeps) {
     '/api/recepciones/:id/lineas/:lineaId',
     {
       preHandler: pre,
-      schema: { tags: ['recepciones'], params: z.object({ id: z.uuid(), lineaId: z.uuid() }) },
+      schema: {
+        tags: ['recepciones'],
+        summary: 'Quita una línea de una recepción abierta',
+        params: z.object({ id: z.uuid(), lineaId: z.uuid() }),
+        response: { 204: SinContenido },
+        'x-errores': ['RECEPCION_NO_EDITABLE'],
+      },
     },
     async (req, reply) => {
       await rec.eliminarLinea(req.params.id, req.params.lineaId);
-      return reply.status(204).send();
+      return reply.status(204).send(null);
     },
   );
   app.post(
     '/api/recepciones/:id/finalizar',
-    { preHandler: pre, schema: { tags: ['recepciones'], params: IdParam } },
+    {
+      preHandler: pre,
+      schema: {
+        tags: ['recepciones'],
+        summary: 'Finaliza la recepción: sus entradas quedan registradas y ya no se puede cambiar',
+        params: IdParam,
+        response: { 200: RecepcionFinalizada },
+        'x-errores': ['RECEPCION_NO_EDITABLE', 'RECEPCION_INCOMPLETA'],
+      },
+    },
     async (req) => rec.finalizar(req.params.id, ctx(req)),
   );
 
@@ -353,19 +437,41 @@ export async function rutasOperativa(app: App, d: AppDeps) {
     '/api/pedidos',
     {
       preHandler: pre,
-      schema: { tags: ['pedidos'], querystring: z.object({ estado: z.string().optional() }) },
+      schema: {
+        tags: ['pedidos'],
+        summary: 'Pedidos pendientes, del más reciente al más antiguo',
+        querystring: z.object({ estado: z.string().optional() }),
+        response: { 200: PedidosLista },
+      },
     },
     async (req) => {
       const q = d.db.select().from(pedidoPendiente);
-      const filas = await (req.query.estado ? q.where(eq(pedidoPendiente.estado, req.query.estado)) : q)
+      const filas = await (
+        req.query.estado
+          ? q.where(
+              eq(pedidoPendiente.estado, req.query.estado as typeof pedidoPendiente.$inferSelect.estado),
+            )
+          : q
+      )
         .orderBy(desc(pedidoPendiente.createdAt))
         .limit(200);
-      return filas.map(({ contactoTutorEnc, ...p }) => ({ ...p, tieneContacto: !!contactoTutorEnc }));
+      return filas.map(({ contactoTutorEnc, version: _v, ...p }) => ({
+        ...p,
+        tieneContacto: !!contactoTutorEnc,
+      }));
     },
   );
   app.post(
     '/api/pedidos',
-    { preHandler: pre, schema: { tags: ['pedidos'], body: PedidoDto } },
+    {
+      preHandler: pre,
+      schema: {
+        tags: ['pedidos'],
+        summary: 'Anota un pedido pendiente',
+        body: PedidoDto,
+        response: { 201: PedidoCreado },
+      },
+    },
     async (req, reply) => {
       const c = ctx(req);
       const row = await d.db.transaction(async (tx) => {
@@ -399,7 +505,9 @@ export async function rutasOperativa(app: App, d: AppDeps) {
       preHandler: pre,
       schema: {
         tags: ['pedidos'],
+        summary: 'Cambia el estado de un pedido: recibido, entregado o cancelado',
         params: z.object({ id: z.uuid(), estado: z.enum(['recibido', 'entregado', 'cancelado']) }),
+        response: { 200: PedidoEstado },
       },
     },
     async (req) => {

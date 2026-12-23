@@ -58,6 +58,7 @@ describe('loadConfig', () => {
         DATABASE_URL: 'x',
         NODE_ENV: 'production',
         AUTH_MODE: 'entra',
+        AUTH_EASYAUTH: 'true',
         ENTRA_TENANT_ID: 't',
         ENTRA_CLIENT_ID: 'c',
         BLOB_ACCOUNT_URL: 'https://b',
@@ -67,11 +68,28 @@ describe('loadConfig', () => {
     ).toThrow(/DOCINTEL_ENDPOINT/);
   });
 
+  it('en producción con Entra exige AUTH_EASYAUTH: sin ella nadie podría entrar (specs/028)', () => {
+    const entra = { ...base, AUTH_MODE: 'entra', ENTRA_TENANT_ID: 't', ENTRA_CLIENT_ID: 'c' };
+    const prod = {
+      ...entra,
+      NODE_ENV: 'production',
+      BLOB_ACCOUNT_URL: 'https://b',
+      KEY_VAULT_URL: 'https://k',
+      EXTRACTOR: 'azure',
+      DOCINTEL_ENDPOINT: 'https://d',
+      DOCINTEL_MODEL_ID: 'prebuilt-layout',
+    };
+    expect(() => loadConfig(prod)).toThrow(/AUTH_EASYAUTH/);
+    expect(loadConfig({ ...prod, AUTH_EASYAUTH: 'true' }).AUTH_EASYAUTH).toBe(true);
+    expect(loadConfig(entra).AUTH_EASYAUTH).toBe(false);
+  });
+
   it('en producción, escribir stock exige fecha de corte (specs/011)', () => {
     const prod = {
       DATABASE_URL: 'x',
       NODE_ENV: 'production',
       AUTH_MODE: 'entra',
+      AUTH_EASYAUTH: 'true',
       ENTRA_TENANT_ID: 't',
       ENTRA_CLIENT_ID: 'c',
       BLOB_ACCOUNT_URL: 'https://b',

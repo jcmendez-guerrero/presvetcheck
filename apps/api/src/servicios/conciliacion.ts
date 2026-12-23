@@ -15,6 +15,7 @@ import {
   type ConfirmarTicketResponse,
   type DesvincularTicketBody,
   type DetalleTicketMultiReceta,
+  type TicketsEncontrados,
   type VincularTicketBody,
 } from '@mmx/shared';
 import { ahoraDe, type AppDeps } from '../deps';
@@ -150,11 +151,29 @@ export class ConciliacionService {
   }
 
   /** Busca tickets del TPV (en Siweb360 o tickets simulados de demo). */
-  async buscarTickets(search: string, estado?: 'Pagado' | 'Pendiente' | 'Cancelado') {
+  async buscarTickets(
+    search: string,
+    estado?: 'Pagado' | 'Pendiente' | 'Cancelado',
+  ): Promise<TicketsEncontrados> {
     if (this.d.ventas.buscarTickets) {
       const tickets = await this.d.ventas.buscarTickets(search);
       const filtrados = estado ? tickets.filter((t) => t.estado === estado) : tickets;
-      return { tickets: filtrados };
+      return {
+        tickets: filtrados.map(({ id, numero, fecha, hora, estado, total, items }) => ({
+          id,
+          numero,
+          fecha,
+          hora,
+          estado,
+          total,
+          items: items?.map((i) => ({
+            id: i.id,
+            nombre: i.nombre,
+            cantidad: i.cantidad,
+            subtotal: i.subtotal,
+          })),
+        })),
+      };
     }
     return { tickets: [] };
   }

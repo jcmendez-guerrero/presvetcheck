@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNull, lt, notExists, sql } from 'drizzle-orm';
 import {
+  accesoApi,
   appendAudit,
   asistenteConversacion,
   asistenteIntercambio,
@@ -7,6 +8,7 @@ import {
   dispensacion,
   entradaImportada,
   filas,
+  idempotenciaApi,
   importacion,
   salidaImportada,
   outbox,
@@ -28,7 +30,8 @@ import type { Contexto } from '../contexto';
  * ELIMINAN — dispensaciones (registro de salidas), recetas con sus líneas, imágenes y sustituciones,
  * propietarios, recepciones (registro de entradas), retiradas con sus movimientos de Siweb360 vinculados,
  * pedidos, outbox cerrado, discrepancias resueltas y reportes. Las conversaciones del asistente de consultas
- * se eliminan al año (FR-023a), antes y por separado.
+ * se eliminan al año (FR-023a), antes y por separado; el rastro de acceso a la API, al año, y las respuestas
+ * guardadas para repeticiones, a los 30 días (specs/028).
  * El borrado en las tablas de solo inserción solo lo admite la base de datos con la marca de
  * purga de la sesión y para filas de más de 5 años (migraciones 0004 y 0027). El rastro de auditoría no contiene
  * datos personales y se conserva. Nunca se borra con menos de 5 años, aunque se pida.
@@ -47,21 +50,30 @@ export async function retentionSweep(ctx: Contexto, args: Record<string, string>
     // 0. Asistente de consultas: conversaciones de más de 1 año con sus intercambios y valoraciones (en cascada).
     // Se aplaza la conversación que aún tenga algún intercambio de menos de 1 año (el trigger de solo inserción
     // no deja borrarlo). Va antes que las recetas: una conversación sobre una línea impediría borrarla.
-    const limiteAsistente = new Date(ctx.clock.now().epochMilliseconds);
-    limiteAsistente.setUTCFullYear(limiteAsistente.getUTCFullYear() - 1);
+    const limiteAnual = new Date(ctx.clock.now().epochMilliseconds);
+    limiteAnual.setUTCFullYear(limiteAnual.getUTCFullYear() - 1);
     const recientes = tx
       .select({ x: sql`1` })
       .from(asistenteIntercambio)
       .where(
         and(
           eq(asistenteIntercambio.conversacionId, asistenteConversacion.id),
-          sql`${asistenteIntercambio.createdAt} >= ${limiteAsistente.toISOString()}::timestamptz`,
+          sql`${asistenteIntercambio.createdAt} >= ${limiteAnual.toISOString()}::timestamptz`,
         ),
       );
     const conversaciones = await tx
       .delete(asistenteConversacion)
-      .where(and(lt(asistenteConversacion.createdAt, limiteAsistente), notExists(recientes)))
+      .where(and(lt(asistenteConversacion.createdAt, limiteAnual), notExists(recientes)))
       .returning({ id: asistenteConversacion.id });
+
+    // 0b. API (specs/028): rastro de acceso de más de 1 año y respuestas guardadas de más de 30 días.
+    const accesos = await tx
+      .delete(accesoApi)
+      .where(lt(accesoApi.at, limiteAnual))
+      .returning({ id: accesoApi.id });
+    await tx
+      .delete(idempotenciaApi)
+      .where(lt(idempotenciaApi.createdAt, new Date(ctx.clock.now().epochMilliseconds - 30 * 86_400_000)));
 
     // 1. Registros de solo inserción (salidas y ajustes de entrada): función de la BD con permisos propios.
     const reg = await tx.execute(sql`select mmx_purgar_registros(${lim}) as r`);
@@ -188,6 +200,7 @@ export async function retentionSweep(ctx: Contexto, args: Record<string, string>
       reportes: reps.length,
       importadas: entImp.length + salImp.length,
       conversacionesAsistente: conversaciones.length,
+      accesosApi: accesos.length,
     };
     await appendAudit(tx, {
       actor: 'retention-sweep',

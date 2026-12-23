@@ -11,7 +11,7 @@ import {
   type EventoSustitucion,
   type Sustituto,
 } from '@mmx/domain';
-import { DomainError, type ModoSustitucion } from '@mmx/shared';
+import { DomainError, type ModoSustitucion, type SustitucionRespuesta } from '@mmx/shared';
 import { ahoraDe, hoyDe, type AppDeps } from '../deps';
 import { RecetasService, type ContextoPeticion } from './recetas';
 
@@ -103,7 +103,7 @@ export class SustitucionesService {
         ip: c.ip,
         userAgent: c.userAgent,
       });
-      return row!;
+      return row! as SustitucionRespuesta;
     });
   }
 
@@ -117,7 +117,7 @@ export class SustitucionesService {
     const eq2 = s.equivalencia as Sustituto;
     const st = estadoSustitucion(s);
     return {
-      ...s,
+      ...(s as SustitucionRespuesta),
       puedeDispensar: puedeDispensarSustitucion(st),
       prescrito: prescrito ? { cn: prescrito.cn, nombre: prescrito.nombre } : null,
       sustituto: sustituto

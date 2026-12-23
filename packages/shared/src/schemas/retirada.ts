@@ -24,7 +24,10 @@ export const TEXTO_MOTIVO_RETIRADA: Record<MotivoRetirada, string> = {
 export const AVISOS_STOCK_RETIRADA = ['STOCK_INSUFICIENTE', 'STOCK_NO_CONSULTADO'] as const;
 export type AvisoStockRetirada = (typeof AVISOS_STOCK_RETIRADA)[number];
 
-const fechaIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa el formato AAAA-MM-DD');
+const fechaIso = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa el formato AAAA-MM-DD')
+  .meta({ personal: false });
 const textoOpcional = (max: number) =>
   z
     .string()
@@ -78,24 +81,35 @@ export const AnularRetiradaBody = z.object({
 export type AnularRetiradaBody = z.infer<typeof AnularRetiradaBody>;
 
 export const RecordatorioStock = z.object({
-  cn: z.string(),
-  lote: z.string(),
+  cn: z.string().meta({ personal: false }),
+  lote: z.string().meta({ personal: false }),
   unidades: z.number().int(),
 });
 export type RecordatorioStock = z.infer<typeof RecordatorioStock>;
 
-export const ProveedorConocido = z.object({ id: z.string().uuid().nullable(), nombre: z.string() });
+export const ProveedorConocido = z.object({
+  id: z.string().uuid().meta({ personal: false }).nullable(),
+  nombre: z.string().meta({ personal: false }),
+});
 export type ProveedorConocido = z.infer<typeof ProveedorConocido>;
 
+export const ProveedoresRetirada = z.array(
+  z.object({ id: z.string().meta({ personal: false }), nombre: z.string().meta({ personal: false }) }),
+);
+
 export const LotesRetiradaResponse = z.object({
-  cn: z.string(),
-  nombre: z.string(),
+  cn: z.string().meta({ personal: false }),
+  nombre: z.string().meta({ personal: false }),
   psicotropo: z.boolean(),
   lotes: z.array(
-    z.object({ lote: z.string(), caducidad: fechaIso, proveedores: z.array(ProveedorConocido) }),
+    z.object({
+      lote: z.string().meta({ personal: false }),
+      caducidad: fechaIso,
+      proveedores: z.array(ProveedorConocido),
+    }),
   ),
   /** `null` cuando Siweb360 no respondió o el producto no está relacionado. */
-  stock: z.array(z.object({ lote: z.string(), unidades: z.number() })).nullable(),
+  stock: z.array(z.object({ lote: z.string().meta({ personal: false }), unidades: z.number() })).nullable(),
 });
 export type LotesRetiradaResponse = z.infer<typeof LotesRetiradaResponse>;
 
@@ -103,8 +117,8 @@ export const ESCRITURAS_STOCK_RETIRADA = ['encolada', 'desactivada', 'no_marcada
 export type EscrituraStockRetirada = (typeof ESCRITURAS_STOCK_RETIRADA)[number];
 
 export const CrearRetiradaResponse = z.object({
-  id: z.string().uuid(),
-  numero: z.string(),
+  id: z.string().uuid().meta({ personal: false }),
+  numero: z.string().meta({ personal: false }),
   escrituraStock: z.enum(ESCRITURAS_STOCK_RETIRADA),
   recordatorios: z.array(RecordatorioStock),
 });
@@ -129,27 +143,33 @@ export const ESTADOS_LINEA_RETIRADA = [
 export type EstadoLineaRetirada = (typeof ESTADOS_LINEA_RETIRADA)[number];
 
 export const RetiradaResponse = z.object({
-  id: z.string().uuid(),
-  numero: z.string(),
+  id: z.string().uuid().meta({ personal: false }),
+  numero: z.string().meta({ personal: false }),
   fecha: fechaIso,
-  nota: z.string().nullable(),
-  creadaPor: z.string(),
-  confirmadaAt: z.string(),
+  nota: z.string().meta({ personal: 'libre' }).nullable(),
+  creadaPor: z.string().meta({ personal: 'profesional' }),
+  confirmadaAt: z.string().meta({ personal: false }),
   importada: z.boolean(),
   estado: z.enum(['vigente', 'anulada']),
-  anulacion: z.object({ motivo: z.string(), actor: z.string(), at: z.string() }).nullable(),
+  anulacion: z
+    .object({
+      motivo: z.string().meta({ personal: 'libre' }),
+      actor: z.string().meta({ personal: 'profesional' }),
+      at: z.string().meta({ personal: false }),
+    })
+    .nullable(),
   lineas: z.array(
     z.object({
       numero: z.number().int(),
-      cn: z.string(),
-      nombre: z.string(),
-      lote: z.string(),
+      cn: z.string().meta({ personal: false }),
+      nombre: z.string().meta({ personal: false }),
+      lote: z.string().meta({ personal: false }),
       caducidad: fechaIso,
       unidades: z.number().int(),
       motivo: z.enum(MOTIVOS_RETIRADA),
-      referenciaAlerta: z.string().nullable(),
-      nota: z.string().nullable(),
-      proveedor: z.string().nullable(),
+      referenciaAlerta: z.string().meta({ personal: 'libre' }).nullable(),
+      nota: z.string().meta({ personal: 'libre' }).nullable(),
+      proveedor: z.string().meta({ personal: false }).nullable(),
       origenDatos: z.enum(['entradas', 'manual']),
       actualizarStock: z.boolean(),
       avisoStock: z.enum(AVISOS_STOCK_RETIRADA).nullable(),
@@ -176,14 +196,14 @@ export const ListaRetiradasQuery = z.object({
 export type ListaRetiradasQuery = z.infer<typeof ListaRetiradasQuery>;
 
 export const RetiradaResumen = z.object({
-  id: z.string().uuid(),
-  numero: z.string(),
+  id: z.string().uuid().meta({ personal: false }),
+  numero: z.string().meta({ personal: false }),
   fecha: fechaIso,
   estado: z.enum(['vigente', 'anulada']),
   pendienteSiweb: z.boolean(),
   importada: z.boolean(),
   lineas: z.number().int(),
   motivos: z.array(z.enum(MOTIVOS_RETIRADA)),
-  proveedores: z.array(z.string()),
+  proveedores: z.array(z.string().meta({ personal: false })),
 });
 export type RetiradaResumen = z.infer<typeof RetiradaResumen>;

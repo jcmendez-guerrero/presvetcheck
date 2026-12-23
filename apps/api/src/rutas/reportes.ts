@@ -16,12 +16,18 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 export async function rutasReportes(app: App, d: AppDeps) {
   app.get(
     '/api/reportes',
-    { preHandler: requiereRol(...ROLES.lecturaRegistros), schema: { tags: ['reportes'] } },
+    {
+      preHandler: requiereRol(...ROLES.lecturaRegistros),
+      schema: { tags: ['reportes'], summary: 'Últimos 100 informes generados' },
+    },
     async () => d.db.select().from(reportRun).orderBy(desc(reportRun.generadoAt)).limit(100),
   );
   app.get(
     '/api/reportes/:id/descargar',
-    { preHandler: requiereRol(...ROLES.lecturaRegistros), schema: { tags: ['reportes'], params: IdParam } },
+    {
+      preHandler: requiereRol(...ROLES.lecturaRegistros),
+      schema: { tags: ['reportes'], summary: 'Descarga un informe', params: IdParam },
+    },
     async (req, reply) => {
       const [r] = await d.db.select().from(reportRun).where(eq(reportRun.id, req.params.id));
       if (!r?.blobPath) throw new DomainError('NO_ENCONTRADO');

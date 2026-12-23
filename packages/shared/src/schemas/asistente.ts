@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { TipoTratamiento } from '../enums';
+import { EquivalenciaIndicacion, TipoTratamiento } from '../enums';
 
 /**
  * Esquemas del asistente de consultas (specs/002-prescription-chat-assistant/contracts). Las herramientas que
@@ -57,12 +57,16 @@ export type SimulacionGuardada = z.infer<typeof SimulacionGuardada>;
 
 /** Elemento de la comparativa de sustitución criterio a criterio entre medicamentos (FR-016). */
 export const CriterioComparativaSustitucion = z.object({
-  criterio: z.string().describe('Denominación del criterio normativo evaluado'),
-  prescrito: z.string().describe('Valor correspondiente al medicamento prescrito'),
-  candidato: z.string().describe('Valor correspondiente al medicamento candidato'),
+  criterio: z.string().describe('Denominación del criterio normativo evaluado').meta({ personal: false }),
+  prescrito: z.string().describe('Valor correspondiente al medicamento prescrito').meta({ personal: false }),
+  candidato: z.string().describe('Valor correspondiente al medicamento candidato').meta({ personal: false }),
   coincide: z.boolean().describe('true si el criterio cumple los requisitos legales de equivalencia'),
   estado: z.enum(['coincide', 'discrepancia', 'aviso']).optional().describe('Estado semántico visual'),
-  detalle: z.string().optional().describe('Aclaración técnica opcional o motivo de discrepancia'),
+  detalle: z
+    .string()
+    .optional()
+    .describe('Aclaración técnica opcional o motivo de discrepancia')
+    .meta({ personal: false }),
 });
 export type CriterioComparativaSustitucion = z.infer<typeof CriterioComparativaSustitucion>;
 
@@ -78,12 +82,12 @@ export type PeticionCompararMedicamentos = z.infer<typeof PeticionCompararMedica
 /** Respuesta estructurada de la comparación entre dos medicamentos (FR-018). */
 export const RespuestaCompararMedicamentos = z.object({
   decision: DecisionSimulacion,
-  motivos: z.array(z.string()),
+  motivos: z.array(z.string().meta({ personal: false })),
   evidencias: z.object({
     comparativa: z.array(CriterioComparativaSustitucion),
-    indicacion: z.string().optional(),
+    indicacion: EquivalenciaIndicacion.optional(),
   }),
-  reglaVersion: z.string(),
+  reglaVersion: z.string().meta({ personal: false }),
   esBloqueanteDuro: z.boolean(),
 });
 export type RespuestaCompararMedicamentos = z.infer<typeof RespuestaCompararMedicamentos>;

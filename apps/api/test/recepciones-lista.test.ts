@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { CodigoEstadoRecepcion } from '@mmx/shared';
 import { sql } from 'drizzle-orm';
 import { albaranDocumento, distribuidor, recepcion, recepcionAjuste, recepcionLinea } from '@mmx/db';
 import { api, entorno } from './entorno';
@@ -25,7 +26,7 @@ type Semilla = {
   albaran?: string | null;
   fechaCompra?: string;
   fechaRecepcion?: string | null;
-  estado?: string;
+  estado?: CodigoEstadoRecepcion;
   createdAt?: string;
 };
 
@@ -305,7 +306,7 @@ describe('GET /api/recepciones: orden (US3)', () => {
 describe('GET /api/recepciones: volumen (SC-003)', () => {
   it('con 5.000 recepciones cada consulta tarda menos de 1 s', async () => {
     const provs = Array.from({ length: 20 }, (_, i) => `Proveedor ${i}`);
-    const estados = ['ABIERTA', 'FINALIZADA', 'SINCRONIZADA', 'ERROR_SINCRONIZACION'];
+    const estados = ['ABIERTA', 'FINALIZADA', 'SINCRONIZADA', 'ERROR_SINCRONIZACION'] as const;
     const { E, idDe, lista } = await conRecepciones([], provs);
     const filas = Array.from({ length: 5000 }, (_, i) => ({
       distribuidorId: idDe(provs[i % 20]!),

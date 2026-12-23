@@ -139,7 +139,7 @@ export const discrepancia = pgTable(
     origen: text().notNull(), // sales-reconciliation | outbox
     fecha: timestamp({ withTimezone: true }).notNull(),
     datos: jsonb().notNull(),
-    estado: text().notNull().default('abierta'), // abierta | resuelta
+    estado: text().$type<'abierta' | 'resuelta'>().notNull().default('abierta'),
     resueltaPor: text(),
     resueltaAt: timestamp({ withTimezone: true }),
     notaResolucion: text(),

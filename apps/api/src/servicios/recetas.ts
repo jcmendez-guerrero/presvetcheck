@@ -38,7 +38,8 @@ import {
 } from '@mmx/domain';
 import { borradorDesdeExtraccion } from '@mmx/extraction';
 import { identificarMedicamentos } from './identificacion';
-import type { ExtractionResult } from '@mmx/shared';
+import type { Decision, EstadoReceta, ExtractionResult, RecetaDetalle } from '@mmx/shared';
+import type { z } from 'zod';
 import {
   DomainError,
   PeticionSobreescribirSustitucion,
@@ -127,7 +128,7 @@ export interface LineaEvaluada {
 
 export interface EvaluacionReceta {
   recetaId: string;
-  resumen: string | null;
+  resumen: Decision | null;
   validez: { efectiva: string; caso: string; maximoLegal: string } | null;
   incidenciasReceta: Incidencia[];
   lineas: LineaEvaluada[];
@@ -451,7 +452,7 @@ export class RecetasService {
     borrador: RecetaConfirmadaInput,
     extra: { extraccion: ExtractionResult; dudosos: string[] },
     c: ContextoPeticion,
-    estado: string,
+    estado: EstadoReceta,
   ) {
     const conf = RecetaConfirmada.parse(borrador);
     await this.d.db
@@ -546,7 +547,15 @@ export class RecetasService {
       .where(eq(recetaImagen.recetaId, id))
       .orderBy(asc(recetaImagen.pagina));
     const lineas = await this.d.db
-      .select()
+      .select({
+        id: recetaLinea.id,
+        orden: recetaLinea.orden,
+        nregistro: recetaLinea.nregistro,
+        cnPrescrito: recetaLinea.cnPrescrito,
+        cantidadEnvases: recetaLinea.cantidadEnvases,
+        decision: recetaLinea.decision,
+        estado: recetaLinea.estado,
+      })
       .from(recetaLinea)
       .where(eq(recetaLinea.recetaId, id))
       .orderBy(asc(recetaLinea.orden));
@@ -569,12 +578,12 @@ export class RecetasService {
         mime: i.mime,
         url: `/api/recetas/${id}/imagenes/${i.pagina}`,
       })),
-      extraccion: ext?.extraccion ?? null,
+      // Lo demás de la extracción repite los datos del propietario y ya está en `confirmacion`.
+      extraccion: ext && { ocrTexto: ext.extraccion.ocrTexto, modelo: ext.extraccion.modelo },
       dudosos: ext?.dudosos ?? [],
-      extraido: ext?.borrador ?? null,
       confirmacion: this.descifrarConfirmacion(r.confirmacion),
-      correcciones: r.correcciones ?? [],
-      evaluacion: r.evaluacion,
+      correcciones: (r.correcciones ?? []) as z.input<typeof RecetaDetalle>['correcciones'],
+      evaluacion: r.evaluacion as EvaluacionReceta | null,
       lineas,
     };
   }
@@ -1108,7 +1117,7 @@ export class RecetasService {
 
   private async persistirEvaluacion(
     id: string,
-    estadoActual: string,
+    estadoActual: EstadoReceta,
     e: EvaluacionReceta,
     c: ContextoPeticion,
   ) {
@@ -1338,7 +1347,7 @@ export class RecetasService {
         sustitucionId: sust!.id,
       });
 
-      return { ok: true, sustitucionId: sust!.id };
+      return { ok: true as const, sustitucionId: sust!.id };
     });
   }
 }

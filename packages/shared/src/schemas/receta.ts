@@ -1,31 +1,40 @@
 import { z } from 'zod';
 import { ClasePrescripcion, TipoDispensacion, TipoReceta, TipoTratamiento } from '../enums';
+import type { MarcaPersonal } from '../privacidad';
 
-export const IsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha AAAA-MM-DD');
+export const IsoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha AAAA-MM-DD')
+  .meta({ personal: false });
 
-const texto = z.string().trim().min(1).nullable().default(null);
+const texto = (personal: MarcaPersonal) =>
+  z.string().trim().min(1).meta({ personal }).nullable().default(null);
+const publico = texto(false);
+const titular = texto('titular');
+const profesional = texto('profesional');
+const libre = texto('libre');
 
 /** Una línea de medicamento tal y como la confirma la persona (SPEC §4.1.2). */
 export const RecetaLineaConfirmada = z.object({
   orden: z.number().int().positive(),
-  medicamentoTexto: texto,
-  principioActivoTexto: texto,
-  formaTexto: texto,
-  concentracionTexto: texto,
+  medicamentoTexto: libre,
+  principioActivoTexto: libre,
+  formaTexto: libre,
+  concentracionTexto: libre,
   cantidadEnvases: z.number().int().positive().nullable().default(null),
   /** Unidades de dosificación (comprimidos, pipetas…) si el veterinario las indica: dispensación fraccionada. */
   unidadesForma: z.number().int().positive().max(10000).nullable().default(null),
-  formatoTexto: texto,
+  formatoTexto: libre,
   posologia: z
     .object({
-      via: texto,
-      dosis: texto,
+      via: libre,
+      dosis: libre,
       duracionDias: z.number().int().positive().nullable().default(null),
-      porcentajeEnvase: texto,
+      porcentajeEnvase: libre,
     })
     .nullable()
     .default(null),
-  tiempoEsperaTexto: texto,
+  tiempoEsperaTexto: libre,
   /** Declaración art. 107.3 y 4 Reglamento (UE) 2019/6 + finalidad, si es antimicrobiano. */
   declaracionAntimicrobiano: z
     .object({
@@ -35,10 +44,11 @@ export const RecetaLineaConfirmada = z.object({
     .nullable()
     .default(null),
   /** Medicamento elegido por la persona (nunca autoseleccionado, SPEC §4.2.2). */
-  nregistro: z.string().nullable().default(null),
+  nregistro: z.string().meta({ personal: false }).nullable().default(null),
   cn: z
     .string()
     .regex(/^\d{6}$/)
+    .meta({ personal: false })
     .nullable()
     .default(null),
 });
@@ -46,9 +56,9 @@ export type RecetaLineaConfirmada = z.output<typeof RecetaLineaConfirmada>;
 
 export const RecetaConfirmada = z.object({
   tipo: TipoReceta,
-  plataformaId: z.string().nullable().default(null),
-  idPlataforma: z.string().nullable().default(null),
-  numero: texto,
+  plataformaId: z.string().meta({ personal: false }).nullable().default(null),
+  idPlataforma: z.string().meta({ personal: 'libre' }).nullable().default(null),
+  numero: publico,
   fechaEmision: IsoDate.nullable().default(null),
   tipoDispensacion: TipoDispensacion.nullable().default(null),
   clasePrescripcion: ClasePrescripcion.nullable().default(null),
@@ -61,11 +71,11 @@ export const RecetaConfirmada = z.object({
   antimicrobianos: z.boolean().default(false),
   /** Titular del animal. Dirección y DNI/NIE son opcionales; todo se guarda cifrado (SPEC §9.2). */
   titular: z
-    .object({ nombre: texto, telefono: texto, direccion: texto, dni: texto })
+    .object({ nombre: titular, telefono: titular, direccion: titular, dni: titular })
     .default({ nombre: null, telefono: null, direccion: null, dni: null }),
-  rega: texto,
+  rega: titular,
   especie: z
-    .object({ texto: texto, especieId: z.number().int().nullable().default(null) })
+    .object({ texto: libre, especieId: z.number().int().nullable().default(null) })
     .default({ texto: null, especieId: null }),
   especieProduccion: z.boolean().default(false),
   /**
@@ -73,17 +83,17 @@ export const RecetaConfirmada = z.object({
    * recogido en el plan sanitario de la explotación o lo pauta el veterinario de la ADS (validez de 3 meses).
    */
   cronicoPlanSanitario: z.boolean().default(false),
-  animalIdentificacion: texto,
+  animalIdentificacion: titular,
   numAnimales: z.number().int().positive().nullable().default(null),
   veterinario: z
     .object({
-      nombre: texto,
-      telefono: texto,
-      email: texto,
-      numColegiado: texto,
-      colegio: texto,
-      clinica: texto,
-      direccion: texto,
+      nombre: profesional,
+      telefono: profesional,
+      email: profesional,
+      numColegiado: profesional,
+      colegio: profesional,
+      clinica: profesional,
+      direccion: profesional,
     })
     .default({
       nombre: null,
@@ -97,12 +107,12 @@ export const RecetaConfirmada = z.object({
   talonarioColegial: z.boolean().default(false),
   /** Papel: firma manuscrita en el original (no copia). Electrónica: registro de emisión en plataforma. */
   firmaConfirmada: z.boolean().default(false),
-  indicacion: texto,
+  indicacion: libre,
   plazoValidezDeclarado: z
     .object({ cantidad: z.number().int().positive(), unidad: z.enum(['dias', 'meses']) })
     .nullable()
     .default(null),
-  advertencias: texto,
+  advertencias: libre,
   lineas: z.array(RecetaLineaConfirmada).min(1),
   /** Casilla "He comprobado los datos con el original" (SPEC §4.1.1 punto 3). */
   comprobadoConOriginal: z.boolean().default(false),

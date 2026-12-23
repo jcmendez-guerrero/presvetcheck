@@ -1,9 +1,18 @@
 import { z } from 'zod';
 import {
-  RecetaConfirmada,
+  ComprobacionRespuesta,
+  ConfirmacionGuardada,
   DomainError,
+  EvaluacionRespuesta,
+  PaginasAdjuntadas,
   PeticionAltaManual,
   PeticionSobreescribirSustitucion,
+  RecetaConfirmada,
+  RecetaCreada,
+  RecetaDetalle,
+  RegistroCompletado,
+  SustitucionManualRespuesta,
+  ValidezRespuesta,
 } from '@mmx/shared';
 import type { AppDeps } from '../deps';
 import { ROLES, requiereRol, usuario } from '../plugins/auth';
@@ -54,6 +63,7 @@ export async function rutasRecetas(app: App, d: AppDeps) {
         tags: ['recetas'],
         summary: 'Crea una receta, sube sus páginas y lanza la extracción (multipart)',
         consumes: ['multipart/form-data'],
+        response: { 201: RecetaCreada },
       },
     },
     async (req, reply) => {
@@ -71,6 +81,8 @@ export async function rutasRecetas(app: App, d: AppDeps) {
         tags: ['recetas'],
         summary: 'Alta manual de una receta sin imagen (solo veterinaria responsable)',
         body: PeticionAltaManual,
+        response: { 201: RecetaCreada },
+        'x-errores': ['ALTA_MANUAL_DESHABILITADA'],
       },
     },
     async (req, reply) => reply.status(201).send(await svc.crearManual(req.body, ctx(req))),
@@ -78,7 +90,15 @@ export async function rutasRecetas(app: App, d: AppDeps) {
 
   app.get(
     '/api/recetas/:id',
-    { preHandler: pre, schema: { tags: ['recetas'], params: IdParam } },
+    {
+      preHandler: pre,
+      schema: {
+        tags: ['recetas'],
+        summary: 'Datos completos de una receta',
+        params: IdParam,
+        response: { 200: RecetaDetalle },
+      },
+    },
     async (req) => svc.obtener(req.params.id),
   );
 
@@ -91,6 +111,8 @@ export async function rutasRecetas(app: App, d: AppDeps) {
         summary: 'Adjunta la imagen de una receta de alta manual, sin extracción (multipart)',
         consumes: ['multipart/form-data'],
         params: IdParam,
+        response: { 201: PaginasAdjuntadas },
+        'x-errores': ['CONFLICTO', 'ALTA_MANUAL_DESHABILITADA'],
       },
     },
     async (req, reply) => {
@@ -105,15 +127,15 @@ export async function rutasRecetas(app: App, d: AppDeps) {
       preHandler: pre,
       schema: {
         tags: ['recetas'],
+        summary: 'Imagen de una página de la receta',
         params: z.object({ id: z.uuid(), pagina: z.coerce.number().int().positive() }),
+        'x-ficheros': MIMES,
       },
     },
     async (req, reply) => {
       const img = await svc.imagen(req.params.id, req.params.pagina);
-      return reply
-        .header('Content-Type', img.mime)
-        .header('Cache-Control', 'private, max-age=300')
-        .send(Buffer.from(img.bytes));
+      req.datosTitular = true;
+      return reply.header('Content-Type', img.mime).send(Buffer.from(img.bytes));
     },
   );
 
@@ -126,6 +148,13 @@ export async function rutasRecetas(app: App, d: AppDeps) {
         summary: 'Guarda los campos confirmados por la persona',
         params: IdParam,
         body: RecetaConfirmada,
+        response: { 200: ConfirmacionGuardada },
+        'x-errores': [
+          'CONFLICTO',
+          'MEDICAMENTO_NO_SELECCIONADO',
+          'ESPECIE_NO_SELECCIONADA',
+          'FECHA_ORIGINAL_INVALIDA',
+        ],
       },
     },
     async (req) => svc.confirmar(req.params.id, req.body, ctx(req)),
@@ -140,6 +169,8 @@ export async function rutasRecetas(app: App, d: AppDeps) {
         summary: 'Completa los datos para el registro (también tras dispensar)',
         params: IdParam,
         body: RecetaConfirmada,
+        response: { 200: RegistroCompletado },
+        'x-errores': ['CONFLICTO'],
       },
     },
     async (req) => {
@@ -161,6 +192,8 @@ export async function rutasRecetas(app: App, d: AppDeps) {
         summary: 'Validez (y si está caducada) con los datos del formulario, sin guardarlos',
         params: IdParam,
         body: RecetaConfirmada,
+        response: { 200: ValidezRespuesta },
+        'x-errores': ['FECHA_ORIGINAL_INVALIDA'],
       },
     },
     async (req) => ({ validez: await svc.validez(req.params.id, req.body) }),
@@ -175,6 +208,8 @@ export async function rutasRecetas(app: App, d: AppDeps) {
         summary:
           'Comprobación documental (datos obligatorios, validez…) de lo guardado, sin stock ni decisiones',
         params: IdParam,
+        response: { 200: ComprobacionRespuesta },
+        'x-errores': ['FECHA_ORIGINAL_INVALIDA'],
       },
     },
     async (req) => svc.comprobar(req.params.id),
@@ -189,6 +224,15 @@ export async function rutasRecetas(app: App, d: AppDeps) {
         summary: 'Reglas + resolución + stock → decisión por línea',
         params: IdParam,
         body: EvaluarBody,
+        response: { 200: EvaluacionRespuesta },
+        'x-errores': [
+          'FECHA_ORIGINAL_INVALIDA',
+          'FORZADO_NO_PERMITIDO',
+          'FORZADO_PSICOTROPO_NO_PERMITIDO',
+          'FORZADO_SIN_ACEPTACION',
+          'FORZADO_MOTIVO_CORTO',
+          'FORZADO_CODIGOS_NO_COINCIDEN',
+        ],
       },
     },
     async (req) => {
@@ -216,6 +260,8 @@ export async function rutasRecetas(app: App, d: AppDeps) {
         summary: 'Sobreescribe la sustitución de una línea de receta con motivo obligatorio (FR-017)',
         params: z.object({ id: z.string().uuid(), orden: z.coerce.number().int().positive() }),
         body: PeticionSobreescribirSustitucion,
+        response: { 200: SustitucionManualRespuesta },
+        'x-errores': ['SUSTITUCION_BLOQUEO_DURO'],
       },
     },
     async (req) => svc.sustituirManual(req.params.id, req.params.orden, req.body, ctx(req)),

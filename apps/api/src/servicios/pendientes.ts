@@ -8,7 +8,7 @@ import {
   receta,
   sustitucion,
 } from '@mmx/db';
-import { DomainError } from '@mmx/shared';
+import { DomainError, type DiscrepanciaDto, type EquivalenciaIndicacion } from '@mmx/shared';
 import { ahoraDe, type AppDeps } from '../deps';
 import type { ContextoPeticion } from './recetas';
 import { ConciliacionService } from './conciliacion';
@@ -48,14 +48,15 @@ export class PendientesService {
           cnPrescrito: s.cnPrescrito,
           cnPropuesto: s.cnPropuesto,
           indicacion:
-            (s.equivalencia as { equivalencia?: { indicacion?: string } }).equivalencia?.indicacion ?? null,
+            (s.equivalencia as { equivalencia?: { indicacion?: EquivalenciaIndicacion } }).equivalencia
+              ?.indicacion ?? null,
           antiguedadDias: dias,
           // Firma del garante en papel fuera de plazo (SUBSTITUTION_SIGN_MAX_DAYS).
           alerta:
             s.estado !== 'PENDIENTE_AUTORIZACION_PREVIA' && dias > this.d.config.SUBSTITUTION_SIGN_MAX_DAYS,
         };
       }),
-      discrepancias,
+      discrepancias: discrepancias as DiscrepanciaDto[],
       // Retiradas sin dar de baja en Siweb360 pasado el plazo de vinculación (specs/018).
       retiradasSiweb: (
         await lineasRetiradaPendientes(this.d.db, ahoraDe(this.d), this.d.config.WITHDRAWAL_LINK_WINDOW_DAYS)
@@ -109,7 +110,7 @@ export class PendientesService {
         ip: c.ip,
         userAgent: c.userAgent,
       });
-      return r;
+      return r as DiscrepanciaDto;
     });
   }
 

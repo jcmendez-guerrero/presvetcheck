@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomBytes } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import type { CodigoEstadoRecepcion } from '@mmx/shared';
 import {
   ColumnCipher,
   createDb,
@@ -44,7 +45,7 @@ async function venta(o: {
       ${o.fecha ?? '2025-05-05T10:00:00Z'}::timestamptz, ${o.original ?? null}::date)`);
 }
 
-async function recibir(estado: string, proveedor: string, albaran: string, lineas: object[]) {
+async function recibir(estado: CodigoEstadoRecepcion, proveedor: string, albaran: string, lineas: object[]) {
   const [d] = await h.db.insert(distribuidor).values({ nombre: proveedor }).returning();
   const [r] = await h.db
     .insert(recepcion)
