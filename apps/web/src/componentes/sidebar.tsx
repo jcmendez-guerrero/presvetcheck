@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ComponentType } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import {
+  BarChart3,
   BookOpen,
   Clock,
   FileText,
@@ -19,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { useFocusTrap } from '../lib/a11y';
+import { pantallaActiva } from '../lib/analisis';
 import { USUARIOS_DEV, useAuth } from '../lib/auth';
 
 export type ItemNavegacion =
@@ -124,6 +126,13 @@ export const SECCIONES_NAVEGACION: SeccionNavegacion[] = [
         roles: ['empleado', 'veterinaria_responsable', 'admin'],
       },
       {
+        id: 'analisis',
+        texto: 'Análisis',
+        a: '/analisis',
+        icono: BarChart3,
+        roles: ['veterinaria_responsable', 'admin'],
+      },
+      {
         id: 'vademecum',
         texto: 'Vademécum',
         a: '/vademecum',
@@ -169,10 +178,10 @@ interface PropsLista {
 
 /** Grupos y opciones permitidas. La comparten el menú fijo (desplegado o plegado) y el cajón de pantallas pequeñas. */
 function ListaNavegacion({ plegado = false, alElegir, Rotulo }: PropsLista) {
-  const { tiene } = useAuth();
+  const { tiene, config } = useAuth();
   const secciones = SECCIONES_NAVEGACION.map((s) => ({
     ...s,
-    items: s.items.filter((item) => !item.roles || tiene(...item.roles)),
+    items: s.items.filter((item) => (!item.roles || tiene(...item.roles)) && pantallaActiva(item.id, config)),
   })).filter((s) => s.items.length > 0);
 
   return secciones.map((seccion, i) => (

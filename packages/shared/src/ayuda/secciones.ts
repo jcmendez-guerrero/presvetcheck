@@ -458,6 +458,45 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
     ],
   },
   {
+    id: 'analisis',
+    titulo: 'Análisis',
+    bloques: [
+      {
+        p: [
+          'Resumen de las entradas y salidas de medicamentos: qué se receta, qué se entrega y de dónde viene. Lo ven la veterinaria responsable y administración, si está activado. Solo muestra totales, nunca datos del propietario ni qué veterinario o centro receta.',
+        ],
+      },
+      {
+        lista: [
+          [
+            { b: 'Más recetados y Más dispensados' },
+            ': «Más recetados» es lo que indicó el veterinario, contado por recetas. «Más dispensados» es lo que se entregó, contado por envases. Si se sustituyó un medicamento, el recetado sale en la primera lista y el entregado en la segunda.',
+          ],
+          [
+            { b: 'Periodo' },
+            ': elige uno de los botones o escribe las fechas. La variación compara con el mismo número de días justo antes. Si el periodo termina hoy, sale «Periodo en curso»: todavía puede cambiar.',
+          ],
+          [
+            { b: 'Filtros' },
+            ': usa las listas o pulsa el nombre de un medicamento o especie. Cada bloque avisa si un filtro no se le aplica.',
+          ],
+          [
+            { b: 'Localidades' },
+            ': la del cliente y la del centro veterinario. Solo cuentan meses completos y solo se nombran las que reúnen al menos cinco clientes, cinco veterinarios y cinco centros en cada mes con datos, para que nadie pueda ser reconocido. Alguna que los tiene puede faltar para proteger a otra más pequeña. Puedes filtrar por ellas; ese filtro se usa solo, sin combinar con otros.',
+          ],
+          [
+            { b: 'Entradas, salidas y retiradas' },
+            ': la diferencia entre lo recibido y lo entregado en el periodo no es el stock actual.',
+          ],
+          [
+            { b: 'Descargar' },
+            ': cada bloque se guarda en Excel con las mismas cifras. Queda registrado quién lo descarga.',
+          ],
+        ],
+      },
+    ],
+  },
+  {
     id: 'importar',
     titulo: 'Importar datos anteriores',
     bloques: [
