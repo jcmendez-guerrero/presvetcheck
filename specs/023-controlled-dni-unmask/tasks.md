@@ -143,6 +143,9 @@ DNI.
 - [X] T042 [P] Actualizar packages/shared/src/ayuda/secciones.ts: secciones de registros, reporte semanal y datos del titular
 - [X] T043 Regenerar apps/api/openapi.json con `pnpm --filter @mmx/api openapi`
 - [ ] T044 Ejecutar `pnpm lint && pnpm typecheck && pnpm test`, `pnpm test:int` y la prueba Playwright apps/web/e2e/consulta-dni.spec.ts, y recorrer los diez escenarios de specs/023-controlled-dni-unmask/quickstart.md, cronometrando el 1 (menos de 1 minuto, SC-001) y el 4 con los psicótropos de un mes (menos de 10 minutos, SC-005)
+  - 2026-12-23: comprobaciones en verde sobre `0ab4b4f` y los diez escenarios recorridos con un guion automático contra
+    la web y la API reales en local (datos sintéticos). La aplicación responde en menos de 1 s en el 1 y en el 4 (una
+    sola salida de psicótropo). Falta el cronometraje con una persona y con los psicótropos de un mes (SC-001, SC-005).
 
 ### Revisión del 2026-12-20 (`/speckit-analyze`)
 
