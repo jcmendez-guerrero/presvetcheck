@@ -13,6 +13,7 @@ import {
   recepcionLinea,
   siwebMovimiento,
 } from '@mmx/db';
+import { conRolApp } from '@mmx/db/testing';
 import { OutboxService, SiwebClient } from '@mmx/siweb';
 import { api, entorno, type Entorno } from './entorno';
 
@@ -261,7 +262,7 @@ describe('movimientos de Siweb360 sin justificar (US3)', () => {
     expect(ids).not.toContain(910003); // anterior al corte
 
     const justificar = (id: number, b: unknown) =>
-      api(app, 'dev-empleado', 'POST', `/api/movimientos-siweb/${id}/justificar`, b);
+      conRolApp(h, () => api(app, 'dev-empleado', 'POST', `/api/movimientos-siweb/${id}/justificar`, b));
     const mal = await justificar(910001, { tipo: 'MOTIVO', motivo: 'DEVOLUCION_CLIENTE', nota: 'No encaja' });
     expect(mal.status).toBe(422);
     expect((mal.json as { error: { code: string } }).error.code).toBe('MOTIVO_INCOMPATIBLE');
@@ -378,12 +379,19 @@ describe('movimientos de Siweb360 sin justificar (US3)', () => {
       });
       expect(r409.status).toBe(409);
     }
-    const v = await api(app, 'dev-empleado', 'POST', '/api/movimientos-siweb/920001/justificar', {
-      tipo: 'VINCULO_RECEPCION',
-      recepcionLineaId: l1!.id,
-      nota: 'Alta tecleada a mano',
-    });
-    expect(v.status).toBe(200);
+    // Con los permisos de producción (specs/029).
+    for (const [mov, body] of [
+      [920001, { tipo: 'VINCULO_RECEPCION', recepcionLineaId: l1!.id }],
+      [920002, { tipo: 'VINCULO_DISPENSACION', dispensacionId: mismoDia!.id }],
+    ] as const) {
+      const v = await conRolApp(h, () =>
+        api(app, 'dev-empleado', 'POST', `/api/movimientos-siweb/${mov}/justificar`, {
+          ...body,
+          nota: 'Vinculado a mano',
+        }),
+      );
+      expect(v.status).toBe(200);
+    }
   });
 
   it('entradas justificadas: solo las de psicótropos van al registro, como ALTA (FR-009e)', async () => {
