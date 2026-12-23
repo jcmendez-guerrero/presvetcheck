@@ -179,7 +179,7 @@ function localizar(entregas: EntregaTitular[]): Localizada[] {
   const quien = identificador(entregas);
   const municipio = memo(municipioDe);
   const centro = memo(claveNombre);
-  const colegiado = memo((s) => /(\d+)\D*$/.exec(s)?.[1]?.replace(/^0+(?=.)/, '') ?? null);
+  const colegiado = memo((s) => s.match(/\d+/g)?.at(-1)?.replace(/^0+(?=.)/, '') ?? null);
   return entregas.map((e) => ({
     id: e.id,
     fecha: e.fecha,

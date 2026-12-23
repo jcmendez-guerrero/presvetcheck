@@ -741,7 +741,7 @@ Todas bajo `/api`, JSON, autenticación Entra, autorización por rol (sección 9
 | `GET /retiradas/lotes?cn=`, `POST /retiradas`, `POST /retiradas/:id/anular`                         | empleado                      | Retiradas con albarán (specs/018)                        |
 | `GET /retiradas?desde=&hasta=&motivo=&proveedor=&cn=&lote=`, `GET /retiradas/:id`                   | empleado / admin              | Consulta de retiradas y albarán                          |
 | `POST /trazabilidad/buscar`, `GET /trazabilidad/recorrido?cn=&lote=&formato=`                       | empleado / admin              | Búsqueda y recorrido de un lote (specs/022)              |
-| `GET /analisis/{actividad,movimientos,localidades}`, `GET /analisis/descarga?bloque=` | veterinaria responsable / admin | Totales de entradas y salidas (specs/026) |
+| `GET /analisis/{actividad,movimientos,localidades}`, `GET /analisis/descarga?bloque=`               | veterinaria resp. / admin     | Totales de entradas y salidas (specs/026)                |
 | `POST /importaciones/vista-previa`, `POST /importaciones` (`tipo` entradas \| salidas \| retiradas) | veterinaria responsable       | Importación de registros anteriores                      |
 | `GET/PUT /admin/mapeo-siweb`, `/admin/distribuidores`, `/admin/reglas`, `/admin/outbox`             | admin / garante               | Administración                                           |
 | `GET /health`, `GET /ready`                                                                         | público                       | Sondas                                                   |
@@ -791,7 +791,8 @@ Requisitos transversales: textos en español y comprensibles para personal no t�
 - **Retención:** recetas (imagen y datos) y registros de entradas/salidas **5 años**; después, job de purga/anonimización (`retention-sweep`, mensual). Inmutabilidad de Blob con retención temporal acorde.
 - Encargados: Microsoft (Azure, incluidos Document Intelligence y el despliegue de chat de Azure OpenAI / Foundry del asistente de consultas, en la UE y sin uso de los datos para entrenamiento). Actualizar el Registro de Actividades de Tratamiento (RAT) con este tratamiento.
 - No enviar datos personales a ningún servicio fuera de los declarados; no registrar datos personales en logs (redacción automática en el logger: DNI, teléfono, nombre de propietario).
-- **Panel de análisis** (specs/026): finalidad de gestión, distinta de la custodia legal; está desactivado hasta confirmar la base jurídica y actualizar el RAT (D-16). Solo devuelve totales. La localidad se deduce de la dirección al consultar, no se guarda y solo cuentan meses completos. No muestra profesionales ni centros. Nombrar o filtrar una localidad, del cliente o del centro, exige 5 titulares, 5 veterinarios y 5 centros distintos en cada mes con datos. Los registros oficiales no cambian.
+- **Panel de análisis** (specs/026): finalidad de gestión, distinta de la custodia legal; está desactivado hasta confirmar la base jurídica y actualizar el RAT (D-16). Solo devuelve totales. La localidad se deduce de la dirección al consultar, no se guarda y solo cuentan meses completos.
+  No muestra profesionales ni centros. Nombrar o filtrar una localidad, del cliente o del centro, exige 5 titulares, 5 veterinarios y 5 centros distintos en cada mes con datos. Los registros oficiales no cambian.
 
 ### 9.3 Uso de IA
 
@@ -936,7 +937,7 @@ Script `apps/worker/src/spikes/siweb-write-check.ts`. Como solo existe el almac�
 | D-11b | ~~Ticket multi-receta (1:N)~~ **RESUELTA:** asociación explícita de un ticket de Siweb360 a múltiples recetas (`ticket_receta`), con validación consolidada bloqueante por exceso dispensado (`conciliarTicketMultiReceta`, specs/004)               | —                                 | JC                                    |
 | D-14b | ~~Modo retrospectivo (formación)~~ **RESUELTA:** configurable con `RETROSPECTIVE_DISPENSATION_MODE=enabled`, valida salidas históricas (`sale_shipment`) de Siweb360 y registra evidencia en `evidencia_stock_retrospectiva` (specs/004)             | —                                 | JC                                    |
 | D-15  | ~~Coste de compra del proveedor~~ **RESUELTA (2026-11-19):** se envía a Siweb360 `precio_coste` (con recargo de equivalencia); configurable con `coste_proveedor_base` en `config/rules/precios.v2.yaml` (specs/016)                                 | `precio_coste`                    | JC                                    |
-| D-16  | Base jurídica del panel de análisis (localidades de clientes y de centros, solo en cifras agregadas; sin profesionales ni centros) y alta en el RAT; `ANALYTICS_DASHBOARD` no se activa en producción hasta resolverla (specs/026, DUDA-31)                                              | `disabled`                        | Protección de datos                   |
+| D-16  | Base jurídica del panel de análisis (localidades de clientes y centros, solo en cifras agregadas) y alta en el RAT; `ANALYTICS_DASHBOARD` no se activa en producción hasta resolverla (specs/026, DUDA-31)                                           | `disabled`                        | Protección de datos                   |
 | D-19a | Cambiar el IVA de un producto por la API de Siweb360 (hoy solo se puede leer), por el outbox cuando exista (specs/019)                                                                                                                               | Tarea manual                      | JC                                    |
 
 ---
