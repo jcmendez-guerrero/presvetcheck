@@ -8,6 +8,8 @@ import { Pagina } from '../componentes/layout';
 import { TablaRegistro } from '../componentes/tabla-registro';
 import { Boton, Campo, Etiqueta, Mensaje, Tarjeta } from '../componentes/ui';
 
+const SIN_OCULTAS: string[] = [];
+
 /** Registros y exportación de salidas A/B/C, entradas y psicótropos (SPEC §4.8, §8.10). */
 export function Registros() {
   const inicioMes = `${hoyIso().slice(0, 8)}01`;
@@ -22,6 +24,8 @@ export function Registros() {
   const [vista, setVista] = useState<{ tabla: Tabla; desde: string; hasta: string; carga: number } | null>(
     null,
   );
+  // Columnas ocultas por registro (specs/025). Se pierden al salir, para no abrirlo incompleto otro día sin saberlo.
+  const [ocultas, setOcultas] = useState<Record<string, string[]>>({});
   const ultimaCarga = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const qs = (formato: string, tipo = 'salidas') =>
@@ -155,7 +159,14 @@ export function Registros() {
       </Tarjeta>
       {error && <Mensaje tipo="error">{error}</Mensaje>}
       {vista && (
-        <TablaRegistro key={vista.carga} tabla={vista.tabla} desde={vista.desde} hasta={vista.hasta} />
+        <TablaRegistro
+          key={vista.carga}
+          tabla={vista.tabla}
+          desde={vista.desde}
+          hasta={vista.hasta}
+          ocultas={ocultas[vista.tabla.nombre] ?? SIN_OCULTAS}
+          onOcultas={(o) => setOcultas({ ...ocultas, [vista.tabla.nombre]: o })}
+        />
       )}
       <ImportarAnteriores />
     </Pagina>
@@ -307,10 +318,10 @@ function ImportarAnteriores() {
   return (
     <Tarjeta titulo="Importar datos anteriores">
       <p className="mb-3 text-sm text-texto">
-        Para incorporar las entradas, salidas y retiradas que llevabais antes de la app. Usa un Excel (.xlsx) o CSV con
-        las mismas columnas que exporta la app (en cualquier orden). Primero se analiza: cada fila se valida
-        contra CIMAVet y se enseñan los errores fila a fila; solo se importa si no hay ninguno. Las filas que
-        no son medicamentos se omiten.
+        Para incorporar las entradas, salidas y retiradas que llevabais antes de la app. Usa un Excel (.xlsx)
+        o CSV con las mismas columnas que exporta la app (en cualquier orden). Primero se analiza: cada fila
+        se valida contra CIMAVet y se enseñan los errores fila a fila; solo se importa si no hay ninguno. Las
+        filas que no son medicamentos se omiten.
       </p>
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="flex flex-col gap-1 text-sm">

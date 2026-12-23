@@ -2,7 +2,7 @@
  * Utilidades compartidas para pruebas E2E en Playwright
  * PresVetCheck - Mundo Mascotix
  */
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 export interface BoundingBox {
   left: number;
@@ -144,6 +144,29 @@ export function compositeColor(
     b: Math.round(fg.b * alpha + bg.b * (1 - alpha)),
   };
 }
+
+/** La fila entera está resaltada (specs/025, FR-003): otro fondo y una línea a 3:1 o más en todas sus celdas. */
+export async function esperarFilaResaltada(fila: Locator, fondoNormal: string) {
+  const luz = (c: string) => {
+    const { r, g, b } = parseColor(c);
+    return relativeLuminance(r, g, b);
+  };
+  const { fondo, celdas } = await fila.evaluate((tr) => ({
+    fondo: getComputedStyle(tr).backgroundColor,
+    celdas: [...tr.children].map((c) => ({
+      fondo: getComputedStyle(c).backgroundColor,
+      linea: getComputedStyle(c).boxShadow,
+    })),
+  }));
+  expect(fondo).not.toBe(fondoNormal);
+  expect(parseColor(fondo).a).toBe(1);
+  for (const c of celdas) {
+    expect(c.linea).toMatch(/^rgb\(.* 0px 2px .*inset.* 0px -2px .*inset$/);
+    expect(contrastRatio(luz(c.linea), luz(fondo))).toBeGreaterThanOrEqual(3);
+    expect([fondo, 'rgba(0, 0, 0, 0)']).toContain(c.fondo);
+  }
+}
+export const fondoDe = (l: Locator) => l.evaluate((e) => getComputedStyle(e).backgroundColor);
 
 /**
  * Audita la pantalla visible (specs/023, D13) y devuelve cada incumplimiento con su elemento: contraste, letra de

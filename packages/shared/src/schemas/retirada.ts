@@ -12,6 +12,9 @@ export const MOTIVOS_RETIRADA = [
 ] as const;
 export type MotivoRetirada = (typeof MOTIVOS_RETIRADA)[number];
 
+/** Máximo de retiradas que devuelve la lista, las más recientes; la pantalla avisa al llegar a él. */
+export const MAX_RETIRADAS_LISTA = 500;
+
 export const TEXTO_MOTIVO_RETIRADA: Record<MotivoRetirada, string> = {
   CADUCADO: 'Caducado',
   ALERTA_SANITARIA: 'Alerta sanitaria',
