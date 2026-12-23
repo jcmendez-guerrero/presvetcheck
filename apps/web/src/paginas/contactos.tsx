@@ -227,6 +227,8 @@ export function PorRevisar({
   const resolver = (body: ResolverContactoBody, ok: string) =>
     hacer(() => post(`${ruta}/resolver`, body), ok);
   const detenido = ['dudoso', 'por_comprobar', 'fallido', 'no_disponible'].includes(c.estado);
+  // Sin los datos mínimos, la API rechaza cualquiera de estas decisiones.
+  const decidible = detenido && !c.falta;
   // Con un contacto ya creado por la app, otro lo duplicaría: se reintenta el mismo.
   const puedeCrear = detenido && (c.contactId === null || c.estado === 'no_disponible');
   return (
@@ -236,13 +238,37 @@ export function PorRevisar({
       </p>
       <p className="text-sm">
         {ESTADO[c.estado]}.{c.motivo && ` ${textoMotivoContacto(c.motivo)}`}
+        {c.falta && c.falta !== c.motivo && ` ${textoMotivoContacto(c.falta)}`}
         {c.notasPendientes && c.motivo !== 'NOTAS_DANADAS' && ' Sus notas en Siweb360 están sin actualizar.'}
       </p>
-      {gestion && c.estado === 'incompleto' && (
-        <Completar c={c} ruta={ruta} ocupado={ocupado} hacer={hacer} />
+      {gestion && c.mismas.length > 0 && (
+        <div className="flex flex-col gap-1 text-sm">
+          <p>La app ya conoce una clínica con este nombre. Si es la misma, se juntan las dos fichas:</p>
+          <ul className="divide-y rounded-xl border border-borde px-3">
+            {c.mismas.map((x) => (
+              <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span>
+                  <strong>{x.nombre}</strong> · {x.direccion ?? 'Sin dirección'}
+                </span>
+                <Boton
+                  variante="secundario"
+                  tamano="sm"
+                  disabled={ocupado}
+                  aria-label={`Es la misma: ${x.nombre}, ${x.direccion ?? 'sin dirección'}`}
+                  onClick={() =>
+                    void resolver({ accion: 'es_la_misma', fichaId: x.id }, 'Las dos fichas ya son una')
+                  }
+                >
+                  Es la misma
+                </Boton>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
-      {gestion && detenido && <Candidatos ruta={ruta} ocupado={ocupado} resolver={resolver} />}
-      {gestion && detenido && (
+      {gestion && c.falta && <Completar c={c} ruta={ruta} ocupado={ocupado} hacer={hacer} />}
+      {gestion && decidible && <Candidatos ruta={ruta} ocupado={ocupado} resolver={resolver} />}
+      {gestion && decidible && (
         <div className="flex flex-wrap gap-2">
           {puedeCrear && (
             <Boton
@@ -330,7 +356,7 @@ function Completar({
   const campos: Datos[] =
     c.entidad === 'clinica'
       ? ['direccion', 'telefono', 'cif']
-      : c.motivo === 'FALTA_COLEGIO'
+      : c.falta === 'FALTA_COLEGIO'
         ? ['colegio']
         : ['numColegiado', 'colegio'];
   const datos = Object.fromEntries(Object.entries(v).filter(([, x]) => x?.trim()));

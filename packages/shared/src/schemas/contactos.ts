@@ -94,6 +94,8 @@ export const ResolverContactoBody = z.discriminatedUnion('accion', [
   /** La persona declara haber revisado las notas en Siweb360. */
   z.object({ accion: z.literal('escribir_notas'), confirmar: z.literal(true) }),
   z.object({ accion: z.literal('visto') }),
+  /** Clínica dudosa que es otra ficha de la app: se unen. */
+  z.object({ accion: z.literal('es_la_misma'), fichaId: z.uuid() }),
 ]);
 export type ResolverContactoBody = z.infer<typeof ResolverContactoBody>;
 
@@ -163,6 +165,10 @@ export const ContactoPorRevisar = z.object({
   motivo: z.enum(MOTIVOS_CONTACTO).nullable(),
   contactId: z.number().int().nullable(),
   notasPendientes: z.boolean(),
+  /** Dato sin el que no se puede registrar. */
+  falta: z.enum(MOTIVOS_CONTACTO).nullable(),
+  /** Clínicas de la app con el mismo nombre que una dudosa. */
+  mismas: z.array(ClinicaConocida),
 });
 export type ContactoPorRevisar = z.infer<typeof ContactoPorRevisar>;
 

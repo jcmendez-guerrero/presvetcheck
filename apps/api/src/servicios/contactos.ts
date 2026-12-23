@@ -496,14 +496,7 @@ export class ContactosApp {
     for (const entidad of ['veterinario', 'clinica'] as const) {
       const t = tablaContacto(entidad);
       const filas = await this.d.db
-        .select({
-          id: t.id,
-          nombre: t.nombre,
-          estado: t.siwebEstado,
-          motivo: t.siwebMotivo,
-          contactId: t.siwebContactId,
-          notasPendientes: t.siwebNotasPendientes,
-        })
+        .select()
         .from(t)
         .where(
           and(
@@ -517,7 +510,29 @@ export class ContactosApp {
           ),
         )
         .orderBy(asc(t.nombre), asc(t.id));
-      porRevisar.push(...filas.map((f) => ({ entidad, ...f })));
+      const claves = entidad === 'clinica' ? filas.filter(esDudosa).map((f) => f.nombreClave) : [];
+      const tocayas = claves.length
+        ? await this.d.db
+            .select()
+            .from(clinica)
+            .where(inArray(clinica.nombreClave, claves))
+            .orderBy(asc(clinica.createdAt), asc(clinica.id))
+        : [];
+      porRevisar.push(
+        ...filas.map((f) => ({
+          entidad,
+          id: f.id,
+          nombre: f.nombre,
+          estado: f.siwebEstado,
+          motivo: f.siwebMotivo,
+          contactId: f.siwebContactId,
+          notasPendientes: f.siwebNotasPendientes,
+          falta: faltaContacto(entidad, f),
+          mismas: tocayas
+            .filter((x) => puedenUnirse(f, x))
+            .map((x) => ({ id: x.id, nombre: x.nombre, direccion: x.direccion })),
+        })),
+      );
     }
     const filas = await this.d.db
       .select({
@@ -774,6 +789,7 @@ export class ContactosApp {
     body: ResolverContactoBody,
     c: ContextoPeticion,
   ) {
+    if (body.accion === 'es_la_misma') return this.unirClinicas(entidad, id, body.fichaId, c);
     if (body.accion === 'visto' && !c.usuario.roles.includes('admin')) throw new DomainError('PROHIBIDO');
     let elegido: ContactDetail | null = null;
     if (body.accion !== 'visto') {
@@ -832,6 +848,140 @@ export class ContactosApp {
           entidad,
           id,
           despues: { estadoAnterior: f.siwebEstado, ...(elegido ? { contactId: elegido.id } : {}) },
+        },
+      ]);
+    });
+    this.lanzar();
+    return { ok: true };
+  }
+
+  /** La clínica dudosa es `destinoId`: le pasa sus veterinarios, sus diferencias y los datos que aporte, y se borra. */
+  private async unirClinicas(entidad: EntidadContacto, id: string, destinoId: string, c: ContextoPeticion) {
+    if (entidad !== 'clinica') throw new DomainError('VALIDACION', 'Solo se pueden unir clínicas');
+    await this.d.db.transaction(async (tx) => {
+      // Mismo orden que al resolver una diferencia o guardar una receta: diferencias, veterinarios y clínicas.
+      const difs = await tx
+        .select()
+        .from(contactoDiferencia)
+        .where(
+          or(
+            eq(contactoDiferencia.clinicaId, id),
+            and(eq(contactoDiferencia.entidad, 'clinica'), eq(contactoDiferencia.entidadId, id)),
+          ),
+        )
+        .orderBy(asc(contactoDiferencia.createdAt), asc(contactoDiferencia.id))
+        .for('update');
+      await tx
+        .select({ id: veterinario.id })
+        .from(veterinario)
+        .where(
+          inArray(
+            veterinario.id,
+            tx
+              .select({ id: veterinarioClinica.veterinarioId })
+              .from(veterinarioClinica)
+              .where(eq(veterinarioClinica.clinicaId, id)),
+          ),
+        )
+        .orderBy(asc(veterinario.id))
+        .for('update');
+      const previa = await leerFicha(tx, 'clinica', id);
+      if (!previa) throw new DomainError('NO_ENCONTRADO');
+      await this.bloquearClaves(tx, this.clavesClinica(previa.nombre));
+      const filas = await tx
+        .select()
+        .from(clinica)
+        .where(inArray(clinica.id, [id, destinoId]))
+        .orderBy(asc(clinica.createdAt), asc(clinica.id))
+        .for('update');
+      const dudosa = filas.find((x) => x.id === id);
+      const destino = filas.find((x) => x.id === destinoId);
+      if (!dudosa || !destino) throw new DomainError('NO_ENCONTRADO');
+      if (!puedenUnirse(dudosa, destino))
+        throw new DomainError('CONFLICTO', 'Estas dos clínicas no se pueden unir. Actualiza la lista.');
+
+      const relaciones = await tx
+        .select()
+        .from(veterinarioClinica)
+        .where(inArray(veterinarioClinica.clinicaId, [id, destinoId]))
+        .orderBy(asc(veterinarioClinica.veterinarioId));
+      const suyas = relaciones.filter((r) => r.clinicaId === id);
+      for (const r of suyas) {
+        const ya =
+          r.hasta === null &&
+          relaciones.find(
+            (x) => x.clinicaId === destinoId && x.hasta === null && x.veterinarioId === r.veterinarioId,
+          );
+        if (ya) {
+          await tx.delete(veterinarioClinica).where(eq(veterinarioClinica.id, r.id));
+          await tx
+            .update(veterinarioClinica)
+            .set({ desde: min(ya.desde, r.desde) })
+            .where(eq(veterinarioClinica.id, ya.id));
+        } else
+          await tx
+            .update(veterinarioClinica)
+            .set({ clinicaId: destinoId })
+            .where(eq(veterinarioClinica.id, r.id));
+      }
+
+      const abiertas = difs.filter((d) => d.entidad === 'clinica' && d.estado === 'abierta');
+      if (abiertas.length)
+        await tx.delete(contactoDiferencia).where(
+          inArray(
+            contactoDiferencia.id,
+            abiertas.map((d) => d.id),
+          ),
+        );
+      await tx
+        .update(contactoDiferencia)
+        .set({ clinicaId: destinoId })
+        .where(eq(contactoDiferencia.clinicaId, id));
+      await tx
+        .update(contactoDiferencia)
+        .set({ entidadId: destinoId })
+        .where(and(eq(contactoDiferencia.entidad, 'clinica'), eq(contactoDiferencia.entidadId, id)));
+      // Antes de copiar sus datos: el CIF es único.
+      await tx.delete(clinica).where(eq(clinica.id, id));
+
+      // Lo que decía la dudosa se compara con la conocida como si llegara en una receta.
+      const nuevo: Partial<Pick<Clinica, CampoContacto>> = {};
+      const aportados = [
+        ...CAMPOS_ENTIDAD.clinica.map((campo) => ({ campo, valor: dudosa[campo], recetaId: null })),
+        ...abiertas.map((d) => ({
+          campo: d.campo as CampoContacto,
+          valor: d.valorNuevo,
+          recetaId: d.recetaId,
+        })),
+      ];
+      for (const { campo, valor, recetaId } of aportados) {
+        const actual = nuevo[campo] ?? destino[campo];
+        const res = compararCampo('clinica', campo, actual, valor);
+        if (res === 'completar_app') nuevo[campo] = valor!;
+        else if (res === 'distinto')
+          await abrirDiferencia(tx, {
+            entidad: 'clinica',
+            entidadId: destinoId,
+            campo,
+            valorConocido: actual,
+            valorNuevo: valor!,
+            valorClave: claveCampo('clinica', campo, valor)!,
+            origen: 'receta',
+            recetaId,
+          });
+      }
+      if (Object.keys(nuevo).length) await tx.update(clinica).set(nuevo).where(eq(clinica.id, destinoId));
+      await this.confirmarClinica(tx, destinoId);
+
+      const vets = new Set(suyas.filter((r) => r.hasta === null).map((r) => r.veterinarioId));
+      for (const v of vets) await this.preparar(tx, 'veterinario', v);
+      await this.preparar(tx, 'clinica', destinoId);
+      await this.auditar(tx, c, [
+        {
+          accion: 'contacto_resolver_es_la_misma',
+          entidad,
+          id,
+          despues: { estadoAnterior: dudosa.siwebEstado, clinicaId: destinoId, campos: Object.keys(nuevo) },
         },
       ]);
     });
@@ -963,6 +1113,16 @@ export class ContactosApp {
     }));
   }
 }
+
+/** Sin contacto propio en Siweb360: borrarla no deja allí un proveedor suelto. */
+const esDudosa = (c: Clinica) => c.siwebEstado === 'dudoso' && c.siwebContactId === null;
+
+/** Mismo nombre y ningún CIF que diga que son dos. */
+const puedenUnirse = (dudosa: Clinica, otra: Clinica) =>
+  esDudosa(dudosa) &&
+  dudosa.id !== otra.id &&
+  dudosa.nombreClave === otra.nombreClave &&
+  compararCampo('clinica', 'cif', dudosa.cif, otra.cif) !== 'distinto';
 
 const SIN_CONTACTO = {
   siwebContactId: null,

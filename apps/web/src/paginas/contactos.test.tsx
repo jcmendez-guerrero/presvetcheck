@@ -25,6 +25,8 @@ const revisar = (c: Partial<ContactoPorRevisar>, rol = { gestion: true, admin: t
           motivo: 'SOLO_NOMBRE',
           contactId: null,
           notasPendientes: false,
+          falta: null,
+          mismas: [],
           ...c,
         }}
         {...rol}
@@ -70,10 +72,25 @@ describe('Por revisar', () => {
     expect(a).toContain('Reintentar');
   });
   it('un incompleto pide solo lo que falta', () => {
-    const a = revisar({ estado: 'incompleto', motivo: 'FALTA_COLEGIO' });
+    const a = revisar({ estado: 'incompleto', motivo: 'FALTA_COLEGIO', falta: 'FALTA_COLEGIO' });
     expect(a).toContain('Colegio (provincia)');
     expect(a).not.toContain('Nº de colegiado');
     expect(a).not.toContain('Reintentar');
+  });
+  it('una clínica dudosa sin datos los pide, dice qué falta y ofrece la que ya conoce la app', () => {
+    const c = {
+      entidad: 'clinica',
+      falta: 'CLINICA_SIN_DATOS',
+      mismas: [{ id: 'c2', nombre: 'Clínica Alfa', direccion: 'Calle Uno, 1' }],
+    } as const;
+    const a = revisar({ ...c, mismas: [...c.mismas] });
+    for (const t of ['Falta la dirección, el teléfono o el CIF', 'CIF</', 'Calle Uno, 1', 'Es la misma'])
+      expect(a).toContain(t);
+    // Sin esos datos siempre darían error.
+    expect(a).not.toMatch(/Reintentar|crear nuevo|contactos parecidos/);
+    expect(revisar({ ...c, mismas: [...c.mismas] }, { gestion: false, admin: false })).not.toContain(
+      '<button',
+    );
   });
   it('«Visto» es de administración y las notas exigen declararlas revisadas', () => {
     const cliente = { estado: 'registrado', motivo: 'YA_ES_CLIENTE' } as const;

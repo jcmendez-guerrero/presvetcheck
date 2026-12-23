@@ -1,6 +1,14 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
-import { auditEvent, clinica, distribuidor, outbox, veterinario } from '@mmx/db';
+import {
+  auditEvent,
+  clinica,
+  contactoDiferencia,
+  distribuidor,
+  outbox,
+  veterinario,
+  veterinarioClinica,
+} from '@mmx/db';
 import { leerNotas, type PendientesContactos, type RecetaConfirmadaInput } from '@mmx/shared';
 import { api, confirmar, crearReceta, entorno, recetaCorrecta, type Entorno } from './entorno';
 import { conectarSiweb } from './siweb-contactos';
@@ -329,6 +337,131 @@ describe('Coincidencias por decidir', () => {
     S.activar(false);
     const s = await resolver('veterinario', id, { accion: 'crear_nuevo' });
     expect([s.status, s.json.error.code]).toEqual([409, 'SIWEB_CONTACTOS_DESACTIVADO']);
+  });
+});
+
+describe('Clínica dudosa que la app ya conoce', () => {
+  /** Dos veterinarios de la misma clínica; la receta del segundo no trae la dirección. */
+  const dosFichas = async () => {
+    const a = caso();
+    const b = caso({ clinica: a.clinica, direccion: null });
+    await receta(a);
+    await receta(b);
+    const filas = await E.deps.db.select().from(clinica).where(eq(clinica.nombre, a.clinica!));
+    const conocida = filas.find((x) => x.direccion)!;
+    const dudosa = filas.find((x) => !x.direccion)!;
+    expect(dudosa).toMatchObject({ siwebEstado: 'dudoso', siwebMotivo: 'SOLO_NOMBRE' });
+    return { a, b, conocida, dudosa };
+  };
+  const unir = (id: string, fichaId: string, u?: U) =>
+    resolver('clinica', id, { accion: 'es_la_misma', fichaId }, u);
+  const relaciones = async (v: Vet) =>
+    E.deps.db
+      .select()
+      .from(veterinarioClinica)
+      .where(eq(veterinarioClinica.veterinarioId, (await fichaV(v)).id));
+
+  it('la lista dice qué falta y ofrece la conocida; al unirlas queda un solo proveedor con los dos', async () => {
+    const { a, b, conocida, dudosa } = await dosFichas();
+    expect((await pendientes()).porRevisar.find((x) => x.id === dudosa.id)).toMatchObject({
+      falta: 'CLINICA_SIN_DATOS',
+      mismas: [{ id: conocida.id, nombre: a.clinica, direccion: a.direccion }],
+    });
+    expect((await unir(dudosa.id, conocida.id, 'dev-empleado')).status).toBe(403);
+    expect((await unir(dudosa.id, conocida.id)).status).toBe(200);
+
+    expect(await E.deps.db.select().from(clinica).where(eq(clinica.nombre, a.clinica!))).toHaveLength(1);
+    expect(await relaciones(b)).toMatchObject([{ clinicaId: conocida.id, hasta: null }]);
+    expect([...S.sim.contactos.values()].filter((c) => c.nombre_empresa === a.clinica)).toHaveLength(1);
+    const contactId = (await fichaC(a.clinica!)).siwebContactId!;
+    const notas = (id: number) => leerNotas(S.sim.contactos.get(id)!.notas as string).bloque;
+    expect(notas(contactId)?.veterinarios).toHaveLength(2);
+    expect(notas((await fichaV(b)).siwebContactId!)?.clinicas).toMatchObject([{ id: contactId }]);
+    const [e] = await E.deps.db
+      .select()
+      .from(auditEvent)
+      .where(
+        and(eq(auditEvent.accion, 'contacto_resolver_es_la_misma'), eq(auditEvent.entidadId, dudosa.id)),
+      );
+    expect(e).toMatchObject({ actor: 'dev-veterinaria', despues: { clinicaId: conocida.id } });
+    expect((await unir(dudosa.id, conocida.id)).status).toBe(404);
+  });
+
+  it('con el envío apagado también se unen, sin duplicar la relación vigente ni perder datos', async () => {
+    S.activar(false);
+    const { b, conocida, dudosa } = await dosFichas();
+    const vet = (await fichaV(b)).id;
+    await E.deps.db.update(clinica).set({ telefono: '910000001' }).where(eq(clinica.id, dudosa.id));
+    await E.deps.db.insert(veterinarioClinica).values({
+      veterinarioId: vet,
+      clinicaId: conocida.id,
+      desde: '2026-11-01',
+      origen: 'manual',
+      creadaPor: 'dev-veterinaria',
+    });
+    const comun = { origen: 'receta' as const, valorConocido: null };
+    await E.deps.db.insert(contactoDiferencia).values([
+      // Sigue siendo distinta de la dirección conocida.
+      {
+        ...comun,
+        entidad: 'clinica',
+        entidadId: dudosa.id,
+        campo: 'direccion',
+        valorNuevo: 'Otra, 9',
+        valorClave: 'otra 9',
+      },
+      // Ya coincide con la conocida: no hay nada que decidir.
+      {
+        ...comun,
+        entidad: 'clinica',
+        entidadId: dudosa.id,
+        campo: 'direccion',
+        valorNuevo: conocida.direccion!,
+        valorClave: 'la conocida',
+      },
+      {
+        ...comun,
+        entidad: 'veterinario',
+        entidadId: vet,
+        campo: 'clinica',
+        valorNuevo: 'Otra',
+        valorClave: 'otra',
+        clinicaId: dudosa.id,
+      },
+    ]);
+    expect((await unir(dudosa.id, conocida.id)).status).toBe(200);
+    expect(await relaciones(b)).toMatchObject([{ clinicaId: conocida.id, desde: '2026-10-10', hasta: null }]);
+    expect(await fichaC(conocida.nombre)).toMatchObject({
+      id: conocida.id,
+      telefono: '910000001',
+      direccion: conocida.direccion,
+    });
+    const difs = (entidadId: string) =>
+      E.deps.db.select().from(contactoDiferencia).where(eq(contactoDiferencia.entidadId, entidadId));
+    expect(await difs(dudosa.id)).toEqual([]);
+    expect(await difs(conocida.id)).toMatchObject([
+      { valorNuevo: 'Otra, 9', valorConocido: conocida.direccion, estado: 'abierta' },
+    ]);
+    expect(await difs(vet)).toMatchObject([{ clinicaId: conocida.id, estado: 'abierta' }]);
+  });
+
+  it('no une una que no es dudosa, con otro nombre, con otro CIF ni consigo misma', async () => {
+    const { conocida, dudosa } = await dosFichas();
+    const otra = caso();
+    await receta(otra);
+    expect((await unir(conocida.id, dudosa.id)).status).toBe(409);
+    expect((await unir(dudosa.id, (await fichaC(otra.clinica!)).id)).status).toBe(409);
+    expect((await unir(dudosa.id, dudosa.id)).status).toBe(409);
+    await E.deps.db
+      .update(clinica)
+      .set({ cif: `B${10_000_000 + ++n}` })
+      .where(eq(clinica.id, conocida.id));
+    await E.deps.db
+      .update(clinica)
+      .set({ cif: `B${10_000_000 + ++n}` })
+      .where(eq(clinica.id, dudosa.id));
+    expect((await unir(dudosa.id, conocida.id)).status).toBe(409);
+    expect((await pendientes()).porRevisar.find((x) => x.id === dudosa.id)?.mismas).toEqual([]);
   });
 });
 

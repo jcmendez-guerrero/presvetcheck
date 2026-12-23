@@ -240,7 +240,7 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
         lista: [
           [
             { b: 'Por revisar' },
-            ': falta un dato (por ejemplo, el colegio), hay un contacto parecido en Siweb360 o Siweb360 no lo ha aceptado. Mira los parecidos y elige «Es este» o «No es ninguno: crear nuevo». Los contactos no se pueden borrar desde la app.',
+            ': falta un dato (por ejemplo, el colegio), hay un contacto parecido en Siweb360 o Siweb360 no lo ha aceptado. Mira los parecidos y elige «Es este» o «No es ninguno: crear nuevo». Si es una clínica que la app ya conoce, elige «Es la misma» y las dos fichas quedan en una; no se puede deshacer. Los contactos no se pueden borrar desde la app.',
           ],
           [
             { b: 'Diferencias' },

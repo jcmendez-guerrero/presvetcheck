@@ -45,6 +45,8 @@ sin_registrar ──datos mínimos──▶ pendiente ──relacionado o creado
 registrado ──404 o inactivo en la conciliación──▶ no_disponible ──persona──▶ pendiente (otro contacto) | registrado
 ```
 
+Una clínica `dudoso` que una persona reconoce como otra de la app se une a ella y se borra.
+
 `registrado` admite nuevos envíos sin cambiar de estado. Al relacionar por primera vez un contacto preexistente de tipo
 cliente se anota `YA_ES_CLIENTE`; se borra cuando administración lo da por visto y no se vuelve a anotar. Con el interruptor apagado todo queda en `sin_registrar` o
 `incompleto` y se retoma con la siguiente receta.
