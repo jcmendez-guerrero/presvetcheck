@@ -55,7 +55,7 @@ export function FichaMedicamento({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40" onClick={onCerrar}>
+    <div className="fixed inset-0 z-50 bg-black/60" onClick={onCerrar}>
       <div
         ref={ref}
         role="dialog"
@@ -66,14 +66,10 @@ export function FichaMedicamento({
       >
         <header className="flex items-start justify-between gap-3">
           <div>
-            <h2
-              tabIndex={-1}
-              data-autofocus
-              className="text-xl font-bold text-marca outline-none dark:text-acento"
-            >
+            <h2 tabIndex={-1} data-autofocus className="text-xl font-bold text-marca outline-none">
               {f?.nombre || `Código nacional ${cn}`}
             </h2>
-            <p className="text-sm text-texto-muted">
+            <p className="text-sm text-texto-atenuado">
               Movimientos del {fecha(desde)} al {fecha(hasta)}
             </p>
           </div>
@@ -133,11 +129,11 @@ export function FichaMedicamento({
                 <p className="text-sm">Caducidad: {l.caducidades.map(fecha).join(', ') || '—'}</p>
                 <p className="text-sm font-medium">Total: {textoTotales(l.totales)}</p>
                 <div className="mt-2 overflow-x-auto">
-                  <table className="w-full text-xs">
+                  <table className="tabla">
                     <thead>
-                      <tr className="border-b border-borde text-left">
+                      <tr>
                         {['Fecha', 'Movimiento', 'Unidades', 'Referencia'].map((c) => (
-                          <th key={c} scope="col" className="p-1">
+                          <th key={c} scope="col">
                             {c}
                           </th>
                         ))}
@@ -145,15 +141,15 @@ export function FichaMedicamento({
                     </thead>
                     <tbody>
                       {l.movimientos.map((m, i) => (
-                        <tr key={i} className="border-t border-borde">
-                          <td className="whitespace-nowrap p-1">{fecha(m.fecha)}</td>
-                          <td className="p-1">
+                        <tr key={i}>
+                          <td className="whitespace-nowrap">{fecha(m.fecha)}</td>
+                          <td>
                             {TIPO[m.tipo]}
                             {m.importado && ' · importado'}
                             {m.anulado && <strong> · Anulada, no cuenta</strong>}
                           </td>
-                          <td className="p-1">{m.unidadesTexto ?? m.unidades}</td>
-                          <td className="p-1">{m.referencia ?? '—'}</td>
+                          <td>{m.unidadesTexto ?? m.unidades}</td>
+                          <td>{m.referencia ?? '—'}</td>
                         </tr>
                       ))}
                     </tbody>

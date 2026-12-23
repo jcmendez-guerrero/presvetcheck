@@ -22,18 +22,18 @@ export function EstadoBusqueda({
   return (
     <div role="status" aria-live="polite" data-testid="estado-busqueda" className="mt-2 text-sm">
       {estado === 'corto' && (
-        <p className="text-slate-600 dark:text-slate-300">
+        <p className="text-texto-atenuado">
           Escribe al menos {MIN_LETRAS_BUSQUEDA} letras del nombre o del principio activo.
         </p>
       )}
       {estado === 'buscando' && (
-        <p className="flex items-center gap-2 font-semibold text-marca dark:text-acento">
+        <p className="flex items-center gap-2 font-semibold text-marca">
           <Loader2 aria-hidden className="h-4 w-4 shrink-0 animate-spin" />
           Buscando «{t}»…
         </p>
       )}
       {estado === 'error' && (
-        <p className="flex flex-wrap items-center gap-2 font-semibold text-red-800 dark:text-red-300">
+        <p className="flex flex-wrap items-center gap-2 font-semibold text-noconforme">
           No se ha podido consultar el catálogo ahora.
           <Boton variante="texto" tamano="sm" data-testid="reintentar-busqueda" onClick={onReintentar}>
             Volver a intentar

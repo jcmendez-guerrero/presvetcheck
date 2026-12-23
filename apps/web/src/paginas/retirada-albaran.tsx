@@ -85,7 +85,7 @@ export function RetiradaAlbaran() {
             onChange={(e) => setMotivo(e.target.value)}
           />
           <div>
-            <Boton onClick={() => void anular()} disabled={motivo.trim().length < 5}>
+            <Boton variante="peligro" onClick={() => void anular()} disabled={motivo.trim().length < 5}>
               Confirmar anulación
             </Boton>
           </div>

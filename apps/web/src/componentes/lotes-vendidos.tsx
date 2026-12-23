@@ -65,9 +65,7 @@ export function LotesVendidos({
       <Tarjeta titulo={`Lote vendido el ${dia}`} destacada>
         <div className="flex flex-col gap-3" data-testid="lote-vendido">
           <div className="flex flex-wrap items-baseline justify-between gap-3">
-            <p className="font-mono text-4xl font-extrabold tracking-wide text-marca dark:text-acento">
-              {lote.lote}
-            </p>
+            <p className="font-mono text-4xl font-extrabold tracking-wide text-marca">{lote.lote}</p>
             {lote.caducidad && <p className="font-semibold">Caduca: {fecha(lote.caducidad)}</p>}
           </div>
           <p className="text-sm">{detalleVenta(lote)}</p>
@@ -76,7 +74,12 @@ export function LotesVendidos({
             Es una propuesta según las ventas de ese día. Comprueba que es el lote que se entregó.
           </p>
           <div>
-            <Boton data-testid="confirmar-lote" disabled={anadido(lote)} onClick={() => onConfirmar(lote)}>
+            <Boton
+              variante="secundario"
+              data-testid="confirmar-lote"
+              disabled={anadido(lote)}
+              onClick={() => onConfirmar(lote)}
+            >
               {anadido(lote) ? 'Lote confirmado' : 'Confirmar este lote'}
             </Boton>
           </div>

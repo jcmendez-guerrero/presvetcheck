@@ -72,8 +72,8 @@ export function TablaBarras({
         aria-pressed={activa === f.clave}
         title={`Filtrar por ${f.nombre}`}
         onClick={() => alFiltrar(f.clave)}
-        className={`flex min-h-11 w-full cursor-pointer flex-col justify-center rounded-lg px-1 text-left hover:bg-pedir-bg hover:underline dark:hover:bg-white/5 ${
-          activa === f.clave ? 'bg-pedir-bg dark:bg-white/10' : ''
+        className={`flex min-h-11 w-full cursor-pointer flex-col justify-center rounded-lg px-1 text-left hover:bg-fondo hover:underline ${
+          activa === f.clave ? 'bg-secundario' : ''
         }`}
       >
         {texto}
@@ -99,12 +99,12 @@ export function TablaBarras({
       <table className="w-full table-fixed text-sm">
         <caption className="sr-only">{titulo}</caption>
         <thead>
-          <tr className="align-bottom text-[11px] text-texto-atenuado sm:text-xs">
+          <tr className="align-bottom text-xs text-texto-atenuado">
             {columnas.map((c, i) => (
               <th
                 key={c}
                 scope="col"
-                className={`pb-1 font-semibold ${i ? 'w-16 pl-1 text-right sm:w-24 sm:pl-2' : 'text-left'}`}
+                className={`pb-1 font-semibold ${i ? 'w-18 pl-1 text-right sm:w-24 sm:pl-2' : 'text-left'}`}
               >
                 {c}
               </th>
@@ -232,7 +232,7 @@ export function Evolucion({
                 x={MARGEN.izquierda - 8}
                 y={y(m) + 4}
                 textAnchor="end"
-                className="fill-texto-atenuado text-[11px]"
+                className="fill-texto-atenuado text-xs"
               >
                 {numero(m)}
               </text>
@@ -246,7 +246,7 @@ export function Evolucion({
                 x={k ? ancho - MARGEN.derecha : puntos.length > 1 ? MARGEN.izquierda : x(0)}
                 y={ALTO - 6}
                 textAnchor={k ? 'end' : puntos.length > 1 ? 'start' : 'middle'}
-                className="fill-texto-atenuado text-[11px]"
+                className="fill-texto-atenuado text-xs"
               >
                 {textoTramo(puntos[i]!.tramo, granularidad)}
               </text>
@@ -298,7 +298,7 @@ export function Evolucion({
       <details className="mt-1 text-sm">
         <summary
           id={idTabla}
-          className="flex min-h-11 cursor-pointer items-center font-semibold text-marca underline dark:text-acento"
+          className="flex min-h-11 cursor-pointer items-center font-semibold text-marca underline"
         >
           Ver las cifras en una tabla
         </summary>

@@ -245,8 +245,8 @@ function Cifra({
   children?: ReactNode;
 }) {
   return (
-    <div className="min-w-0 rounded-2xl border border-slate-200/90 bg-superficie p-4 shadow-sm dark:border-white/10">
-      <h3 className="text-sm font-semibold text-texto-muted">{titulo}</h3>
+    <div className="min-w-0 rounded-xl border border-borde bg-superficie p-4 shadow-xs">
+      <h3 className="text-sm font-semibold text-texto-atenuado">{titulo}</h3>
       {cifra ? (
         <>
           <p className="text-3xl font-extrabold">{numero(cifra.actual)}</p>
@@ -430,7 +430,7 @@ export function Analisis() {
                     f === 'medicamento' ? (buscar[f]?.replace(/^(\d{6})\d$/, '$1') ?? '') : (buscar[f] ?? '')
                   }
                   onChange={(e) => poner(f, e.target.value || undefined)}
-                  className="min-h-11 w-full rounded-xl border border-borde bg-superficie px-3 text-base text-texto"
+                  className="min-h-11 w-full rounded-lg border border-borde-campo bg-superficie px-3 text-base text-texto"
                 >
                   <option value="">Todos</option>
                   {buscar[f] && !nombreFiltro(buscar[f], listas[f]) && (
@@ -448,10 +448,7 @@ export function Analisis() {
           {activos.length > 0 && (
             <ul aria-label="Filtros activos" className="flex flex-wrap items-center gap-2">
               {activos.map((f) => (
-                <li
-                  key={f}
-                  className="flex min-w-0 items-center gap-1 rounded-xl bg-pedir-bg pl-3 text-sm dark:bg-white/10"
-                >
+                <li key={f} className="flex min-w-0 items-center gap-1 rounded-xl bg-secundario pl-3 text-sm">
                   <span className="min-w-0 break-words py-1">
                     <span className="inline-block font-semibold first-letter:uppercase">
                       {NOMBRE_FILTRO[f]}
@@ -531,7 +528,7 @@ export function Analisis() {
 
       {/* 2. Cifras principales */}
       <section aria-labelledby="cifras" className="flex flex-col gap-3">
-        <h2 id="cifras" className="text-xl font-bold text-marca dark:text-acento">
+        <h2 id="cifras" className="text-xl font-bold text-marca">
           Cifras del periodo
         </h2>
         <Nota>Comparadas con el mismo número de días justo antes. No cuentan las entregas anuladas.</Nota>
@@ -658,7 +655,7 @@ export function Analisis() {
                 ] as const
               ).map(([titulo, p, motivo]) => (
                 <div key={titulo}>
-                  <dt className="text-sm font-semibold text-texto-muted">{titulo}</dt>
+                  <dt className="text-sm font-semibold text-texto-atenuado">{titulo}</dt>
                   <dd>
                     {p ? (
                       <>
