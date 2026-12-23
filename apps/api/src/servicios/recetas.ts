@@ -51,7 +51,7 @@ import {
 import { ahoraDe, hoyDe, politica, type AppDeps } from '../deps';
 import { sha256 } from '@mmx/reports';
 import type { Usuario } from '../plugins/auth';
-import { MedicamentosService } from './medicamentos';
+import { LIMITE_VERIFICACION_MS, MedicamentosService } from './medicamentos';
 import { cancelarPedidos } from './pedidos';
 import { procedimientoVigente } from './sustituciones';
 
@@ -784,6 +784,8 @@ export class RecetasService {
     id: string,
     fechaReferencia: string | null = null,
     retrospectivo?: boolean,
+    // Un solo límite para todos los medicamentos de la receta.
+    limite = AbortSignal.timeout(LIMITE_VERIFICACION_MS),
   ) {
     const [r] = await this.d.db.select().from(receta).where(eq(receta.id, id));
     if (!r) throw new DomainError('NO_ENCONTRADO');
@@ -796,17 +798,21 @@ export class RecetasService {
     const especieId = conf.especie.especieId ?? (await this.med.especiePorTexto(conf.especie.texto));
     const receta2 = { ...conf, especie: { ...conf.especie, especieId } };
 
+    const presentaciones = await Promise.all(
+      conf.lineas.map((l) => (l.cn ? this.med.presentacion(l.cn) : null)),
+    );
+    const nregs = conf.lineas.map((l, i) => presentaciones[i]?.nregistro ?? l.nregistro ?? null);
+    // Todos los medicamentos a la vez: de uno en uno no caben en el límite.
+    const fechas = await Promise.all(
+      [...new Set(nregs)].map((nreg) => (nreg ? this.med.verificar(nreg, limite) : null)),
+    );
     let cacheDesde: Date | null = null;
+    for (const desde of fechas) if (desde && (!cacheDesde || desde < cacheDesde)) cacheDesde = desde;
     const lineas = [];
-    for (const l of conf.lineas) {
-      const presentacion = l.cn ? await this.med.presentacion(l.cn) : null;
-      const nreg = presentacion?.nregistro ?? l.nregistro;
-      if (nreg) {
-        const desde = await this.med.verificar(nreg);
-        if (desde && (!cacheDesde || desde < cacheDesde)) cacheDesde = desde;
-      }
+    for (const [i, l] of conf.lineas.entries()) {
+      const nreg = nregs[i];
       const medicamento = nreg ? await this.med.info(nreg) : null;
-      lineas.push({ orden: l.orden, medicamento, presentacion });
+      lineas.push({ orden: l.orden, medicamento, presentacion: presentaciones[i] ?? null });
     }
 
     const yaDispensadaApp =
@@ -909,11 +915,13 @@ export class RecetasService {
     persistir = true,
     fechaReferencia: string | null = null,
     retrospectivo?: boolean,
+    limite?: AbortSignal,
   ): Promise<EvaluacionReceta> {
     const { r, conf, pol, especieId, receta2, lineas, ev } = await this.evaluacionDocumental(
       id,
       fechaReferencia,
       retrospectivo,
+      limite,
     );
     const pasada = this.entregaPasada(r.origen, conf.modo, retrospectivo);
 

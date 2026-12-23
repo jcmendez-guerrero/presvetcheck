@@ -190,7 +190,7 @@ export const dispensacion = pgTable(
     dniRetiraEnc: text(),
     gtin: text(),
     serial: text(),
-    metodoCaptura: text().notNull(), // scanner | camara | manual
+    metodoCaptura: text().notNull(), // scanner | camara | manual | ventas_dia
     loteFefoRecomendado: text(),
     motivoLoteDistinto: text(),
     esSustitucion: boolean().notNull().default(false),

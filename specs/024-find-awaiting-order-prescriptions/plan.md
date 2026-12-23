@@ -106,8 +106,8 @@ sitios (ruta de pedidos, dispensaciones y recetas) y hoy la inserción está esc
 
 ## Riesgos
 
-| Riesgo                                                                                                                | Tratamiento                                                                                                          |
-| --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Al vincular pedidos, quitar una línea en la revisión chocaría con la clave ajena                                      | Antes de borrarla se cancela y desvincula su pedido; con prueba                                                      |
-| Al desplegar aparecen de golpe recetas antiguas abandonadas                                                           | Es lo pedido (se recuperan las perdidas). Se retiran con «Ya no se espera»                                           |
-| Otra rama sin fusionar usa la migración `0027`. Drizzle omite las migraciones con fecha anterior a la última aplicada | Aquí se usa `0028`, con fecha posterior. Fusionar y desplegar antes la `0027`; si no, ponerle una fecha más reciente |
+| Riesgo                                                                           | Tratamiento                                                                        |
+| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Al vincular pedidos, quitar una línea en la revisión chocaría con la clave ajena | Antes de borrarla se cancela y desvincula su pedido; con prueba                    |
+| Al desplegar aparecen de golpe recetas antiguas abandonadas                      | Es lo pedido (se recuperan las perdidas). Se retiran con «Ya no se espera»         |
+| Drizzle omite las migraciones con fecha anterior a la última aplicada            | La `0027` ya está en `main` y la `0028` lleva fecha posterior: se aplican en orden |

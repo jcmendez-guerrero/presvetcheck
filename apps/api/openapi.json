@@ -2228,7 +2228,8 @@
                               "enum": [
                                 "scanner",
                                 "camara",
-                                "manual"
+                                "manual",
+                                "ventas_dia"
                               ]
                             }
                           },
@@ -2536,7 +2537,8 @@
                               "enum": [
                                 "scanner",
                                 "camara",
-                                "manual"
+                                "manual",
+                                "ventas_dia"
                               ]
                             }
                           },
@@ -3961,6 +3963,42 @@
             },
             "in": "path",
             "name": "estado",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/recetas/{id}/lineas/{orden}/dejar-de-esperar": {
+      "post": {
+        "summary": "El medicamento ya no se espera: sale de la lista y se cancela su pedido",
+        "tags": [
+          "pedidos"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": true,
+              "maximum": 9007199254740991,
+              "minimum": 0
+            },
+            "in": "path",
+            "name": "orden",
             "required": true
           }
         ],
@@ -5750,6 +5788,94 @@
             "in": "path",
             "name": "id",
             "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/trazabilidad/buscar": {
+      "post": {
+        "summary": "Busca lotes por lote, código, medicamento, proveedor, albarán, receta, retirada o serie",
+        "tags": [
+          "trazabilidad"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "q": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 100
+                  },
+                  "desde": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "hasta": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  }
+                },
+                "required": [
+                  "q"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/trazabilidad/recorrido": {
+      "get": {
+        "summary": "Recorrido de un lote, o de todo el medicamento si no se indica: orígenes, destinos, saldo y avisos, sin datos del propietario",
+        "tags": [
+          "trazabilidad"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{6,7}$"
+            },
+            "in": "query",
+            "name": "cn",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "in": "query",
+            "name": "lote",
+            "required": false
+          },
+          {
+            "schema": {
+              "default": "json",
+              "type": "string",
+              "enum": [
+                "json",
+                "xlsx"
+              ]
+            },
+            "in": "query",
+            "name": "formato",
+            "required": false
           }
         ],
         "responses": {

@@ -56,11 +56,8 @@ const singular = (u: string): string | null => {
  */
 export function parseFraccion(texto: string | null | undefined): FraccionAutorizada | null {
   if (!texto) return null;
-  // Sin el prefijo "N fracciones de" / "fracción:" / "fracción de"; sin paréntesis aclaratorios.
-  const limpio = normalizeText(texto)
-    .replace(/\([^)]*\)/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  // Sin el prefijo "N fracciones de" / "fracción:" / "fracción de"; normalizeText ya quita los paréntesis.
+  const limpio = normalizeText(texto);
   const nFr = /^(\d+)\s+fracciones\b/.exec(limpio);
   const fraccionesEnvase = nFr ? Number(nFr[1]) : null;
   const t = limpio.replace(/^(\d+\s+)?fracci(?:ones|on)\b\s*(?::|de)?\s*/, '').trim();
@@ -88,12 +85,7 @@ export function parseFraccion(texto: string | null | undefined): FraccionAutoriz
 export interface ValidacionFraccion {
   valida: boolean;
   motivo:
-    | 'NO_FRACCIONABLE'
-    | 'FRACCION_DESCONOCIDA'
-    | 'NO_MULTIPLO'
-    | 'SUPERA_ENVASE'
-    | 'SUPERA_PRESCRITAS'
-    | null;
+    'NO_FRACCIONABLE' | 'FRACCION_DESCONOCIDA' | 'NO_MULTIPLO' | 'SUPERA_ENVASE' | 'SUPERA_PRESCRITAS' | null;
 }
 
 /** Unidades de forma a dispensar en fracción: múltiplo de la fracción, ≤ envase y ≤ prescritas. */

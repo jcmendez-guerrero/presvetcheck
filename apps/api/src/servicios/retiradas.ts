@@ -21,6 +21,7 @@ import {
 import { hoy, normalizarCaducidad, numeroRetirada, validarRetirada } from '@mmx/domain';
 import {
   DomainError,
+  claveLote,
   diaMadrid,
   normalizeText,
   type AvisoStockRetirada,
@@ -45,8 +46,6 @@ import type { ContextoPeticion } from './recetas';
  * añade una fila. La salida en Siweb360 de las líneas marcadas la encola el outbox (constitución 1.2.0).
  */
 
-/** Lote comparado sin espacios a los lados y sin distinguir mayúsculas. */
-const claveLote = (l: string) => l.trim().toLowerCase();
 /** Bloqueo de la numeración (pg_advisory_xact_lock). */
 const BLOQUEO_NUMERACION = 7210018;
 

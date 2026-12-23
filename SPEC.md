@@ -104,6 +104,9 @@ UI navegable de los flujos principales, IaC Bicep y CI. Criterios de aceptación
 Paleta de marca: primario `#016581`, secundario `#2F8198`, acento claro `#60ABB8`, fondo `#F2F8F9`, texto/oscuro `#002028`, acento dorado `#E3A857`. Tipografías: Bricolage Grotesque (títulos), Inter (cuerpo). Colores semánticos de estado (no de marca): **SUSTITUIR = ámbar** (`#B45309` sobre
 `#FEF3C7`), **NO_CONFORME = rojo** (`#B91C1C` sobre `#FEE2E2`), **DISPENSAR = verde** (`#047857` sobre `#D1FAE5`), **PEDIR = azul marca** (`#016581` sobre `#E0F2F7`). El estado nunca se comunica solo por color: siempre icono + texto.
 
+Estilo de la interfaz (specs/023): colores, esquinas y sombras salen de los tokens de `apps/web/src/estilos.css`, en claro y en oscuro. La acción principal va en azul petróleo (`accion`), una sola por pantalla, diálogo o tarjeta de línea; las demás, en `secundario`, y las destructivas, en rojo.
+Texto, campos y tablas de 14 px o más; rótulos y notas, de 12 px o más. Los impresos salen siempre con los colores claros.
+
 ---
 
 ## 3. Estructura del repositorio
@@ -510,7 +513,8 @@ Base `https://cimavet.aemps.es/cimavet/rest/`. Respuestas JSON. Endpoints usados
 | Delta              | `GET/POST registroCambios` | `fecha` (dd/mm/yyyy), `nregistro` repetible; `tipoCambio` 1 alta, 2 baja, 3 modificado; `cambios` ⊂ {estado, comerc, prosp, ft, otros}                                                                |
 
 Requisitos del cliente: _rate limit_ propio (máx. 3 peticiones/s, configurable), reintentos con _backoff_ exponencial y _jitter_ en 5xx y timeouts, timeout 10 s, `User-Agent` identificable, paginación transparente con `pagina`, validación con zod tolerante a campos nuevos (`passthrough`) y guardado
-del JSON crudo. Los nombres de campos de la doc tienen mayúsculas inconsistentes (`Comerc`/`comerc`, `Id`/`id`, `IdForma`): normalizar en el adaptador y cubrirlo con tests.
+del JSON crudo. Excepción: la verificación en vivo de §4.2.4 no reintenta y espera como máximo 4 s en total por evaluación (o por dispensación, aunque evalúe dos veces), sea cual sea el número de medicamentos; después usa la caché y muestra su fecha.
+Los nombres de campos de la doc tienen mayúsculas inconsistentes (`Comerc`/`comerc`, `Id`/`id`, `IdForma`): normalizar en el adaptador y cubrirlo con tests.
 
 #### 5.1.2 Caché local
 
@@ -740,6 +744,7 @@ Todas bajo `/api`, JSON, autenticación Entra, autorización por rol (sección 9
 | `GET /reportes`, `POST /reportes/:tipo/generar`                                                     | garante                       | Reportes                                                 |
 | `GET /retiradas/lotes?cn=`, `POST /retiradas`, `POST /retiradas/:id/anular`                         | empleado                      | Retiradas con albarán (specs/018)                        |
 | `GET /retiradas?desde=&hasta=&motivo=&proveedor=&cn=&lote=`, `GET /retiradas/:id`                   | empleado / admin              | Consulta de retiradas y albarán                          |
+| `POST /trazabilidad/buscar`, `GET /trazabilidad/recorrido?cn=&lote=&formato=`                       | empleado / admin              | Búsqueda y recorrido de un lote (specs/022)              |
 | `POST /importaciones/vista-previa`, `POST /importaciones` (`tipo` entradas \| salidas \| retiradas) | veterinaria responsable       | Importación de registros anteriores                      |
 | `GET/PUT /admin/mapeo-siweb`, `/admin/distribuidores`, `/admin/reglas`, `/admin/outbox`             | admin / garante               | Administración                                           |
 | `GET /health`, `GET /ready`                                                                         | público                       | Sondas                                                   |
@@ -760,9 +765,12 @@ Todas bajo `/api`, JSON, autenticación Entra, autorización por rol (sección 9
 10. **Registros y reportes:** filtros por fechas, plantilla, exportación.
 10a. **Retiradas** (specs/018): albarán de retirada con varias líneas (código nacional con escaneo, lote y caducidad propuestos del registro de entradas, unidades, motivo, proveedor y casilla «Actualizar stock en Siweb360»), listado filtrable y vista imprimible (original al confirmar, «COPIA» después; anulación con motivo). El registro de bajas añade las columnas CADUCIDAD y PROVEEDOR.
 10b. **Alta manual de receta** (solo veterinaria responsable, `specs/011`): motivo y dónde está el papel → revisión sin imagen con medicamento y especie de CIMAVet y «Fecha en que se entregó» → resultado (validez en esa fecha) → entrega retrospectiva con lote y caducidad, sin stock. En Registros, columna interna `ALTA MANUAL (S/N)` y filtro; hoja «8 Altas manuales» en el reporte semanal.
+10c. **Trazabilidad** (specs/022): buscador por escaneo o texto (lote, código nacional, medicamento, proveedor, albarán, receta, retirada o serie; nunca por datos del propietario) y recorrido de un lote, o de un medicamento completo si no se conoce el lote, con proveedores, destinos, saldo según los registros, avisos y movimientos; imprimible y en Excel.
 11. **Administración:** mapeo CN↔Siweb360, distribuidores, reglas (solo lectura del YAML activo y su aprobación), exclusiones de sustitución, outbox y reconciliación, estado de sincronización CIMAVet y consumo mensual del asistente.
 12. **Asistente de consultas:** botón «Preguntar» y panel lateral en cualquier pantalla (y «Preguntar sobre esta línea» en Resultado y Dispensación, sin quitar el foco del campo de escaneo al cerrarse); respuestas con fuentes citadas y su versión, tarjetas «Simulación» y «Resultado de la aplicación»
     pintadas desde el motor, valoración útil/incorrecta y página «Consultas al asistente» (cada persona ve las suyas; veterinaria responsable y administración, las de todos).
+
+El menú lateral se puede plegar en escritorio (specs/023): de 256 px con textos a 72 px con iconos, cuyo nombre sale al pasar el ratón o al llegar con el teclado. El navegador recuerda la elección. Por debajo de 1024 px se usa el cajón con textos.
 
 Requisitos transversales: textos en español y comprensibles para personal no técnico; objetivos táctiles ≥ 44 px; foco de teclado en el campo de escaneo; sonido distinto para escaneo correcto/incorrecto; sin pérdida de datos si se recarga (borrador en servidor); accesibilidad AA.
 
@@ -776,6 +784,7 @@ Requisitos transversales: textos en español y comprensibles para personal no t�
 - `farmaceutico_garante`: autorizaciones de sustitución, bandeja de no conformes, anulaciones, exportaciones, aprobación de versiones de reglas.
 - `veterinaria_responsable`: lo mismo que empleado + lectura de registros e informes + **alta manual de recetas sin imagen** ya dispensadas fuera de la app, con `MANUAL_PRESCRIPTION_ENTRY=enabled` (por defecto `disabled`; `specs/011-manual-prescription-entry`). Solo ella abre, confirma, dispensa o anula esas recetas.
 - `admin`: configuración técnica, mapeos, outbox. No puede autorizar sustituciones.
+- Trazabilidad por lote (specs/022): la consultan `empleado`, `veterinaria_responsable` y `admin`, sin datos del propietario; `admin` no tiene enlaces a recetas ni recepciones.
   MFA obligatorio para `farmaceutico_garante` y `admin` (acceso condicional o, si no hay licencia, _security defaults_).
 
 ### 9.2 Datos personales (RGPD/LOPDGDD)

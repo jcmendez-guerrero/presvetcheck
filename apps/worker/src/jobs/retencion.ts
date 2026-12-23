@@ -26,10 +26,11 @@ import type { Contexto } from '../contexto';
 /**
  * Retención (SPEC §9.2, job mensual `retention-sweep`; DUDA-24 resuelta): pasados 5 años los datos SE
  * ELIMINAN — dispensaciones (registro de salidas), recetas con sus líneas, imágenes y sustituciones,
- * propietarios, recepciones (registro de entradas), pedidos, outbox cerrado, discrepancias resueltas y
- * reportes. Las conversaciones del asistente de consultas se eliminan al año (FR-023a), antes y por separado.
+ * propietarios, recepciones (registro de entradas), retiradas con sus movimientos de Siweb360 vinculados,
+ * pedidos, outbox cerrado, discrepancias resueltas y reportes. Las conversaciones del asistente de consultas
+ * se eliminan al año (FR-023a), antes y por separado.
  * El borrado en las tablas de solo inserción solo lo admite la base de datos con la marca de
- * purga de la sesión y para filas de más de 5 años (migración 0004). El rastro de auditoría no contiene
+ * purga de la sesión y para filas de más de 5 años (migraciones 0004 y 0027). El rastro de auditoría no contiene
  * datos personales y se conserva. Nunca se borra con menos de 5 años, aunque se pida.
  */
 export async function retentionSweep(ctx: Contexto, args: Record<string, string>) {
@@ -67,6 +68,13 @@ export async function retentionSweep(ctx: Contexto, args: Record<string, string>
     const purgados = filas<{ r: { dispensaciones: number; ajustes: number } }>(reg)[0]?.r ?? {
       dispensaciones: 0,
       ajustes: 0,
+    };
+
+    // 1b. Retiradas (specs/018), también de solo inserción: con su anulación y sus movimientos vinculados.
+    const ret = await tx.execute(sql`select mmx_purgar_retiradas(${lim}) as r`);
+    const retiradas = filas<{ r: { retiradas: number; movimientos: number } }>(ret)[0]?.r ?? {
+      retiradas: 0,
+      movimientos: 0,
     };
 
     // 2. Recetas antiguas sin dispensaciones restantes, con todo lo que cuelga de ellas.
@@ -148,7 +156,7 @@ export async function retentionSweep(ctx: Contexto, args: Record<string, string>
       .delete(salidaImportada)
       .where(lt(salidaImportada.fecha, dia))
       .returning({ id: salidaImportada.id });
-    const conFilas = sql`exists (select 1 from entrada_importada e where e.importacion_id = ${importacion.id}) or exists (select 1 from salida_importada s where s.importacion_id = ${importacion.id})`;
+    const conFilas = sql`exists (select 1 from entrada_importada e where e.importacion_id = ${importacion.id}) or exists (select 1 from salida_importada s where s.importacion_id = ${importacion.id}) or exists (select 1 from retirada r where r.importacion_id = ${importacion.id})`;
     await tx.delete(importacion).where(and(lt(importacion.createdAt, limite), sql`not (${conFilas})`));
 
     // 5. Resto: pedidos sin línea, outbox cerrado, discrepancias y reportes.
@@ -172,6 +180,8 @@ export async function retentionSweep(ctx: Contexto, args: Record<string, string>
     const resumen = {
       dispensaciones: purgados.dispensaciones,
       ajustesEntrada: purgados.ajustes,
+      retiradas: retiradas.retiradas,
+      movimientosRetirada: retiradas.movimientos,
       recetas: recetas.length,
       propietarios: props.length,
       recepciones: recs.length,

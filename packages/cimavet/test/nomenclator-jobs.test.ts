@@ -6,6 +6,7 @@ import { eq } from 'drizzle-orm';
 import {
   cimavetMaestra,
   cimavetMedicamento,
+  cimavetNota,
   cimavetSyncRun,
   importarMaestras,
   MAESTRA,
@@ -323,6 +324,42 @@ describe('jobs de sincronización', () => {
       24,
     );
     expect(ok).toEqual({ actualizado: true, cacheDesde: null });
+  });
+
+  it('las notas de seguridad se descargan en los jobs, no en la verificación en vivo', async () => {
+    let peticiones = 0;
+    server.use(
+      http.get(`${BASE}medicamento`, () => HttpResponse.json({ ...med1868, notas: true })),
+      http.get(`${BASE}notas/:n`, () => {
+        peticiones++;
+        return new HttpResponse(null, { status: 500 });
+      }),
+    );
+    // La prueba anterior deja la caché fechada a +48 h.
+    const now = () => new Date(Date.now() + 96 * 3600 * 1000);
+    expect(await verificarEnVivo({ client, repo, now }, '1868 ESP', 24)).toEqual({
+      actualizado: true,
+      cacheDesde: null,
+    });
+    expect(peticiones).toBe(0);
+    // El indicador que usa la evaluación sí se guarda.
+    expect((await repo.medicamento('1868 ESP'))?.notas).toBe(true);
+
+    server.use(
+      http.get(`${BASE}registroCambios`, () =>
+        HttpResponse.json(
+          registroCambiosApi([{ nregistro: '1868 ESP', fecha: '2026-10-17', tipoCambio: 3 }]),
+        ),
+      ),
+      http.get(`${BASE}notas/:n`, () =>
+        HttpResponse.json([
+          { tipo: 1, num: 7, ref: 'MUH', asunto: 'Nota', fecha: '01/02/2026', url: 'https://x' },
+        ]),
+      ),
+    );
+    expect(await jobCimavetDelta({ client, repo, now })).toMatchObject({ actualizados: 1, errores: 0 });
+    const notas = await h.db.select().from(cimavetNota).where(eq(cimavetNota.nregistro, '1868 ESP'));
+    expect(notas).toMatchObject([{ num: '7', asunto: 'Nota' }]);
   });
 
   it('especiePorTexto descarta IDs sintéticos o negativos (id <= 0) ante duplicados y devuelve el canónico positivo (FR-013)', async () => {

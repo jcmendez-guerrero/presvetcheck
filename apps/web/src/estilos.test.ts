@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -95,16 +95,6 @@ describe('Tokens de Diseño y Accesibilidad en estilos.css', () => {
       expect(ratioContraste(texto, superficie)).toBeGreaterThanOrEqual(7.0);
     });
 
-    it('texto muted y subtítulos superan WCAG 2.1 AA (>= 4.5:1, resolviendo fallo histórico de #2f8198)', () => {
-      const muted = tokensClaro['--color-texto-muted']!;
-      const superficie = tokensClaro['--color-superficie']!;
-      const fondo = tokensClaro['--color-fondo']!;
-
-      // Anteriormente #2f8198 daba 4.45:1 (fallaba). El nuevo token #1f5d6e debe superar 7:1
-      expect(ratioContraste(muted, superficie)).toBeGreaterThanOrEqual(4.5);
-      expect(ratioContraste(muted, fondo)).toBeGreaterThanOrEqual(4.5);
-    });
-
     it('texto atenuado cumple ratio WCAG 2.1 AA (>= 4.5:1)', () => {
       const atenuado = tokensClaro['--color-texto-atenuado']!;
       const superficie = tokensClaro['--color-superficie']!;
@@ -114,13 +104,11 @@ describe('Tokens de Diseño y Accesibilidad en estilos.css', () => {
       expect(ratioContraste(atenuado, fondo)).toBeGreaterThanOrEqual(4.5);
     });
 
-    it('botón principal y estado hover cumplen ratio WCAG 2.1 AA (>= 4.5:1 con texto blanco)', () => {
+    it('texto blanco sobre el color de marca cumple ratio WCAG 2.1 AA (>= 4.5:1)', () => {
       const blanco = '#ffffff';
       const marca = tokensClaro['--color-marca']!;
-      const marcaHover = tokensClaro['--color-marca-hover']!;
 
       expect(ratioContraste(blanco, marca)).toBeGreaterThanOrEqual(4.5);
-      expect(ratioContraste(blanco, marcaHover)).toBeGreaterThanOrEqual(4.5);
     });
 
     it('estados regulatorios en modo claro cumplen ratio WCAG 2.1 AA (>= 4.5:1)', () => {
@@ -164,22 +152,11 @@ describe('Tokens de Diseño y Accesibilidad en estilos.css', () => {
       expect(ratioContraste(texto, fondo)).toBeGreaterThanOrEqual(7.0);
     });
 
-    it('texto muted y atenuado en modo oscuro cumplen ratio WCAG 2.1 AA (>= 4.5:1)', () => {
-      const muted = tokensOscuro['--color-texto-muted']!;
+    it('texto atenuado en modo oscuro cumple ratio WCAG 2.1 AA (>= 4.5:1)', () => {
       const atenuado = tokensOscuro['--color-texto-atenuado']!;
       const superficie = tokensOscuro['--color-superficie']!;
 
-      expect(ratioContraste(muted, superficie)).toBeGreaterThanOrEqual(4.5);
       expect(ratioContraste(atenuado, superficie)).toBeGreaterThanOrEqual(4.5);
-    });
-
-    it('botón principal en modo oscuro (píldora turquesa con texto noche) cumple WCAG 2.1 AA (>= 4.5:1)', () => {
-      const textoNoche = tokensClaro['--color-mmx-noche']!;
-      const marcaOscura = tokensOscuro['--color-marca']!;
-      const marcaHoverOscura = tokensOscuro['--color-marca-hover']!;
-
-      expect(ratioContraste(textoNoche, marcaOscura)).toBeGreaterThanOrEqual(4.5);
-      expect(ratioContraste(textoNoche, marcaHoverOscura)).toBeGreaterThanOrEqual(4.5);
     });
 
     it('contornos y elementos de interfaz en modo oscuro cumplen ratio UI (>= 3.0:1)', () => {
@@ -219,11 +196,50 @@ describe('Tokens de Diseño y Accesibilidad en estilos.css', () => {
     });
   });
 
-  describe('Reglas de Elevación y Sombra en estilos.css', () => {
-    it('contiene clases de elevación de tarjeta para modo claro y oscuro con rim light', () => {
-      expect(contenidoCss).toContain('.tarjeta-elevada');
-      expect(contenidoCss).toContain('.dark .tarjeta-elevada');
-      expect(contenidoCss).toContain('box-shadow');
+  // Pares de contracts/ui.md §1 (specs/023), en los dos temas.
+  describe.each([
+    ['claro', tokensClaro],
+    ['oscuro', { ...tokensClaro, ...tokensOscuro }],
+  ])('Pares de la interfaz en tema %s', (_tema, t) => {
+    it.each([
+      ['sobre-accion', 'accion', 4.5],
+      ['sobre-accion', 'accion-hover', 4.5],
+      ['marca', 'secundario', 4.5],
+      ['marca', 'superficie', 4.5],
+      ['marca', 'fondo', 4.5],
+      ['marca', 'menu', 4.5],
+      ['texto-atenuado', 'menu', 4.5],
+      ['texto-atenuado', 'fondo-secundario', 4.5],
+      ['borde-campo', 'superficie', 3],
+      ['borde-campo', 'fondo', 3],
+      ...['dispensar', 'sustituir', 'noconforme', 'pedir', 'psicotropo'].flatMap((e) =>
+        [`${e}-bg`, 'superficie', 'fondo'].map((f) => [e, f, 4.5] as const),
+      ),
+    ] as const)('%s sobre %s llega a %d:1', (texto, fondo, minimo) => {
+      expect(ratioContraste(t[`--color-${texto}`]!, t[`--color-${fondo}`]!)).toBeGreaterThanOrEqual(minimo);
     });
+  });
+});
+
+describe('Los colores y tamaños salen de los tokens', () => {
+  const PALETAS =
+    'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose';
+  const PROHIBIDO = new RegExp(
+    `(?<!print:)\\b(?:(?:bg|text|border|ring|divide|from|to|via|fill|stroke|outline|shadow)-(?:[trblxy]-)?(?:${PALETAS})-\\d{2,3}\\b|bg-white\\b)|#[0-9a-fA-F]{6}\\b|text-\\[(?:[0-9]|1[01])(?:\\.\\d+)?px\\]`,
+    'g',
+  );
+  // El impreso es blanco y negro; el código QR necesita fondo blanco en los dos temas.
+  const PERMITIDO: Record<string, string[]> = {
+    'paginas/retirada-albaran.tsx': ['bg-white'],
+    'componentes/movil-pc.tsx': ['bg-white'],
+  };
+  const raiz = resolve(__dirname);
+  const ficheros = (readdirSync(raiz, { recursive: true }) as string[]).filter(
+    (f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && (f.endsWith('.tsx') || f.startsWith('lib')),
+  );
+
+  it.each(ficheros)('%s', (f) => {
+    const usos = readFileSync(resolve(raiz, f), 'utf-8').match(PROHIBIDO) ?? [];
+    expect(usos.filter((u) => !PERMITIDO[f]?.includes(u))).toEqual([]);
   });
 });

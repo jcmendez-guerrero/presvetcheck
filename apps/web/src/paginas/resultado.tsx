@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Repeat, Search } from 'lucide-react';
 import type { CodigoIncidencia, RespuestaCompararMedicamentos } from '@mmx/shared';
 import { ApiError, get, post } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -14,7 +15,7 @@ import { EstadoBusqueda, ListaResultados } from '../componentes/estado-busqueda'
 import { Pagina } from '../componentes/layout';
 import { RelacionarSiweb } from '../componentes/relacionar-siweb';
 import { ConReceta } from '../componentes/visor-receta';
-import { Boton, Cargando, Mensaje, Tarjeta } from '../componentes/ui';
+import { ACCIONES_FIJAS, Boton, Cargando, Dialogo, Mensaje, Tarjeta } from '../componentes/ui';
 import { BotonPreguntarLinea, TablaComparativaCriterios } from '../componentes/asistente';
 
 /** Resultado por línea (SPEC §8.4): estado con icono y texto, motivos legibles y acción principal. */
@@ -30,9 +31,13 @@ export function Resultado() {
   const qReceta = useQuery({
     queryKey: ['receta', id],
     queryFn: () =>
-      get<{ confirmacion?: { especie?: { texto?: string | null }; indicacion?: string | null } }>(
-        `/api/recetas/${id}`,
-      ),
+      get<{
+        confirmacion?: {
+          especie?: { texto?: string | null };
+          indicacion?: string | null;
+          lineas?: { orden: number; medicamentoTexto: string | null }[];
+        };
+      }>(`/api/recetas/${id}`),
     refetchOnWindowFocus: false,
   });
   if (q.isLoading) return <Cargando texto="Comprobando la receta…" />;
@@ -42,7 +47,11 @@ export function Resultado() {
     <Pagina
       titulo="Resultado"
       acciones={
-        <Link to="/recetas/$id/revision" params={{ id }} className="font-semibold text-marca underline">
+        <Link
+          to="/recetas/$id/revision"
+          params={{ id }}
+          className="inline-flex min-h-11 items-center font-semibold text-marca underline"
+        >
           Volver a la revisión
         </Link>
       }
@@ -58,6 +67,10 @@ export function Resultado() {
             l={l}
             recetaId={id}
             todas={e.lineas}
+            medicamento={
+              qReceta.data?.confirmacion?.lineas?.find((x) => x.orden === l.orden)?.medicamentoTexto ??
+              undefined
+            }
             especieTexto={qReceta.data?.confirmacion?.especie?.texto ?? undefined}
             indicacionTexto={qReceta.data?.confirmacion?.indicacion ?? undefined}
           />
@@ -71,12 +84,14 @@ function TarjetaLinea({
   l,
   recetaId,
   todas,
+  medicamento,
   especieTexto,
   indicacionTexto,
 }: {
   l: LineaEvaluada;
   recetaId: string;
   todas: LineaEvaluada[];
+  medicamento?: string | undefined;
   especieTexto?: string | undefined;
   indicacionTexto?: string | undefined;
 }) {
@@ -145,6 +160,7 @@ function TarjetaLinea({
         </span>
       }
     >
+      {medicamento && <p className="mb-3 text-base font-semibold">{medicamento}</p>}
       <AvisoSuministro motivos={l.resultado.motivos.map((m) => m.code)} />
       {ev.psicotropo && (
         <p className="mb-2 font-semibold text-psicotropo">
@@ -152,12 +168,6 @@ function TarjetaLinea({
         </p>
       )}
       <ListaMotivos motivos={l.resultado.motivos} />
-      {l.lineaId && (
-        <div className="mt-3">
-          <BotonPreguntarLinea recetaLineaId={l.lineaId} etiqueta={`el medicamento ${l.orden}`} />
-        </div>
-      )}
-
       {decision === 'DISPENSAR' && ev.lotes?.recomendado && (
         <p className="mt-3">
           Lote recomendado <strong className="font-mono">{ev.lotes.recomendado.lote}</strong> (caduca el{' '}
@@ -176,7 +186,7 @@ function TarjetaLinea({
       {decision === 'SUSTITUIR' && (
         <div className="mt-3 flex flex-col gap-2">
           <p className="font-semibold">El prescrito no está disponible. Sustitutos equivalentes con stock:</p>
-          {ev.sustitutos.map((s) => (
+          {ev.sustitutos.map((s, i) => (
             <div
               key={s.cn}
               className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-sustituir-bg p-3"
@@ -190,7 +200,9 @@ function TarjetaLinea({
                   </strong>
                 )}
               </span>
-              <Boton onClick={() => void sustituir(s.cn)}>Iniciar sustitución</Boton>
+              <Boton variante={i === 0 ? 'principal' : 'secundario'} onClick={() => void sustituir(s.cn)}>
+                Iniciar sustitución
+              </Boton>
             </div>
           ))}
         </div>
@@ -217,25 +229,6 @@ function TarjetaLinea({
           </Boton>
         </div>
       )}
-      <BuscadorSustitutoLinea
-        recetaId={recetaId}
-        linea={l}
-        prescritoNregistro={ev.cn ?? ev.pedido?.cn ?? null}
-        especieTexto={especieTexto}
-        indicacionTexto={indicacionTexto}
-        onSustituido={async (sustitucionId) => {
-          setMsg({
-            t: 'ok',
-            m: 'Sustitución registrada con éxito. Receta apartada en bandeja para firma del garante.',
-          });
-          await qc.invalidateQueries({ queryKey: ['evaluacion', recetaId] });
-          void nav({
-            to: '/recetas/$id/dispensar/$linea',
-            params: { id: recetaId, linea: String(l.orden) },
-            search: { sustitucion: sustitucionId },
-          });
-        }}
-      />
       {decision === 'PENDIENTE_STOCK' && (
         <>
           <p className="mt-3">
@@ -264,18 +257,45 @@ function TarjetaLinea({
         </div>
       )}
       {msg && <Mensaje tipo={msg.t}>{msg.m}</Mensaje>}
-      <div className="mt-4 flex flex-wrap gap-3">
-        {(decision === 'DISPENSAR' || decision === 'DISPENSAR_CON_AVISO') && (
+      {(decision === 'DISPENSAR' || decision === 'DISPENSAR_CON_AVISO') && (
+        <div className={ACCIONES_FIJAS}>
           <Boton data-testid={`dispensar-${l.orden}`} onClick={() => void irADispensar()}>
             Dispensar
           </Boton>
-        )}
-        {decision === 'NO_CONFORME' && ev.forzable && (
+        </div>
+      )}
+      {decision === 'NO_CONFORME' && ev.forzable && (
+        <div className="mt-4">
           <Boton variante="peligro" onClick={() => setForzar(true)}>
             Dispensar igualmente
           </Boton>
-        )}
-      </div>
+        </div>
+      )}
+      {l.lineaId && (
+        <div className="mt-3">
+          <BotonPreguntarLinea recetaLineaId={l.lineaId} etiqueta={`el medicamento ${l.orden}`} />
+        </div>
+      )}
+
+      <BuscadorSustitutoLinea
+        recetaId={recetaId}
+        linea={l}
+        prescritoNregistro={ev.cn ?? ev.pedido?.cn ?? null}
+        especieTexto={especieTexto}
+        indicacionTexto={indicacionTexto}
+        onSustituido={async (sustitucionId) => {
+          setMsg({
+            t: 'ok',
+            m: 'Sustitución registrada con éxito. Receta apartada en bandeja para firma del garante.',
+          });
+          await qc.invalidateQueries({ queryKey: ['evaluacion', recetaId] });
+          void nav({
+            to: '/recetas/$id/dispensar/$linea',
+            params: { id: recetaId, linea: String(l.orden) },
+            search: { sustitucion: sustitucionId },
+          });
+        }}
+      />
       {forzar && (
         <ModalForzado
           codigos={forzables}
@@ -320,7 +340,7 @@ function AvisoSuministro({ motivos }: { motivos: string[] }) {
     );
   if (motivos.includes('SUMINISTRO_NO_COMPROBADO'))
     return (
-      <p data-testid="aviso-suministro" className="mb-3 rounded-xl bg-fondo px-3 py-2 text-sm text-slate-700">
+      <p data-testid="aviso-suministro" className="mb-3 rounded-xl bg-fondo px-3 py-2 text-sm text-texto">
         No se ha podido comprobar en CIMAVet si hay problemas de suministro.
       </p>
     );
@@ -350,47 +370,42 @@ export function ModalSustitucionManual({
   const [motivo, setMotivo] = useState('');
   const valido = motivo.trim().length >= 5;
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="titulo-sustitucion-manual"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
-    >
-      <div className="max-h-[90vh] w-full max-w-lg overflow-auto rounded-2xl bg-superficie border border-slate-200/90 dark:border-white/10 p-6 shadow-2xl text-texto">
-        <h2 id="titulo-sustitucion-manual" className="text-xl font-bold text-marca dark:text-acento">
-          Confirmar sustitución por falta de existencias
-        </h2>
-        <p className="mt-2 text-sm text-texto-muted dark:text-slate-300">
-          Vas a sustituir el medicamento prescrito por <strong>{candidatoNombre}</strong> (CN {candidatoCn}).
-        </p>
-        <p className="mt-2 text-xs text-texto-atenuado dark:text-slate-400">
-          La receta quedará separada para la firma posterior del farmacéutico garante (modo POST). Recuerda
-          recabar la conformidad del tutor del animal y notificar al veterinario prescriptor.
-        </p>
-        <label className="mt-4 flex flex-col gap-1">
-          <span className="font-medium text-texto">
-            Razón / Justificación de la sustitución <span className="text-noconforme">*</span>
-          </span>
-          <textarea
-            className="min-h-20 rounded-lg border border-borde bg-superficie p-2.5 text-sm text-texto"
-            placeholder="Ej.: Sin existencias del prescrito; sustituido por equivalente con acuerdo del cliente..."
-            value={motivo}
-            onChange={(e) => setMotivo(e.target.value)}
-          />
-          <span className="text-xs text-texto-atenuado dark:text-slate-400">
-            Mínimo 5 caracteres ({motivo.trim().length}/5).
-          </span>
-        </label>
-        <div className="mt-6 flex flex-wrap justify-between gap-3">
+    <Dialogo
+      idTitulo="titulo-sustitucion-manual"
+      titulo="Confirmar sustitución por falta de existencias"
+      icono={<Repeat className="h-5 w-5" />}
+      ancho="max-w-lg"
+      pie={
+        <>
           <Boton variante="secundario" onClick={onCancelar}>
             Cancelar
           </Boton>
-          <Boton variante="principal" disabled={!valido} onClick={() => onConfirmar(motivo.trim())}>
+          <Boton disabled={!valido} onClick={() => onConfirmar(motivo.trim())}>
             Confirmar y sustituir
           </Boton>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    >
+      <p>
+        Vas a sustituir el medicamento prescrito por <strong>{candidatoNombre}</strong> ({CN} {candidatoCn}).
+      </p>
+      <p className="text-sm text-texto-atenuado">
+        La receta quedará separada para la firma posterior del farmacéutico garante (modo POST). Recuerda
+        recabar la conformidad del tutor del animal y notificar al veterinario prescriptor.
+      </p>
+      <label className="flex flex-col gap-1">
+        <span className="font-medium">
+          Razón / Justificación de la sustitución <span className="text-noconforme">*</span>
+        </span>
+        <textarea
+          className="min-h-20 rounded-lg border p-2.5 text-sm"
+          placeholder="Ej.: Sin existencias del prescrito; sustituido por equivalente con acuerdo del cliente..."
+          value={motivo}
+          onChange={(e) => setMotivo(e.target.value)}
+        />
+        <span className="text-sm text-texto-atenuado">Mínimo 5 caracteres ({motivo.trim().length}/5).</span>
+      </label>
+    </Dialogo>
   );
 }
 
@@ -461,20 +476,21 @@ export function BuscadorSustitutoLinea({
   };
 
   return (
-    <div className="mt-3 border-t border-slate-200 pt-3">
+    <div className="mt-3 border-t border-borde pt-3">
       {!abierto ? (
         <button
           type="button"
           onClick={() => setAbierto(true)}
-          className="text-sm font-semibold text-marca hover:underline flex items-center gap-1"
+          className="flex cursor-pointer items-center gap-1.5 text-sm font-semibold text-marca hover:underline"
           data-testid={`btn-buscar-sustituto-${linea.orden}`}
         >
-          🔍 Buscar sustituto en vademécum o almacén
+          <Search aria-hidden className="h-4 w-4" />
+          Buscar sustituto en vademécum o almacén
         </button>
       ) : (
-        <div className="rounded-xl border border-marca/30 dark:border-white/10 bg-superficie p-3.5 space-y-3 text-texto">
+        <div className="rounded-xl border border-marca/30 bg-superficie p-3.5 space-y-3 text-texto">
           <div className="flex items-center justify-between">
-            <h4 className="font-semibold text-sm text-marca dark:text-acento">
+            <h4 className="font-semibold text-sm text-marca">
               Comparador y selección de sustituto (Línea {linea.orden})
             </h4>
             <button
@@ -484,7 +500,7 @@ export function BuscadorSustitutoLinea({
                 setCandidatoElegido(null);
                 setComparacion(null);
               }}
-              className="text-xs text-slate-500 hover:text-slate-700"
+              className="text-sm text-texto-atenuado hover:text-texto"
             >
               Cerrar
             </button>
@@ -497,7 +513,7 @@ export function BuscadorSustitutoLinea({
               id={`busqueda-sust-${linea.orden}`}
               type="search"
               placeholder="Buscar por nombre, principio activo o Código nacional..."
-              className="w-full rounded-lg border border-slate-300 p-2 text-sm"
+              className="min-h-11 w-full rounded-lg border border-borde-campo p-2 text-sm"
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
               data-testid={`input-busqueda-sust-${linea.orden}`}
@@ -514,18 +530,18 @@ export function BuscadorSustitutoLinea({
 
           {cand.resultados.length > 0 && !candidatoElegido && (
             <ListaResultados desfasada={cand.desfasada}>
-              <ul className="divide-y divide-slate-100 max-h-48 overflow-y-auto border rounded-lg text-sm">
+              <ul className="divide-y divide-borde max-h-48 overflow-y-auto border rounded-lg text-sm">
                 {cand.resultados.slice(0, 8).map((c) => (
-                  <li key={c.cn} className="p-2 hover:bg-slate-50 flex items-center justify-between gap-2">
+                  <li key={c.cn} className="p-2 hover:bg-fondo flex items-center justify-between gap-2">
                     <div>
-                      <strong className="block text-slate-800">{c.nombre}</strong>
-                      <span className="text-xs text-slate-500">
+                      <strong className="block text-texto">{c.nombre}</strong>
+                      <span className="text-sm text-texto-atenuado">
                         CN {c.cn} · {c.labtitular ?? '—'}
                       </span>
                     </div>
                     <Boton
                       variante="secundario"
-                      className="text-xs px-2 py-1"
+                      tamano="sm"
                       onClick={() => void seleccionarCandidato(c)}
                       data-testid={`btn-seleccionar-${c.cn}`}
                     >
@@ -537,17 +553,17 @@ export function BuscadorSustitutoLinea({
             </ListaResultados>
           )}
 
-          {comparando && (
-            <p className="text-sm text-slate-600 animate-pulse">Evaluando equivalencia con el motor...</p>
-          )}
+          {comparando && <Cargando texto="Evaluando equivalencia con el motor..." />}
           {errorComp && <Mensaje tipo="error">{errorComp}</Mensaje>}
 
           {comparacion && candidatoElegido && (
             <div className="space-y-3 pt-2">
-              <div className="flex items-center justify-between bg-slate-50 p-2 rounded-lg">
+              <div className="flex items-center justify-between bg-fondo p-2 rounded-lg">
                 <div>
-                  <span className="text-xs font-semibold uppercase text-slate-500">Candidato evaluado</span>
-                  <p className="font-semibold text-slate-900">
+                  <span className="text-xs font-semibold uppercase text-texto-atenuado">
+                    Candidato evaluado
+                  </span>
+                  <p className="font-semibold text-texto">
                     {candidatoElegido.nombre} (CN {candidatoElegido.cn})
                   </p>
                 </div>
@@ -557,7 +573,7 @@ export function BuscadorSustitutoLinea({
                     setCandidatoElegido(null);
                     setComparacion(null);
                   }}
-                  className="text-xs text-marca underline"
+                  className="text-sm text-marca underline"
                 >
                   Cambiar
                 </button>
@@ -577,21 +593,21 @@ export function BuscadorSustitutoLinea({
                     : '✗ No equivalente reglamentario'}
                 </span>
                 {comparacion.motivos.length > 0 && (
-                  <p className="text-xs text-slate-600 mt-1">{comparacion.motivos.join(' · ')}</p>
+                  <p className="text-sm text-texto-atenuado mt-1">{comparacion.motivos.join(' · ')}</p>
                 )}
               </div>
 
               <TablaComparativaCriterios comparativa={comparacion.evidencias.comparativa} />
 
               {comparacion.esBloqueanteDuro ? (
-                <p className="rounded-lg bg-noconforme-bg p-2 text-xs font-semibold text-noconforme">
+                <p className="rounded-lg bg-noconforme-bg p-2 text-sm font-semibold text-noconforme">
                   Bloqueo normativo estricto: este medicamento no admite sustitución por ley (medicamento
                   biológico, inmunológico o prescripción en cascada).
                 </p>
               ) : (
                 <div className="flex justify-end pt-1">
                   <Boton
-                    variante="principal"
+                    variante="secundario"
                     onClick={() => setMostrarModal(true)}
                     data-testid={`btn-sustituir-motivo-${linea.orden}`}
                   >

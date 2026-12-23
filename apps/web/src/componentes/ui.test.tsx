@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { ratioContraste } from '../estilos.test';
 import { EstadoBusqueda } from './estado-busqueda';
-import { Boton, Campo, Cargando, Etiqueta, Info, Mensaje, Tarjeta } from './ui';
+import { Boton, Campo, Cargando, Dialogo, Etiqueta, Info, Mensaje, Pildora, Tarjeta } from './ui';
 
 describe('Primitivas de UI (apps/web/src/componentes/ui.tsx)', () => {
   describe('Tarjeta', () => {
@@ -15,22 +15,12 @@ describe('Primitivas de UI (apps/web/src/componentes/ui.tsx)', () => {
 
       // Elemento raíz semántico section
       expect(html).toContain('<section');
-      expect(html).toContain('rounded-2xl');
+      expect(html).toContain('rounded-xl');
       expect(html).toContain('bg-superficie');
-
-      // Elevación modo claro: borde slate suave y sombra ligera
-      expect(html).toContain('border-slate-200/90');
-      expect(html).toContain('shadow-sm');
-
-      // Elevación modo oscuro: borde sutil blanco, rim-light superior y sombra de profundidad
-      expect(html).toContain('dark:border-white/10');
-      expect(html).toContain('dark:border-t-white/15');
-      expect(html).toContain('dark:shadow-[0_4px_24px_-4px_rgba(0,0,0,0.45)]');
-
-      // Encabezados y contraste
+      expect(html).toContain('border-borde');
+      expect(html).toContain('shadow-xs');
       expect(html).toContain('text-marca');
-      expect(html).toContain('dark:text-acento');
-      expect(html).toContain('text-texto-muted');
+      expect(html).toContain('text-texto-atenuado');
       expect(html).toContain('Título de Prueba');
       expect(html).toContain('Subtítulo informativo');
       expect(html).toContain('Contenido interno');
@@ -46,9 +36,6 @@ describe('Primitivas de UI (apps/web/src/componentes/ui.tsx)', () => {
       expect(html).toContain('border-2');
       expect(html).toContain('border-marca/40');
       expect(html).toContain('shadow-md');
-      expect(html).toContain('dark:border-acento/50');
-      expect(html).toContain('dark:border-t-acento/70');
-      expect(html).toContain('dark:shadow-[0_8px_32px_-4px_rgba(96,171,184,0.25)]');
     });
 
     it('renderiza contenedor de acciones cuando se proporcionan', () => {
@@ -67,15 +54,9 @@ describe('Primitivas de UI (apps/web/src/componentes/ui.tsx)', () => {
     it('variante principal: usa estilos de alto contraste en claro y oscuro', () => {
       const html = renderToString(<Boton variante="principal">Guardar</Boton>);
 
-      // En claro: fondo marca con texto blanco
-      expect(html).toContain('bg-marca');
-      expect(html).toContain('text-white');
-      expect(html).toContain('hover:bg-marca-hover');
-
-      // En oscuro: píldora marca (turquesa) con texto azul noche oscuro (WCAG AA >= 4.5:1)
-      expect(html).toContain('dark:bg-marca');
-      expect(html).toContain('dark:text-mmx-noche');
-      expect(html).toContain('dark:hover:bg-marca-hover');
+      expect(html).toContain('bg-accion');
+      expect(html).toContain('text-sobre-accion');
+      expect(html).toContain('hover:bg-accion-hover');
 
       // No debe suprimir el outline accesible por defecto
       expect(html).not.toContain('outline-none');
@@ -84,30 +65,22 @@ describe('Primitivas de UI (apps/web/src/componentes/ui.tsx)', () => {
 
     it('variantes secundario, contorno, peligro y texto aplican sus clases respectivas', () => {
       const secundario = renderToString(<Boton variante="secundario">Secundario</Boton>);
-      expect(secundario).toContain('bg-white text-marca border-2 border-marca');
-      expect(secundario).toContain('dark:bg-superficie dark:text-marca dark:border-marca');
+      expect(secundario).toContain('bg-secundario text-marca');
 
       const contorno = renderToString(<Boton variante="contorno">Contorno</Boton>);
-      expect(contorno).toContain('bg-transparent text-texto border border-borde');
-      expect(contorno).toContain('dark:text-texto dark:border-borde');
+      expect(contorno).toContain('border-borde-campo');
 
       const peligro = renderToString(<Boton variante="peligro">Eliminar</Boton>);
-      expect(peligro).toContain('text-noconforme border-2 border-noconforme');
-      expect(peligro).toContain('dark:bg-superficie');
+      expect(peligro).toContain('bg-noconforme-bg text-noconforme');
 
       const texto = renderToString(<Boton variante="texto">Cancelar</Boton>);
-      expect(texto).toContain('text-marca underline hover:text-marca-hover');
+      expect(texto).toContain('text-marca underline');
     });
 
-    it('tallas sm, md, lg respetan clases de dimensionamiento ergonómico', () => {
-      const sm = renderToString(<Boton tamano="sm">Pequeño</Boton>);
-      expect(sm).toContain('min-h-10 px-3 py-1.5 text-sm rounded-lg');
-
-      const md = renderToString(<Boton tamano="md">Medio</Boton>);
-      expect(md).toContain('min-h-11 px-5 py-2.5 text-base rounded-xl');
-
-      const lg = renderToString(<Boton tamano="lg">Grande</Boton>);
-      expect(lg).toContain('min-h-12 px-6 py-3 text-lg rounded-2xl');
+    it('todas las tallas miden al menos 44 px de alto', () => {
+      expect(renderToString(<Boton tamano="sm">Pequeño</Boton>)).toContain('min-h-11');
+      expect(renderToString(<Boton tamano="md">Medio</Boton>)).toContain('min-h-11');
+      expect(renderToString(<Boton tamano="lg">Grande</Boton>)).toContain('min-h-12');
     });
 
     it('estado cargando desactiva el botón y muestra spinner accesible', () => {
@@ -116,6 +89,32 @@ describe('Primitivas de UI (apps/web/src/componentes/ui.tsx)', () => {
       expect(html).toContain('disabled=""');
       expect(html).toContain('aria-busy="true"');
       expect(html).toContain('animate-spin');
+    });
+  });
+
+  describe('Dialogo y Pildora', () => {
+    it('Dialogo se anuncia con su título y no ofrece otro cierre que los botones del pie', () => {
+      const html = renderToString(
+        <Dialogo titulo="Dispensar igualmente" idTitulo="titulo-x" pie={<Boton>Cancelar</Boton>}>
+          <p>Cuerpo</p>
+        </Dialogo>,
+      );
+      expect(html).toContain('role="dialog"');
+      expect(html).toContain('aria-modal="true"');
+      expect(html).toContain('aria-labelledby="titulo-x"');
+      expect(html).toMatch(/<h2 id="titulo-x"[^>]*>Dispensar igualmente/);
+      expect(html.match(/<button/g)).toHaveLength(1);
+    });
+
+    it('Pildora lleva icono y texto, nunca solo color', () => {
+      const html = renderToString(
+        <Pildora tono="dispensar" icono={<svg aria-hidden="true" />}>
+          Confirmado
+        </Pildora>,
+      );
+      expect(html).toContain('<svg');
+      expect(html).toContain('Confirmado');
+      expect(html).toContain('text-dispensar');
     });
   });
 
@@ -166,9 +165,6 @@ describe('Primitivas de UI (apps/web/src/componentes/ui.tsx)', () => {
       expect(html).toContain('bg-dorado-bg');
       expect(html).toContain('text-dorado');
       expect(html).toContain('ring-1 ring-dorado/30');
-      expect(html).toContain('dark:bg-dorado-bg');
-      expect(html).toContain('dark:text-dorado');
-      expect(html).toContain('dark:ring-dorado/40');
     });
   });
 

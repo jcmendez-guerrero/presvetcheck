@@ -36,7 +36,13 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
       {
         p: [
           { b: 'Móvil' },
-          ' (barra azul): enseña un código QR. Léelo con la cámara del móvil y desde él podrás fotografiar recetas y albaranes o facturas, y leer los códigos de los envases; todo llega a la pantalla del ordenador. El emparejamiento caduca solo y no debe compartirse.',
+          ' (barra de arriba): enseña un código QR. Léelo con la cámara del móvil y desde él podrás fotografiar recetas y albaranes o facturas, y leer los códigos de los envases; todo llega a la pantalla del ordenador. El emparejamiento caduca solo y no debe compartirse.',
+        ],
+      },
+      {
+        p: [
+          { b: 'Plegar menú' },
+          ' (arriba, junto al logotipo): deja el menú lateral solo con iconos y da más sitio a la pantalla. Al pasar el ratón por un icono, o al llegar con el tabulador, sale su nombre. El navegador recuerda cómo lo dejaste; en pantallas estrechas el menú se abre completo con el botón de menú.',
         ],
       },
     ],
@@ -157,6 +163,11 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
           [
             { b: 'Escanea el envase' },
             ' (DataMatrix, código QR o código de barras), con el lector o con el móvil, o escribe el código a mano. La app comprueba que es el medicamento correcto y toma lote y caducidad.',
+          ],
+          [
+            'En ',
+            { b: 'modo formación' },
+            ', con la fecha original, la app propone el lote que consta en las ventas de ese día. Compruébalo y pulsa «Confirmar este lote»; si hubo varios, elige el que se entregó. Si fue otro, escanéalo o escríbelo. En ventas antiguas puede no constar el lote.',
           ],
           [
             'Según el caso aparecen: dispensación parcial o fraccionada, cambio de formato, nota de administración para el tutor, identidad de quien retira un psicótropo y la etiqueta para el dorso de la receta.',
@@ -379,6 +390,38 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
         p: [
           { b: 'Ver un medicamento' },
           ': el segundo botón de la fila abre su ficha, con sus datos y sus entradas, salidas y bajas del periodo agrupadas por lote. Son los movimientos registrados en esas fechas, no el stock actual.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'trazabilidad',
+    titulo: 'Trazabilidad',
+    bloques: [
+      {
+        p: [
+          'Para saber de dónde vino un medicamento o un lote y a dónde ha ido, por ejemplo ante una alerta sanitaria o una inspección. Busca en todos los registros conservados, sin elegir periodo.',
+        ],
+      },
+      {
+        lista: [
+          [
+            { b: 'Buscar' },
+            ': escanea el envase o escribe el lote, el código nacional, el medicamento, el proveedor, el albarán, el número de receta o el de retirada. Si el código escaneado lleva el lote, se abre directamente. No se puede buscar por datos del propietario.',
+          ],
+          [
+            { b: 'Recorrido' },
+            ': proveedores y albaranes de entrada, salidas, bajas y todos los movimientos por fecha. El saldo sale de los registros: no es el stock actual.',
+          ],
+          [
+            { b: 'Si no sabes el lote' },
+            ': «Ver el medicamento completo» reúne todos sus lotes y también los movimientos que no lo tienen, con un resumen por lote para abrir cada uno. Si el envase escaneado no lleva lote, se abre directamente.',
+          ],
+          [
+            { b: 'Avisos' },
+            ': la app avisa si no consta la entrada, si ha salido más de lo que entró, si el lote aparece con varias caducidades o si hay movimientos de ese medicamento sin lote. No supone ningún proveedor.',
+          ],
+          [{ b: 'Informe' }, ': «Imprimir» o «Descargar Excel». No lleva datos del propietario.'],
         ],
       },
     ],

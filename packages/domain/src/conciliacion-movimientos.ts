@@ -1,4 +1,4 @@
-import { DomainError, motivoEncaja, type MotivoJustificacion } from '@mmx/shared';
+import { DomainError, claveLote, motivoEncaja, type MotivoJustificacion } from '@mmx/shared';
 
 /**
  * Conciliación de los movimientos de stock de Siweb360 con los registros de la app (specs/011, FR-009).
@@ -75,7 +75,6 @@ export type VinculoAutomatico =
   | { movimientoId: number; tipo: 'AUTO_RETIRADA'; retiradaLineaId: string };
 
 const DIA_MS = 24 * 3_600_000;
-const claveLote = (l: string) => l.trim().toLowerCase();
 /** Entradas que nunca son la vuelta al stock de una retirada anulada. */
 export const ENTRADAS_AJENAS: ReadonlySet<string> = new Set(['purchase_receipt', 'return_customer']);
 

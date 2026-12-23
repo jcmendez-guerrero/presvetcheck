@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from '@tanstack/react-router';
-import { Smartphone } from 'lucide-react';
+import { Loader2, Smartphone } from 'lucide-react';
 import { segundosRestantes } from '../lib/codigos-pendientes';
 import { enlaceMovil, useMovil } from '../lib/movil';
 import { qrSvg } from '../lib/zxing';
-import { useFocusTrap } from '../lib/a11y';
-import { Boton, Mensaje } from './ui';
+import { Boton, Cargando, Dialogo, Mensaje } from './ui';
 
 /** Botón de la cabecera: empareja un móvil con este PC mediante un código QR. */
 export function BotonMovil() {
@@ -24,15 +23,15 @@ export function BotonMovil() {
       <button
         type="button"
         data-testid="boton-movil"
-        className="flex items-center gap-1 rounded-lg px-3 py-2 hover:bg-marca-2"
+        className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-sm font-semibold hover:bg-fondo"
         onClick={() => setAbierto(true)}
         title={m.conectado ? 'Móvil conectado' : 'Usar el móvil para fotos y códigos'}
       >
         <Smartphone aria-hidden className="h-5 w-5" />
         Móvil
-        {m.sesion && <span aria-label={m.conectado ? 'conectado' : 'esperando'} className={`h-2.5 w-2.5 rounded-full ${m.conectado ? 'bg-green-400' : 'bg-dorado'}`} />}
+        {m.sesion && <span aria-label={m.conectado ? 'conectado' : 'esperando'} className={`h-2.5 w-2.5 rounded-full ${m.conectado ? 'bg-dispensar' : 'bg-dorado'}`} />}
       </button>
-      {/* Portal a <body>: el backdrop-filter de la cabecera atraparía el velo `fixed` dentro de sus 64 px. */}
+      {/* Portal a <body>: la cabecera es adhesiva y tiene su propia capa; dentro de ella, el menú taparía el velo. */}
       {abierto && createPortal(<DialogoMovil onCerrar={cerrar} />, document.body)}
     </>
   );
@@ -43,17 +42,6 @@ function DialogoMovil({ onCerrar }: { onCerrar: () => void }) {
   const [svg, setSvg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { sesion, abrir, conectado } = m;
-  const panelRef = useRef<HTMLDivElement>(null);
-  useFocusTrap(panelRef, true, onCerrar);
-  // Con el diálogo abierto, la rueda del ratón sobre el velo no debe desplazar la página de detrás.
-  useEffect(() => {
-    const raiz = document.documentElement;
-    const previo = raiz.style.overflow;
-    raiz.style.overflow = 'hidden';
-    return () => {
-      raiz.style.overflow = previo;
-    };
-  }, []);
   // Cuando el móvil se conecta mientras se muestra el QR, el diálogo sobra: se cierra solo.
   const yaConectado = useRef(conectado);
   useEffect(() => {
@@ -70,25 +58,14 @@ function DialogoMovil({ onCerrar }: { onCerrar: () => void }) {
   }, [sesion]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 text-slate-900" role="dialog" aria-modal="true" aria-label="Usar el móvil">
-      <div ref={panelRef} className="flex max-h-[90vh] w-full max-w-md flex-col gap-4 overflow-auto overscroll-contain rounded-2xl bg-white p-6">
-        <h2 tabIndex={-1} data-autofocus className="text-2xl font-bold outline-none">
-          Usar el móvil
-        </h2>
-        {m.motivoFin && <Mensaje tipo="aviso">{m.motivoFin}</Mensaje>}
-        <p className="text-slate-700">Lee este código con la cámara del móvil. Desde el móvil podrás fotografiar recetas y leer los códigos de los envases; todo llega a esta pantalla.</p>
-        {svg && sesion ? (
-          <>
-            <div className="mx-auto w-64 [&>svg]:h-auto [&>svg]:w-full" data-testid="qr-movil" dangerouslySetInnerHTML={{ __html: svg }} />
-            <p className="break-all text-center text-xs text-slate-500">{enlaceMovil(sesion).replace(/#.*/, '')}</p>
-            <p className={`text-center font-semibold ${m.conectado ? 'text-green-700' : 'text-slate-600'}`}>{m.conectado ? 'Móvil conectado' : 'Esperando al móvil…'}</p>
-            <p className="text-center text-sm text-slate-500">Válido hasta las {new Date(sesion.expiraAt).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}. No compartas este código.</p>
-          </>
-        ) : (
-          !error && <p className="animate-pulse text-center">Preparando el código…</p>
-        )}
-        {error && <Mensaje tipo="error">{error}</Mensaje>}
-        <div className="flex flex-wrap justify-end gap-3">
+    <Dialogo
+      titulo="Usar el móvil"
+      icono={<Smartphone className="h-5 w-5" />}
+      ancho="max-w-md"
+      enfocarTitulo
+      alEscape={onCerrar}
+      pie={
+        <>
           {sesion && (
             <Boton
               variante="secundario"
@@ -101,9 +78,41 @@ function DialogoMovil({ onCerrar }: { onCerrar: () => void }) {
             </Boton>
           )}
           <Boton onClick={onCerrar}>Cerrar</Boton>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    >
+      {m.motivoFin && <Mensaje tipo="aviso">{m.motivoFin}</Mensaje>}
+      <p>
+        Lee este código con la cámara del móvil. Desde el móvil podrás fotografiar recetas y leer los códigos de
+        los envases; todo llega a esta pantalla.
+      </p>
+      {svg && sesion ? (
+        <>
+          {/* Fondo blanco fijo: el lector necesita el contraste también en el tema oscuro. */}
+          <div
+            className="mx-auto w-64 rounded-lg bg-white [&>svg]:h-auto [&>svg]:w-full"
+            data-testid="qr-movil"
+            dangerouslySetInnerHTML={{ __html: svg }}
+          />
+          <p className="break-all text-center text-sm text-texto-atenuado">
+            {enlaceMovil(sesion).replace(/#.*/, '')}
+          </p>
+          <p
+            className={`text-center font-semibold ${m.conectado ? 'text-dispensar' : 'text-texto-atenuado'}`}
+          >
+            {m.conectado ? 'Móvil conectado' : 'Esperando al móvil…'}
+          </p>
+          <p className="text-center text-sm text-texto-atenuado">
+            Válido hasta las{' '}
+            {new Date(sesion.expiraAt).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}. No
+            compartas este código.
+          </p>
+        </>
+      ) : (
+        !error && <Cargando texto="Preparando el código…" />
+      )}
+      {error && <Mensaje tipo="error">{error}</Mensaje>}
+    </Dialogo>
   );
 }
 
@@ -117,9 +126,13 @@ export function AvisosMovil() {
   if (!m) return null;
   return (
     <>
-      {m.leyendo && <p className="animate-pulse bg-acento px-4 py-1 text-center text-sm font-semibold text-texto">Leyendo lo enviado desde el móvil…</p>}
+      {m.leyendo && (
+        <p role="status" className="flex items-center justify-center gap-2 bg-pedir-bg px-4 py-1 text-sm font-semibold text-texto">
+          <Loader2 aria-hidden className="h-5 w-5 shrink-0 animate-spin text-marca" /> Leyendo lo enviado desde el móvil…
+        </p>
+      )}
       {m.albaranSinDestino && (
-        <p className="bg-acento px-4 py-1 text-center text-sm font-semibold text-texto">
+        <p className="bg-pedir-bg px-4 py-1 text-center text-sm font-semibold text-texto">
           Ha llegado un albarán desde el móvil.{' '}
           <button
             type="button"
@@ -135,7 +148,7 @@ export function AvisosMovil() {
         </p>
       )}
       {m.errorAlbaran && (
-        <p role="alert" className="bg-red-100 px-4 py-1 text-center text-sm font-semibold text-red-900">
+        <p role="alert" className="bg-noconforme-bg px-4 py-1 text-center text-sm font-semibold text-noconforme">
           No se ha podido leer el documento enviado desde el móvil. Vuelve a enviarlo o registra la recepción a mano.{' '}
           <button type="button" className="underline" onClick={m.descartarAvisoAlbaran}>
             Cerrar
@@ -143,7 +156,7 @@ export function AvisosMovil() {
         </p>
       )}
       {m.motivoFin && (
-        <p role="alert" className="bg-red-100 px-4 py-1 text-center text-sm font-semibold text-red-900">
+        <p role="alert" className="bg-noconforme-bg px-4 py-1 text-center text-sm font-semibold text-noconforme">
           {m.motivoFin}{' '}
           <button type="button" className="underline" onClick={m.descartarMotivoFin}>
             Cerrar
@@ -151,7 +164,7 @@ export function AvisosMovil() {
         </p>
       )}
       {m.codigosPendientes.pendientes[0] && (
-        <p role="status" data-testid="aviso-codigo-pendiente" className="bg-acento px-4 py-2 text-center text-sm font-semibold text-texto">
+        <p role="status" data-testid="aviso-codigo-pendiente" className="bg-pedir-bg px-4 py-2 text-center text-sm font-semibold text-texto">
           Código recibido del móvil a las {horaCorta(m.codigosPendientes.pendientes[0].recibidoAt)} (
           {m.codigosPendientes.pendientes[0].raw.slice(0, 30)})
           {m.codigosPendientes.pendientes.length > 1 ? `, y ${m.codigosPendientes.pendientes.length - 1} más en espera` : ''}:
@@ -160,7 +173,7 @@ export function AvisosMovil() {
         </p>
       )}
       {m.codigosPendientes.aviso && (
-        <p role="status" className="bg-acento px-4 py-1 text-center text-sm font-semibold text-texto">
+        <p role="status" className="bg-pedir-bg px-4 py-1 text-center text-sm font-semibold text-texto">
           {m.codigosPendientes.aviso === 'exceso'
             ? 'Se ha descartado el código más antiguo: solo se guardan 5'
             : 'El código recibido ha caducado: vuelve a leer el envase'}{' '}
