@@ -1,0 +1,23 @@
+{
+  "success": true,
+  "data": {
+    "id": 501,
+    "nombre_empresa": "Clínica Veterinaria de Prueba",
+    "email_general": "clinica@example.org",
+    "telefono_principal": "+34 910 000 010",
+    "cif": "B00000001",
+    "direccion": "Calle de Prueba, 1",
+    "ciudad": "Madrid",
+    "provincia": "Madrid",
+    "codigo_postal": "28001",
+    "notas": "Llamar por la mañana.",
+    "tipo_relacion": "Proveedor",
+    "tipos_relacion": [
+      "Cliente"
+    ],
+    "archived_at": null,
+    "iban": "ES0000000000000000000000",
+    "banco": "Banco de Prueba",
+    "cuenta_contable": "40000001"
+  }
+}

@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { RecetaConfirmadaInput } from '@mmx/shared';
+import type { AvisoContacto, RecetaConfirmadaInput } from '@mmx/shared';
 import { ApiError, get, post, put } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { CN } from '../lib/textos';
 import { DatosRegistro } from '../paginas/revision';
+import { AvisosContacto } from './avisos-contacto';
 import { Boton, Campo, Mensaje, Tarjeta } from './ui';
 import { TicketMultiRxModal } from './ticket-multi-rx';
 
@@ -56,6 +57,7 @@ export function TrasDispensar({
   });
   const [r, setR] = useState<RecetaConfirmadaInput | null>(null);
   const [estado, setEstado] = useState<'editando' | 'guardado' | 'pendiente'>('editando');
+  const [avisos, setAvisos] = useState<AvisoContacto[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
   const [numTicket, setNumTicket] = useState('');
   const [vinculando, setVinculando] = useState(false);
@@ -92,7 +94,8 @@ export function TrasDispensar({
   const guardar = async () => {
     setMsg(null);
     try {
-      await put(`/api/recetas/${recetaId}/registro`, r);
+      const g = await put<{ avisos?: AvisoContacto[] }>(`/api/recetas/${recetaId}/registro`, r);
+      setAvisos(g.avisos ?? []);
       setEstado('guardado');
       await qc.invalidateQueries({ queryKey: ['conciliacion', recetaId] });
     } catch (e) {
@@ -117,6 +120,7 @@ export function TrasDispensar({
             r={r}
             set={(f) => setR((x) => (x ? f(x) : x))}
             dud={(k) => q.data?.dudosos.includes(k) ?? false}
+            numFijo
           />
           {msg && <Mensaje tipo="error">{msg}</Mensaje>}
           <div className="mt-4 flex flex-wrap gap-3">
@@ -130,6 +134,7 @@ export function TrasDispensar({
         </Tarjeta>
       )}
       {estado === 'guardado' && <Mensaje tipo="ok">Registro guardado.</Mensaje>}
+      <AvisosContacto avisos={avisos} />
       {estado === 'pendiente' && (
         <Mensaje tipo="aviso">
           Registro pendiente: lo tienes en{' '}

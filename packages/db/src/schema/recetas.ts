@@ -10,11 +10,31 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
+import type {
+  CampoContacto,
+  DecisionDiferencia,
+  EntidadContacto,
+  EstadoContacto,
+  MotivoContacto,
+  ResumenConciliacionContactos,
+} from '@mmx/shared';
 import { createdBy, createdOnly, pk, timestamps } from './common';
 import { plataformaRecetaElectronica, reglaVersion } from './config';
 
 /** Recetas y dispensación (SPEC §6). */
+
+/** Relación de una ficha con su contacto de Siweb360 (specs/027). */
+const contactoSiweb = () => ({
+  siwebContactId: integer(),
+  siwebCreadoPorApp: boolean().notNull().default(false),
+  siwebEstado: text().$type<EstadoContacto>().notNull().default('sin_registrar'),
+  siwebMotivo: text().$type<MotivoContacto>(),
+  siwebNotasAt: timestamp({ withTimezone: true }),
+  siwebNotasPendientes: boolean().notNull().default(false),
+  siwebRevision: integer().notNull().default(0),
+});
 
 export const veterinario = pgTable(
   'veterinario',
@@ -25,11 +45,115 @@ export const veterinario = pgTable(
     colegio: text(),
     telefono: text(),
     email: text(),
+    /** Ya no se escriben (specs/027): solo sirven para saber la clínica de una ficha anterior. */
     clinica: text(),
     direccion: text(),
+    /** Colegio y número normalizados; nula si falta alguno o si aún no ha llegado una receta suya. */
+    clave: text(),
+    ultimaReceta: date(),
+    ...contactoSiweb(),
     ...timestamps,
   },
-  (t) => [uniqueIndex().on(t.numColegiado, t.colegio)],
+  (t) => [
+    uniqueIndex().on(t.numColegiado, t.colegio),
+    uniqueIndex().on(t.clave),
+    uniqueIndex().on(t.siwebContactId),
+  ],
+);
+
+/** Clínica veterinaria (specs/027). Dos clínicas pueden llamarse igual: el nombre no es único. */
+export const clinica = pgTable(
+  'clinica',
+  {
+    id: pk(),
+    nombre: text().notNull(),
+    nombreClave: text().notNull(),
+    cif: text(),
+    direccion: text(),
+    ciudad: text(),
+    provincia: text(),
+    codigoPostal: text(),
+    telefono: text(),
+    email: text(),
+    ...contactoSiweb(),
+    ...timestamps,
+  },
+  (t) => [index().on(t.nombreClave), uniqueIndex().on(t.cif), uniqueIndex().on(t.siwebContactId)],
+);
+
+/** Clínicas de cada veterinario, con fechas: `hasta` nula = vigente. */
+export const veterinarioClinica = pgTable(
+  'veterinario_clinica',
+  {
+    id: pk(),
+    veterinarioId: uuid()
+      .notNull()
+      .references(() => veterinario.id, { onDelete: 'cascade' }),
+    clinicaId: uuid()
+      .notNull()
+      .references(() => clinica.id),
+    desde: date().notNull(),
+    hasta: date(),
+    origen: text().$type<'receta' | 'manual' | 'ficha_anterior' | 'siweb'>().notNull(),
+    recetaId: uuid().references((): AnyPgColumn => receta.id, { onDelete: 'set null' }),
+    creadaPor: text().notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('veterinario_clinica_vigente')
+      .on(t.veterinarioId, t.clinicaId)
+      .where(sql`${t.hasta} is null`),
+    index().on(t.clinicaId),
+  ],
+);
+
+/** Dato de una receta o de Siweb360 que contradice uno conocido; lo resuelve una persona (specs/027). */
+export const contactoDiferencia = pgTable(
+  'contacto_diferencia',
+  {
+    id: pk(),
+    entidad: text().$type<EntidadContacto>().notNull(),
+    entidadId: uuid().notNull(),
+    campo: text().$type<CampoContacto | 'clinica'>().notNull(),
+    valorConocido: text(),
+    valorNuevo: text().notNull(),
+    /** Valor nuevo normalizado, para no repetir la misma diferencia. */
+    valorClave: text().notNull(),
+    clinicaId: uuid().references(() => clinica.id, { onDelete: 'cascade' }),
+    origen: text().$type<'receta' | 'siweb'>().notNull(),
+    recetaId: uuid().references((): AnyPgColumn => receta.id, { onDelete: 'set null' }),
+    estado: text().$type<'abierta' | 'resuelta' | 'descartada'>().notNull().default('abierta'),
+    decision: text().$type<DecisionDiferencia>(),
+    resueltaPor: text(),
+    resueltaAt: timestamp({ withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('contacto_diferencia_abierta')
+      .on(t.entidad, t.entidadId, t.campo, t.valorClave)
+      .where(sql`${t.estado} = 'abierta'`),
+    index().on(t.estado),
+  ],
+);
+
+/** Ejecuciones de la conciliación de contactos con Siweb360; solo una en curso. */
+export const contactoConciliacion = pgTable(
+  'contacto_conciliacion',
+  {
+    id: pk(),
+    origen: text().$type<'semanal' | 'manual'>().notNull(),
+    iniciadaPor: text().notNull(),
+    inicio: timestamp({ withTimezone: true }).notNull(),
+    fin: timestamp({ withTimezone: true }),
+    estado: text().$type<'en_curso' | 'completa' | 'incompleta'>().notNull(),
+    resumen: jsonb().$type<ResumenConciliacionContactos>(),
+  },
+  (t) => [
+    uniqueIndex('contacto_conciliacion_en_curso')
+      .on(t.estado)
+      .where(sql`${t.estado} = 'en_curso'`),
+    index().on(t.inicio),
+  ],
 );
 
 /**

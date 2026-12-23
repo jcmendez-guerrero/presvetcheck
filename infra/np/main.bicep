@@ -58,6 +58,8 @@ param asistenteLimiteTokens int = 3000000
 param escrituraStock string = 'off'
 @description('ENTRY_CUTOVER_DATE (AAAA-MM-DD): desde este día no se dan entradas de medicamentos a mano en Siweb360.')
 param fechaCorteEntradas string = ''
+@description('SIWEB_CONTACTS_WRITE: dar de alta en Siweb360 a veterinarios y clínicas (specs/027). Exige además escrituraStock distinto de off y la prueba de contactos.')
+param escrituraContactos bool = false
 
 // Job azu-caj-import-fix-np (worker `importaciones-corregir`, ADR-14): sin esto solo informa de qué cambiaría; con
 // true crea las importaciones corregidas con CIMAVet y anula las originales. Los argumentos no se pueden cambiar al
@@ -224,6 +226,7 @@ var envBase = [
   { name: 'RETROSPECTIVE_DISPENSATION_MODE', value: 'enabled' }
   { name: 'MANUAL_PRESCRIPTION_ENTRY', value: 'enabled' }
   { name: 'SIWEB_STOCK_WRITE_MODE', value: escrituraStock }
+  { name: 'SIWEB_CONTACTS_WRITE', value: escrituraContactos ? 'true' : 'false' }
   { name: 'SUBSTITUTION_APPROVAL_MODE', value: 'POST' }
   { name: 'SUBSTITUTION_SIGN_MAX_DAYS', value: '35' } // firma del farmacéutico garante en su visita mensual
   // Sin correo por ahora: los reportes se descargan desde la app (SMTP en una segunda fase).
@@ -336,6 +339,7 @@ var jobs = [
   { nombre: 'outbox-dispatcher', recurso: 'outbox-dispatcher', cron: '*/5 8-19 * * 1-6', manual: false, args: [], migr: false }
   { nombre: 'sales-reconciliation', recurso: 'sales-reconciliation', cron: '0 19 * * *', manual: false, args: [], migr: false }
   { nombre: 'weekly-reports', recurso: 'weekly-reports', cron: '0 5 * * 1', manual: false, args: [], migr: false }
+  { nombre: 'siweb-contacts-reconciliation', recurso: 'siweb-contacts', cron: '30 5 * * 1', manual: false, args: [], migr: false }
   { nombre: 'retention-sweep', recurso: 'retention-sweep', cron: '0 2 1 * *', manual: false, args: [], migr: false }
   { nombre: 'nomenclator-import', recurso: 'nomenclator-import', cron: '', manual: true, args: ['--descargar'], migr: false }
   { nombre: 'procedimiento-cargar', recurso: 'procedimiento-cargar', cron: '', manual: true, args: [], migr: false }

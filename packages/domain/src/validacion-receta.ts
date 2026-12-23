@@ -91,8 +91,11 @@ export function validarCampos(
     );
   }
   exigir('veterinario_nombre', presente(r.veterinario.nombre));
-  exigir('veterinario_telefono', presente(r.veterinario.telefono));
-  exigir('veterinario_email', presente(r.veterinario.email));
+  // Lo rellenado desde la ficha del veterinario no consta en la receta (specs/027, FR-008): sigue faltando.
+  const consta = (k: 'telefono' | 'email') =>
+    presente(r.veterinario[k]) && !r.veterinario.deFicha.includes(k);
+  exigir('veterinario_telefono', consta('telefono'));
+  exigir('veterinario_email', consta('email'));
   exigir('num_colegiado', presente(r.veterinario.numColegiado) || r.talonarioColegial);
   exigir('firma', r.firmaConfirmada);
   exigir('clase_prescripcion', presente(r.clasePrescripcion));
