@@ -19,6 +19,7 @@ export * from './schemas/contactos';
 export * from './notas-siweb';
 export * from './schemas/registros';
 export * from './schemas/trazabilidad';
+export * from './schemas/analisis';
 export * from './ayuda/preguntas-ejemplo';
 export * from './ayuda/secciones';
 export * from './recepciones';

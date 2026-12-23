@@ -30,6 +30,8 @@ export interface ConfigPublica {
   modoRetrospectivoHabilitado?: boolean;
   /** Alta manual de recetas sin imagen (specs/011). */
   altaManualHabilitada?: boolean;
+  /** Panel de análisis (specs/026). */
+  analisisHabilitado?: boolean;
   fechaCorteEntradas: string | null;
   telefonoFarmacia: string;
 }
