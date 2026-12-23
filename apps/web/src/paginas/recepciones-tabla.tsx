@@ -22,7 +22,16 @@ import {
   type FiltrosRecepciones,
   type Orden,
 } from '../lib/recepciones-filtros';
-import { Boton, Campo, Cargando, Etiqueta, Mensaje, Tarjeta } from '../componentes/ui';
+import {
+  Boton,
+  CabeceraOrden,
+  Campo,
+  Cargando,
+  Etiqueta,
+  FILA_TABLA,
+  Mensaje,
+  Tarjeta,
+} from '../componentes/ui';
 
 /** Respuesta de `GET /api/recepciones` (contracts/api-recepciones-lista.md). */
 export type ListaRecepciones = {
@@ -228,20 +237,13 @@ export function TablaRecepciones() {
               <thead>
                 <tr>
                   {COLUMNAS.map(([c, titulo]) => (
-                    <th
+                    <CabeceraOrden
                       key={c}
-                      scope="col"
+                      nombre={titulo}
+                      sentido={c === orden ? dir : null}
                       className="whitespace-nowrap"
-                      aria-sort={c === orden ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                    >
-                      <button
-                        type="button"
-                        className="cursor-pointer uppercase tracking-wide hover:underline"
-                        onClick={() => ordenar(c)}
-                      >
-                        {titulo} <span aria-hidden>{c === orden ? (dir === 'asc' ? '↑' : '↓') : '↕'}</span>
-                      </button>
-                    </th>
+                      onOrdenar={() => ordenar(c)}
+                    />
                   ))}
                 </tr>
               </thead>
@@ -251,7 +253,7 @@ export function TablaRecepciones() {
                   return (
                     <tr
                       key={r.id}
-                      className="cursor-pointer"
+                      className={`cursor-pointer ${FILA_TABLA}`}
                       onClick={() => void navegar({ to: '/recepciones/$id', params: { id: r.id } })}
                     >
                       <td>

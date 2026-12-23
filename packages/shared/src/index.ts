@@ -23,3 +23,4 @@ export * from './schemas/analisis';
 export * from './ayuda/preguntas-ejemplo';
 export * from './ayuda/secciones';
 export * from './recepciones';
+export * from './columnas-registro';
