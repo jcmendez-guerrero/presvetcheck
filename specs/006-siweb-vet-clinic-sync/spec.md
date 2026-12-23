@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-06
 
-**Status**: Draft
+**Status**: Sustituida por `specs/027-siweb-vet-providers/`
 
 **Input**: User description: "It is required that the system is capable to read from siweb if the Veterinary and the Clinit exist in SiWeb as customers or providers, if not exist, we can create after the register, so when we are filling the data of the vet or the clinit it is being filled form ERP data if detected and reducing the time of the prescription adding. In the contacts api we can add in the notes a json or something that you can read from the API to identify the Licence of the vet or other data that can't enter in the other fields of the API"
 

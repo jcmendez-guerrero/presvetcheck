@@ -39,14 +39,15 @@ se abre en el PC para revisarla y los códigos llegan a la pantalla de escaneo a
 móvil lee el código de una foto; con HTTPS (Azure), también con la cámara en vivo.
 
 ## Comandos
+
 | Comando | Qué hace |
-|---|---|
+| --- | --- |
 | `pnpm nomenclator:fetch [--si-falta]` | Descarga el Nomenclátor de CIMAVet y genera la muestra de tests |
 | `pnpm lint && pnpm typecheck && pnpm test` | Puerta de calidad |
 | `pnpm test:int` | Integración con Testcontainers (PostgreSQL 16) |
 | `pnpm test:e2e` | Humo de la UI con Playwright (receta → dispensación, `EXTRACTOR=fake`) |
 | `pnpm db:migrate` / `pnpm db:seed` | Migraciones y maestros desde `fixtures/nomenclator/` |
-| `pnpm worker <job>` | `cimavet-delta`, `cimavet-full`, `outbox-dispatcher`, `sales-reconciliation`, `weekly-reports`, `nomenclator-import --descargar\|--muestra\|--fichero`, `retention-sweep`, `db-migrate` |
+| `pnpm worker <job>` | `cimavet-delta`, `cimavet-full`, `outbox-dispatcher`, `sales-reconciliation`, `weekly-reports`, `siweb-contacts-reconciliation`, `nomenclator-import --descargar\|--muestra\|--fichero`, `retention-sweep`, `db-migrate` |
 | `pnpm eval:extraction` | Banco de evaluación de la extracción (`fixtures/recetas/`) |
 | `pnpm --filter @mmx/api openapi` | Regenera `apps/api/openapi.json` (la app lo sirve en `/api/openapi.json` y `/api/docs`, que piden identificarse) |
 | `pnpm --filter @mmx/worker spike:siweb -- --sku TEST-…` | Spike de escritura en Siweb360 (SPEC §12.3, lo ejecuta una persona) |

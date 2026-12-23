@@ -153,7 +153,7 @@ export const ResultadoBusqueda = z.object({
 export type ResultadoBusqueda = z.infer<typeof ResultadoBusqueda>;
 
 /** Fecha que existe en el calendario: «2026-02-30» llegaría a la base de datos y daría un error interno. */
-const FechaReal = IsoDate.refine((f) => {
+export const FechaReal = IsoDate.refine((f) => {
   const d = new Date(`${f}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(f);
 }, 'La fecha no existe');

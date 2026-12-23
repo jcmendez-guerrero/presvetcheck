@@ -4,6 +4,7 @@ import { esRafagaLector } from '@mmx/gs1';
 import type { Instantanea } from '../lib/codigos-pendientes';
 import { useCodigosMovil, useMovil } from '../lib/movil';
 import { FORMATOS_ENVASE, lector } from '../lib/zxing';
+import { useFocusTrap } from '../lib/a11y';
 import { Boton } from './ui';
 
 /**
@@ -116,6 +117,8 @@ export function EscanerCamara({ onLectura, onCerrar }: { onLectura: (raw: string
   const [manual, setManual] = useState(false);
   const [linterna, setLinterna] = useState(false);
   const pista = useRef<MediaStreamTrack | null>(null);
+  const dialogo = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogo, true, onCerrar);
 
   useEffect(() => {
     let parar = false;
@@ -160,9 +163,9 @@ export function EscanerCamara({ onLectura, onCerrar }: { onLectura: (raw: string
   }, [onLectura]);
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-black/85 p-4" role="dialog" aria-label="Escanear con la cámara">
+    <div ref={dialogo} className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-black/85 p-4" role="dialog" aria-modal="true" aria-label="Escanear con la cámara">
       <div className="relative w-full max-w-lg">
-        <video ref={video} className="w-full rounded-2xl" playsInline muted />
+        <video ref={video} className="w-full rounded-xl" playsInline muted />
         <div className="pointer-events-none absolute inset-[18%] rounded-xl border-4 border-dorado" aria-hidden />
       </div>
       {error && <p className="text-white">{error}</p>}
@@ -182,7 +185,7 @@ export function EscanerCamara({ onLectura, onCerrar }: { onLectura: (raw: string
             <Keyboard aria-hidden className="h-5 w-5" /> Introducir a mano
           </Boton>
         )}
-        <Boton variante="texto" className="text-white" onClick={onCerrar}>
+        <Boton variante="secundario" onClick={onCerrar}>
           Cerrar
         </Boton>
       </div>

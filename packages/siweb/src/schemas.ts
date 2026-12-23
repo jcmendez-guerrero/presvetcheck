@@ -285,11 +285,60 @@ export const ActualizarCosteProveedorRequestSchema = z.object({
 });
 export type ActualizarCosteProveedorRequest = z.infer<typeof ActualizarCosteProveedorRequestSchema>;
 
-/** Detalle de un contacto (`GET contacts/{id}`): es el único que devuelve el CIF. */
-export const ContactDetailSchema = z.looseObject({
+const textoN = z.union([z.string(), z.number().transform(String)]).nullish();
+
+/**
+ * Contacto leído en la lista o en el detalle (`GET contacts`, `GET contacts/{id}`; specs/027). Un campo ausente queda
+ * ausente: «no legible» no es lo mismo que vacío (`notas`, `direccion`… no están documentados). Se descarta lo demás:
+ * las respuestas traen IBAN, banco y cuentas contables.
+ */
+export const ContactDetailSchema = z.object({
   id: num,
-  nombre_empresa: z.string().nullish(),
-  cif: z.string().nullish(),
-  tipo_relacion: z.string().nullish(),
+  nombre_empresa: textoN,
+  email_general: textoN,
+  telefono_principal: textoN,
+  cif: textoN,
+  direccion: textoN,
+  ciudad: textoN,
+  provincia: textoN,
+  codigo_postal: textoN,
+  notas: textoN,
+  tipo_relacion: textoN,
+  tipos_relacion: z.array(z.string()).nullish(),
+  archived_at: textoN,
+  activo: z.boolean().nullish(),
 });
 export type ContactDetail = z.output<typeof ContactDetailSchema>;
+
+/** Respuesta de las escrituras de contactos: solo hace falta el identificador. */
+export const ContactoGuardadoSchema = z.object({ id: num });
+
+const textoEnvio = z.string().trim().min(1);
+/** `POST contacts`. Cerrado: un campo no previsto (titular, animal, receta) es un error antes de enviar. */
+export const CrearContactoSchema = z.strictObject({
+  nombre: textoEnvio,
+  email: z.email(),
+  telefono: textoEnvio.optional(),
+  cif: textoEnvio.optional(),
+  direccion: textoEnvio.optional(),
+  ciudad: textoEnvio.optional(),
+  cp: textoEnvio.optional(),
+  tipo: z.literal('cliente'),
+});
+export type CrearContacto = z.input<typeof CrearContactoSchema>;
+
+/** `PUT contacts/{id}`: solo modifica lo enviado. También cerrado. */
+export const ActualizarContactoSchema = z.strictObject({
+  nombre: textoEnvio.optional(),
+  email: z.email().optional(),
+  telefono: textoEnvio.optional(),
+  cif: textoEnvio.optional(),
+  direccion: textoEnvio.optional(),
+  ciudad: textoEnvio.optional(),
+  provincia: textoEnvio.optional(),
+  codigo_postal: textoEnvio.optional(),
+  tipo: z.literal('Proveedor').optional(),
+  // Sin recortar: el texto de otras personas se devuelve tal cual.
+  notas: z.string().min(1).optional(),
+});
+export type ActualizarContacto = z.input<typeof ActualizarContactoSchema>;

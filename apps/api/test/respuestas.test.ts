@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { receta } from '@mmx/db';
+import { receta, recetaLinea, sustitucion } from '@mmx/db';
 import { api, confirmar, crearReceta, entorno, recetaCorrecta, type Entorno } from './entorno';
 
 /** Lo que las respuestas dejaron de llevar, o toleran, al describirlas (specs/028, US1). */
@@ -30,6 +30,24 @@ describe('respuestas descritas', () => {
     const { status, json } = await api(E.app, 'dev-empleado', 'GET', `/api/recetas/${id}`);
     expect(status).toBe(200);
     expect(json.evaluacion).toBeNull();
+  });
+
+  it('una sustitución con un estado retirado en su historial se puede abrir', async () => {
+    const [linea] = await E.h.db.select().from(recetaLinea).where(eq(recetaLinea.recetaId, id));
+    const [s] = await E.h.db
+      .insert(sustitucion)
+      .values({
+        recetaLineaId: linea!.id,
+        cnPropuesto: '570016',
+        equivalencia: { cn: '570016', nregistro: '1', nombre: 'N', labtitular: null, modo: 'POST' } as never,
+        estado: 'FIRMADA_GARANTE',
+        modo: 'POST',
+        historial: [{ estado: 'VALIDADA', por: 'dev-empleado', at: '2026-01-01T00:00:00Z' }] as never,
+      })
+      .returning();
+    const { status, json } = await api(E.app, 'dev-empleado', 'GET', `/api/sustituciones/${s!.id}`);
+    expect(status).toBe(200);
+    expect(json.historial[0].estado).toBe('VALIDADA');
   });
 
   it('los tickets llegan sin observaciones ni datos de la empresa', async () => {

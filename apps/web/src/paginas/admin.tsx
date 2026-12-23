@@ -6,7 +6,7 @@ import { useAuth } from '../lib/auth';
 import { fecha } from '../lib/textos';
 import { Pagina } from '../componentes/layout';
 import { catalogoErrores, type ConsumoMesDto } from '@mmx/shared';
-import { Boton, Campo, Mensaje, Tarjeta } from '../componentes/ui';
+import { Boton, Campo, Cargando, Mensaje, Tarjeta } from '../componentes/ui';
 
 const PESTANAS = [
   'Probar lector',
@@ -60,7 +60,7 @@ export function Admin() {
             key={x}
             role="tab"
             aria-selected={p === x}
-            variante={p === x ? 'principal' : 'secundario'}
+            variante={p === x ? 'secundario' : 'contorno'}
             onClick={() => setP(x)}
           >
             {x}
@@ -205,7 +205,10 @@ function Reglas() {
               )}
             </span>
             {tiene('admin') && !f.aprobadaPor && (
-              <Boton onClick={() => void run(() => post(`/api/admin/reglas/${f.id}/aprobar`))}>
+              <Boton
+                variante="secundario"
+                onClick={() => void run(() => post(`/api/admin/reglas/${f.id}/aprobar`))}
+              >
                 Registrar aprobación (MFA)
               </Boton>
             )}
@@ -373,7 +376,7 @@ export function Siweb() {
           Hay que crearlo en Siweb360
         </Boton>
         {res !== null && (
-          <pre className="mt-3 overflow-auto rounded-xl bg-fondo p-3 text-xs">
+          <pre className="mt-3 overflow-auto rounded-xl bg-fondo p-3 text-sm">
             {JSON.stringify(res, null, 2)}
           </pre>
         )}
@@ -393,7 +396,10 @@ export function Siweb() {
                 >
                   Copiar SKU
                 </Boton>
-                <Boton onClick={() => void run(() => post(`/api/admin/mapeo-siweb/tareas/${t.id}/hecha`))}>
+                <Boton
+                  variante="secundario"
+                  onClick={() => void run(() => post(`/api/admin/mapeo-siweb/tareas/${t.id}/hecha`))}
+                >
                   Hecho
                 </Boton>
               </span>
@@ -430,6 +436,75 @@ interface EstadoStockDto {
   pruebaSalidaVigente: boolean;
   outbox: { pendientes: number; fallidos: number; enRevision: number };
   movimientosSinJustificar: number;
+  contactos: { activo: boolean; ultimaPrueba: { at: string } | null };
+}
+
+/** Prueba de contactos de Siweb360 (specs/027): paso previo a encender el alta de veterinarios y clínicas. */
+export function ContactosSiweb({ estado }: { estado: EstadoStockDto['contactos'] | undefined }) {
+  const [confirma, setConfirma] = useState(false);
+  const [r, setR] = useState<{
+    ok: boolean;
+    notasOk: boolean;
+    tipoRelacion: string | null;
+    tiposRelacion: string[] | null;
+  } | null>(null);
+  const { run, aviso } = useAccion();
+  return (
+    <Tarjeta
+      titulo="Veterinarios y clínicas en Siweb360"
+      subtitulo="La prueba crea un contacto llamado TEST-PRESVETCHECK, o reutiliza el que ya haya, y comprueba que se guarda bien."
+    >
+      {estado && (
+        <dl className="mb-3 grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2">
+          <dt className="font-medium">Alta de veterinarios y clínicas</dt>
+          <dd>{estado.activo ? 'Encendida' : 'Apagada: no se envía ninguno a Siweb360'}</dd>
+          <dt className="font-medium">Última prueba superada</dt>
+          <dd>{estado.ultimaPrueba ? fecha(estado.ultimaPrueba.at) : 'Ninguna'}</dd>
+        </dl>
+      )}
+      {estado?.activo && !estado.ultimaPrueba && (
+        <Mensaje tipo="aviso">Falta la prueba de contactos. Hasta hacerla no se envía ninguno.</Mensaje>
+      )}
+      <label className="my-3 flex min-h-11 items-center gap-3">
+        <input
+          type="checkbox"
+          className="h-6 w-6"
+          checked={confirma}
+          onChange={(e) => setConfirma(e.target.checked)}
+        />
+        Entiendo que el contacto de prueba se queda en Siweb360: desde la app no se puede borrar
+      </label>
+      <Boton
+        disabled={!confirma}
+        onClick={() =>
+          void run(
+            async () => setR(await post('/api/admin/siweb/prueba-contactos')),
+            'Prueba de contactos terminada',
+          )
+        }
+      >
+        Probar los contactos
+      </Boton>
+      {r && (
+        <Mensaje tipo={r.ok ? 'ok' : 'error'}>
+          {r.ok
+            ? 'Prueba superada: el contacto queda como proveedor.'
+            : r.tipoRelacion !== 'Proveedor'
+              ? 'El contacto no queda como proveedor. No enciendas el alta y avisa a soporte.'
+              : 'Las notas no se leen igual que se escribieron. No enciendas el alta y avisa a soporte.'}
+          {r.ok && !r.notasOk && ' Siweb360 no devuelve las notas: habrá que revisarlas a mano.'}
+          {r.tiposRelacion?.includes('Cliente') &&
+            ' En su ficha, Siweb360 lo sigue marcando también como cliente.'}
+        </Mensaje>
+      )}
+      {aviso}
+      <p className="mt-3">
+        <Link to="/contactos" className="font-semibold text-marca underline">
+          Abrir veterinarios y clínicas
+        </Link>
+      </p>
+    </Tarjeta>
+  );
 }
 
 /** Escritura de stock en Siweb360 (specs/011): estado y prueba de escritura previa a encenderla. */
@@ -523,7 +598,11 @@ function StockSiweb() {
             onChange={(ev) => setConfirmacion(ev.target.value)}
             required
           />
-          <Boton type="submit" disabled={!sku.trim().startsWith('TEST-') || confirmacion !== 'SI'}>
+          <Boton
+            type="submit"
+            variante="secundario"
+            disabled={!sku.trim().startsWith('TEST-') || confirmacion !== 'SI'}
+          >
             Hacer la prueba
           </Boton>
         </form>
@@ -542,6 +621,7 @@ function StockSiweb() {
         )}
         {aviso}
       </Tarjeta>
+      <ContactosSiweb estado={e?.contactos} />
     </div>
   );
 }
@@ -594,7 +674,7 @@ function VincularProveedor({ distribuidorId }: { distribuidorId: string }) {
     <div className="mt-1 flex flex-wrap items-center gap-2">
       <select
         aria-label="Proveedor de Siweb360"
-        className="min-h-11 rounded-xl border-2 border-marca px-2"
+        className="min-h-11 rounded-lg border-2 border-marca px-2"
         value={contactId}
         onChange={(e) => {
           setContactId(e.target.value);
@@ -608,7 +688,7 @@ function VincularProveedor({ distribuidorId }: { distribuidorId: string }) {
           </option>
         ))}
       </select>
-      <Boton disabled={!contactId} onClick={() => void vincular(false)}>
+      <Boton variante="secundario" disabled={!contactId} onClick={() => void vincular(false)}>
         Vincular proveedor
       </Boton>
       {pideConfirmar && (
@@ -665,7 +745,7 @@ export function Outbox() {
             )}
             {o.status === 'needs_reconciliation' && (
               <>
-                <p className="text-sm text-texto-muted">
+                <p className="text-sm text-texto-atenuado">
                   {o.proximaComprobacion
                     ? `Se volverá a comprobar en Siweb360 el ${fecha(o.proximaComprobacion)}.`
                     : 'Ya no se comprueba solo: decide tú.'}
@@ -681,6 +761,7 @@ export function Outbox() {
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Boton
+                    variante="secundario"
                     onClick={() =>
                       void run(() =>
                         post(`/api/admin/outbox/${o.id}/resolver`, {
@@ -774,7 +855,7 @@ function ConsumoAsistente() {
   });
   const { run, aviso } = useAccion();
   const [limite, setLimite] = useState('');
-  if (q.isLoading) return <Mensaje tipo="info">Cargando…</Mensaje>;
+  if (q.isLoading) return <Cargando />;
   if (!q.data)
     return (
       <Mensaje tipo="error">
@@ -800,7 +881,7 @@ function ConsumoAsistente() {
           aria-valuenow={Math.min(100, a.porcentaje)}
           aria-label="Consumo del mes"
         >
-          <div className="h-4 w-full overflow-hidden rounded-full bg-slate-200">
+          <div className="h-4 w-full overflow-hidden rounded-full bg-fondo-secundario">
             <div
               className={`h-4 ${a.estado === 'normal' ? 'bg-marca' : a.estado === 'aviso' ? 'bg-sustituir' : 'bg-noconforme'}`}
               style={{ width: `${Math.min(100, a.porcentaje)}%` }}
@@ -813,7 +894,7 @@ function ConsumoAsistente() {
           {a.costeEstimadoEur !== null && <> · coste estimado {a.costeEstimadoEur} €</>}
         </p>
         {a.ampliadoPor && (
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-texto-atenuado">
             Límite ampliado por {a.ampliadoPor}
             {a.ampliadoAt ? ` el ${fecha(a.ampliadoAt)}` : ''}.
           </p>
@@ -844,10 +925,10 @@ function ConsumoAsistente() {
       </Tarjeta>
       {q.data.historico.length > 0 && (
         <Tarjeta titulo="Meses anteriores">
-          <table className="w-full text-sm">
+          <table className="tabla">
             <thead>
-              <tr className="text-left">
-                <th className="py-1">Mes</th>
+              <tr>
+                <th>Mes</th>
                 <th>Tokens</th>
                 <th>Preguntas</th>
                 <th>Límite</th>
@@ -856,8 +937,8 @@ function ConsumoAsistente() {
             </thead>
             <tbody>
               {q.data.historico.map((m) => (
-                <tr key={m.mes} className="border-t">
-                  <td className="py-1">{m.mes}</td>
+                <tr key={m.mes}>
+                  <td>{m.mes}</td>
                   <td>{num(m.tokensEntrada + m.tokensSalida)}</td>
                   <td>{num(m.preguntas)}</td>
                   <td>{num(m.limiteEfectivo)}</td>

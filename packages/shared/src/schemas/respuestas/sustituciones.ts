@@ -36,7 +36,8 @@ export const SustitucionRespuesta = z.object({
   rechazo: z.object({ actor: Autor, motivo: TextoLibre, fechaHora: FechaHora }).nullable(),
   historial: z.array(
     z.object({
-      estado: EstadoSustitucion,
+      /** Texto y no la lista: las filas antiguas guardan estados que ya no existen, como `VALIDADA`. */
+      estado: TextoPublico,
       accion: TextoPublico.optional(),
       por: Autor,
       at: FechaHora,

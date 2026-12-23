@@ -53,7 +53,7 @@ Con `pnpm demo` y el usuario de prueba «Empleada»:
 
 En `packages/reports/test/trazabilidad.int.test.ts`: 50.000 movimientos inventados repartidos en 5 años y 500 medicamentos; 20 búsquedas y 20
 recorridos, y otros 20 del medicamento completo con más movimientos (6.500, en 100 lotes). Se acepta si el percentil 95 de cada grupo baja de 3 segundos. Se ejecuta sin otros procesos pesados en
-marcha. Lo que tarda la página en mostrar 6.000 movimientos se mide en `apps/web/e2e/trazabilidad.spec.ts`.
+marcha. Lo que tarda la página en mostrar 6.000 movimientos se mide en `apps/web/e2e/trazabilidad.spec.ts`, con la aplicación compilada.
 
 ## Prueba con personas (SC-001, SC-002, SC-007)
 

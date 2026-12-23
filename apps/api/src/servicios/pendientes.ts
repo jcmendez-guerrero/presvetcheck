@@ -12,6 +12,7 @@ import { DomainError, type DiscrepanciaDto, type EquivalenciaIndicacion } from '
 import { ahoraDe, type AppDeps } from '../deps';
 import type { ContextoPeticion } from './recetas';
 import { ConciliacionService } from './conciliacion';
+import { ContactosApp } from './contactos';
 
 const DIA = 24 * 3600 * 1000;
 
@@ -57,6 +58,8 @@ export class PendientesService {
         };
       }),
       discrepancias: discrepancias as DiscrepanciaDto[],
+      // Veterinarios y clínicas por revisar (specs/027): solo el número; se ven en su página.
+      contactos: await new ContactosApp(this.d).totalPendientes(),
       // Retiradas sin dar de baja en Siweb360 pasado el plazo de vinculación (specs/018).
       retiradasSiweb: (
         await lineasRetiradaPendientes(this.d.db, ahoraDe(this.d), this.d.config.WITHDRAWAL_LINK_WINDOW_DAYS)

@@ -9,6 +9,7 @@ import {
   TipoReceta,
 } from '../../enums';
 import { FechaHora } from '../../privacidad';
+import { AvisoContacto } from '../contactos';
 import { RecetaConfirmada } from '../receta';
 import { Autor, FechaPublica, IdPublico, IncidenciaDto, TextoLibre, TextoPublico } from './comun';
 import { RecuentoConciliacion, SalidasConciliadas } from './conciliacion';
@@ -201,10 +202,15 @@ export const RecetaCreada = z.object({ id: IdPublico, aviso: TextoPublico.nullab
 
 export const PaginasAdjuntadas = z.object({ paginas: z.array(z.number()) });
 
-export const ConfirmacionGuardada = z.object({ correcciones: z.number() });
+export const ConfirmacionGuardada = z.object({
+  correcciones: z.number(),
+  /** Diferencias con la ficha del veterinario o de la clínica (specs/027). */
+  avisos: z.array(AvisoContacto),
+});
 
 export const RegistroCompletado = z.object({
   cambios: z.number(),
+  avisos: z.array(AvisoContacto),
   conciliacion: RecuentoConciliacion.extend({ salidas: SalidasConciliadas }),
 });
 

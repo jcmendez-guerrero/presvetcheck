@@ -1,9 +1,12 @@
-import { and, eq, inArray, isNull, lt, notExists, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt, ne, notExists, or, sql } from 'drizzle-orm';
 import {
   accesoApi,
   appendAudit,
   asistenteConversacion,
   asistenteIntercambio,
+  clinica,
+  contactoConciliacion,
+  contactoDiferencia,
   discrepancia,
   dispensacion,
   entradaImportada,
@@ -12,6 +15,7 @@ import {
   importacion,
   salidaImportada,
   outbox,
+  OPERACION_CONTACTO,
   pedidoPendiente,
   propietario,
   receta,
@@ -22,6 +26,8 @@ import {
   recepcionLinea,
   reportRun,
   sustitucion,
+  veterinario,
+  veterinarioClinica,
 } from '@mmx/db';
 import type { Contexto } from '../contexto';
 
@@ -29,9 +35,10 @@ import type { Contexto } from '../contexto';
  * Retención (SPEC §9.2, job mensual `retention-sweep`; DUDA-24 resuelta): pasados 5 años los datos SE
  * ELIMINAN — dispensaciones (registro de salidas), recetas con sus líneas, imágenes y sustituciones,
  * propietarios, recepciones (registro de entradas), retiradas con sus movimientos de Siweb360 vinculados,
- * pedidos, outbox cerrado, discrepancias resueltas y reportes. Las conversaciones del asistente de consultas
- * se eliminan al año (FR-023a), antes y por separado; el rastro de acceso a la API, al año, y las respuestas
- * guardadas para repeticiones, a los 30 días (specs/028).
+ * veterinarios y clínicas que ya no usa ninguna receta (specs/027), pedidos, outbox cerrado, discrepancias
+ * resueltas y reportes. Las conversaciones del asistente de consultas se eliminan al año (FR-023a), antes y por
+ * separado; el rastro de acceso a la API, al año, y las respuestas guardadas para repeticiones, a los 30 días
+ * (specs/028).
  * El borrado en las tablas de solo inserción solo lo admite la base de datos con la marca de
  * purga de la sesión y para filas de más de 5 años (migraciones 0004 y 0027). El rastro de auditoría no contiene
  * datos personales y se conserva. Nunca se borra con menos de 5 años, aunque se pida.
@@ -126,6 +133,43 @@ export async function retentionSweep(ctx: Contexto, args: Record<string, string>
       await tx.delete(receta).where(inArray(receta.id, recetas));
     }
 
+    // 2b. Veterinarios y clínicas (specs/027) que ya no usa ninguna receta, con sus diferencias y envíos.
+    const diaLimite = limite.toISOString().slice(0, 10);
+    await tx.delete(veterinarioClinica).where(lt(veterinarioClinica.hasta, diaLimite));
+    await tx
+      .delete(contactoDiferencia)
+      .where(and(ne(contactoDiferencia.estado, 'abierta'), lt(contactoDiferencia.resueltaAt, limite)));
+    await tx.delete(contactoConciliacion).where(lt(contactoConciliacion.inicio, limite));
+    const conReceta = tx
+      .select({ x: sql`1` })
+      .from(receta)
+      .where(eq(receta.veterinarioId, veterinario.id));
+    const vets = await tx
+      .delete(veterinario)
+      .where(and(lt(veterinario.createdAt, limite), notExists(conReceta)))
+      .returning({ id: veterinario.id });
+    const enUso = tx
+      .select({ x: sql`1` })
+      .from(veterinarioClinica)
+      .where(eq(veterinarioClinica.clinicaId, clinica.id));
+    // La clínica propuesta en una diferencia sin resolver de un veterinario que sigue guardado.
+    const propuesta = tx
+      .select({ x: sql`1` })
+      .from(contactoDiferencia)
+      .innerJoin(veterinario, eq(veterinario.id, contactoDiferencia.entidadId))
+      .where(and(eq(contactoDiferencia.clinicaId, clinica.id), eq(contactoDiferencia.estado, 'abierta')));
+    const clinicas = await tx
+      .delete(clinica)
+      .where(and(lt(clinica.createdAt, limite), notExists(enUso), notExists(propuesta)))
+      .returning({ id: clinica.id });
+    const contactos = [...vets, ...clinicas].map((x) => x.id);
+    if (contactos.length) {
+      await tx.delete(contactoDiferencia).where(inArray(contactoDiferencia.entidadId, contactos));
+      await tx
+        .delete(outbox)
+        .where(and(eq(outbox.operation, OPERACION_CONTACTO), inArray(outbox.entidadId, contactos)));
+    }
+
     // 3. Propietarios antiguos ya sin dispensaciones ni recetas.
     const usadoD = tx
       .select({ x: sql`1` })
@@ -177,7 +221,15 @@ export async function retentionSweep(ctx: Contexto, args: Record<string, string>
       .where(and(lt(pedidoPendiente.createdAt, limite), isNull(pedidoPendiente.recetaLineaId)));
     await tx
       .delete(outbox)
-      .where(and(lt(outbox.createdAt, limite), inArray(outbox.status, ['sent', 'failed'])));
+      .where(
+        and(
+          lt(outbox.createdAt, limite),
+          or(
+            inArray(outbox.status, ['sent', 'failed']),
+            and(eq(outbox.operation, OPERACION_CONTACTO), ne(outbox.status, 'pending')),
+          ),
+        ),
+      );
     await tx.delete(discrepancia).where(lt(discrepancia.createdAt, limite));
     const reps = await tx
       .delete(reportRun)
@@ -196,6 +248,8 @@ export async function retentionSweep(ctx: Contexto, args: Record<string, string>
       movimientosRetirada: retiradas.movimientos,
       recetas: recetas.length,
       propietarios: props.length,
+      veterinarios: vets.length,
+      clinicas: clinicas.length,
       recepciones: recs.length,
       reportes: reps.length,
       importadas: entImp.length + salImp.length,

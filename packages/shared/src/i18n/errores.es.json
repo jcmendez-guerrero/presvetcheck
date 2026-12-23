@@ -71,5 +71,8 @@
   "IDEMPOTENCIA_DISTINTA": "Esa clave ya se usó con otros datos.",
   "DATO_PERSONAL_NO_ADMITIDO": "No se admiten datos personales en este campo.",
   "VERSION_OBLIGATORIA": "Falta indicar qué versión del registro se modifica (cabecera If-Match).",
-  "LIMITE_PETICIONES": "Demasiadas peticiones seguidas. Espera un momento y vuelve a intentarlo."
+  "LIMITE_PETICIONES": "Demasiadas peticiones seguidas. Espera un momento y vuelve a intentarlo.",
+  "CONTACTO_YA_RELACIONADO": "Ese contacto de Siweb360 ya corresponde a otro veterinario o a otra clínica.",
+  "CONTACTO_INCOMPLETO": "Faltan datos para registrarlo en Siweb360. Complétalos primero.",
+  "SIWEB_CONTACTOS_DESACTIVADO": "El registro de veterinarios y clínicas en Siweb360 está desactivado."
 }

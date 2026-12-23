@@ -68,6 +68,8 @@ export const PendientesRespuesta = z.object({
     }),
   ),
   discrepancias: z.array(DiscrepanciaDto),
+  /** Veterinarios y clínicas por revisar (specs/027): solo el número. */
+  contactos: z.number(),
   retiradasSiweb: z.array(
     z.object({
       lineaId: IdPublico,

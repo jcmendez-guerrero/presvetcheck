@@ -76,6 +76,17 @@ function sinMarcar(
 }
 
 describe('operaciones abiertas a programas', () => {
+  it('los datos de veterinarios y clínicas (specs/027) y el análisis (specs/026) también están marcados', () => {
+    const rutas = E.app.rutasApi.filter((r) => /^\/api\/(contactos|veterinarios|analisis)\b/.test(r.url));
+    expect(rutas.length).toBeGreaterThan(10);
+    const fallos = rutas.flatMap((r) =>
+      Object.values((r.schema?.response ?? {}) as Record<string, z.core.$ZodType>).flatMap((s) =>
+        sinMarcar(s, `${r.metodo} ${r.url}`, () => {}),
+      ),
+    );
+    expect(fallos).toEqual([]);
+  });
+
   it('todo texto está marcado, no hay tipos libres y quien aparece como autor es personal', () => {
     const fallos: string[] = [];
     let vistas = 0;

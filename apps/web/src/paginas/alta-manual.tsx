@@ -79,12 +79,12 @@ export function AltaManual() {
             <Etiqueta texto="Motivo del alta manual" />
             <textarea
               data-testid="alta-motivo"
-              className="min-h-20 rounded-lg border border-borde bg-superficie px-3 py-2"
+              className="min-h-20 rounded-lg border border-borde-campo bg-superficie px-3 py-2"
               value={motivo}
               onChange={(e) => setMotivo(e.target.value)}
               placeholder="Por ejemplo: se dispensó con la aplicación caída"
             />
-            <span className="text-xs text-texto-muted">
+            <span className="text-sm text-texto-atenuado">
               Al menos 15 caracteres. No escribas nombres ni teléfonos.
             </span>
           </label>

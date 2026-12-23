@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { sql } from 'drizzle-orm';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { findUp, loadRules } from '@mmx/shared/node';
-import { createDb, runMigrations, type DbHandle } from '../src/client';
+import { MIGRATIONS_DIR, createDb, runMigrations, type DbHandle } from '../src/client';
 import { movimientoJustificacion, siwebMovimiento } from '../src/schema';
 import { seed } from '../src/seed';
 import { estadosLineasRetirada, lineasRetiradaPendientes } from '../src/retiradas';
@@ -377,5 +378,58 @@ describe('PostgreSQL 16', () => {
     });
     expect(await lotes('2026-12-17T10:00:00Z')).toEqual([]);
     expect(await estado('2026-12-17T10:00:00Z')).toBe('vinculada');
+  });
+
+  it('0028: se aplica sobre fichas antiguas y sus índices no dejan duplicar', async () => {
+    const filas = (r: unknown) => r as Array<{ id: string }>;
+    // Mismo número y colegio escritos de otra forma: la clave queda nula y la migración no falla.
+    const vet = filas(
+      await h.db.execute(sql`insert into veterinario (id, nombre, num_colegiado, colegio)
+        values (gen_random_uuid(), 'Ana Prueba', '28/9001', 'Madrid'),
+          (gen_random_uuid(), 'Ana Prueba', '28/9001', 'MADRID ') returning id`),
+    )[0]!.id;
+    const migracion = readFileSync(resolve(MIGRATIONS_DIR, '0028_contactos_veterinarios.sql'), 'utf8').split(
+      '--> statement-breakpoint',
+    );
+    for (const s of migracion) await h.db.execute(sql.raw(s));
+    const [ficha] = (await h.db.execute(
+      sql`select clave, siweb_estado from veterinario where id = ${vet}`,
+    )) as unknown as unknown[];
+    expect(ficha).toEqual({ clave: null, siweb_estado: 'sin_registrar' });
+
+    const cli = filas(
+      await h.db.execute(
+        sql`insert into clinica (id, nombre, nombre_clave) values (gen_random_uuid(), 'A', 'a') returning id`,
+      ),
+    )[0]!.id;
+    const relacion = (hasta: string | null) =>
+      h.db
+        .execute(sql`insert into veterinario_clinica (id, veterinario_id, clinica_id, desde, hasta, origen, creada_por)
+        values (gen_random_uuid(), ${vet}, ${cli}, '2026-01-01', ${hasta}, 'receta', 'u')`);
+    await relacion('2026-02-01');
+    await relacion(null);
+    await expect(relacion(null)).rejects.toThrow();
+
+    const diferencia = (estado: string, clave = 'b') =>
+      h.db.execute(sql`insert into contacto_diferencia
+        (id, entidad, entidad_id, campo, valor_nuevo, valor_clave, origen, estado)
+        values (gen_random_uuid(), 'veterinario', ${vet}, 'clinica', 'B', ${clave}, 'receta', ${estado})`);
+    await diferencia('resuelta');
+    await diferencia('abierta');
+    await diferencia('abierta', 'c');
+    await expect(diferencia('abierta')).rejects.toThrow();
+
+    const conciliacion = (estado: string) =>
+      h.db.execute(sql`insert into contacto_conciliacion (id, origen, iniciada_por, inicio, estado)
+        values (gen_random_uuid(), 'manual', 'u', now(), ${estado})`);
+    await conciliacion('completa');
+    await conciliacion('en_curso');
+    await expect(conciliacion('en_curso')).rejects.toThrow();
+
+    // La aplicación puede leerlas y escribirlas por los permisos predeterminados de la 0010.
+    const priv = await h.db.execute(sql`select bool_and(has_table_privilege('mmx_app', t, p)) as ok
+      from unnest(array['clinica', 'veterinario_clinica', 'contacto_diferencia', 'contacto_conciliacion']) t,
+        unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) p`);
+    expect((priv as unknown as { ok: boolean }[])[0]!.ok).toBe(true);
   });
 });

@@ -80,6 +80,10 @@ export const CODIGOS_ERROR = [
   'DATO_PERSONAL_NO_ADMITIDO',
   'VERSION_OBLIGATORIA',
   'LIMITE_PETICIONES',
+  // Veterinarios y clínicas en Siweb360 (specs/027)
+  'CONTACTO_YA_RELACIONADO',
+  'CONTACTO_INCOMPLETO',
+  'SIWEB_CONTACTOS_DESACTIVADO',
 ] as const;
 export type CodigoError = (typeof CODIGOS_ERROR)[number];
 

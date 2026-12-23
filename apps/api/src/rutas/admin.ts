@@ -10,16 +10,20 @@ import {
   reglaVersion,
   siwebTarea,
   siwebVariantMap,
+  sinContactos,
   sustitucionExclusion,
 } from '@mmx/db';
-import { DomainError, LimiteConsumoBody, PruebaEscrituraBody } from '@mmx/shared';
+import { DomainError, LimiteConsumoBody, PruebaEscrituraBody, TextoPublico } from '@mmx/shared';
 import {
+  ACCION_PRUEBA_CONTACTOS,
   ACCION_PRUEBA_ESCRITURA,
   ejecutarSpike,
   esPruebaVigente,
   OPERACION_ACTUALIZAR_COSTE_PROVEEDOR,
   OPERACION_ANADIR_CODIGO_BARRAS,
   movimientosSinJustificar,
+  probarContactos,
+  ultimaPruebaContactos,
   ultimaPruebaEscritura,
   vincularProveedorSiweb,
 } from '@mmx/siweb';
@@ -626,7 +630,7 @@ export async function rutasAdmin(app: App, d: AppDeps) {
       const cuenta = await d.db
         .select({ status: outbox.status, n: sql<number>`count(*)::int` })
         .from(outbox)
-        .where(inArray(outbox.status, ['pending', 'failed', 'needs_reconciliation']))
+        .where(and(inArray(outbox.status, ['pending', 'failed', 'needs_reconciliation']), sinContactos))
         .groupBy(outbox.status);
       const n = (st: string) => cuenta.find((c) => c.status === st)?.n ?? 0;
       return {
@@ -637,6 +641,10 @@ export async function rutasAdmin(app: App, d: AppDeps) {
         pruebaEscrituraVigente: esPruebaVigente(ultima, ahoraDe(d)),
         ultimaPruebaSalida: ultimaSalida,
         pruebaSalidaVigente: esPruebaVigente(ultimaSalida, ahoraDe(d)),
+        contactos: {
+          activo: d.config.SIWEB_CONTACTS_WRITE,
+          ultimaPrueba: await ultimaPruebaContactos(d.db),
+        },
         outbox: { pendientes: n('pending'), fallidos: n('failed'), enRevision: n('needs_reconciliation') },
         movimientosSinJustificar: d.config.ENTRY_CUTOVER_DATE
           ? (await movimientosSinJustificar(d.db, { corte: d.config.ENTRY_CUTOVER_DATE })).length
@@ -698,6 +706,43 @@ export async function rutasAdmin(app: App, d: AppDeps) {
         : { ok: false, motivo: r.motivo, sku };
       await registrar(resumen);
       return resumen;
+    },
+  );
+
+  app.post(
+    '/api/admin/siweb/prueba-contactos',
+    {
+      preHandler: admin,
+      schema: {
+        tags: ['admin'],
+        summary: 'Prueba de contactos (specs/027): crea o reutiliza un único TEST-PRESVETCHECK y lo relee',
+        response: {
+          200: z.object({
+            ok: z.boolean(),
+            contactId: z.number(),
+            creado: z.boolean(),
+            notasOk: z.boolean(),
+            tipoRelacion: TextoPublico.nullable(),
+            tiposRelacion: z.array(TextoPublico).nullable(),
+            legibles: z.array(TextoPublico),
+          }),
+        },
+      },
+    },
+    async (req) => {
+      const client = siweb().client;
+      if (!client) throw new DomainError('SIWEB_NO_DISPONIBLE', 'Siweb360 no está configurado');
+      const r = await conSiweb(() => probarContactos(client, ahoraDe(d)));
+      await d.db.transaction((tx) =>
+        appendAudit(tx, {
+          actor: ctx(req).usuario.id,
+          accion: ACCION_PRUEBA_CONTACTOS,
+          entidad: 'siweb',
+          entidadId: String(r.contactId),
+          despues: r,
+        }),
+      );
+      return r;
     },
   );
 

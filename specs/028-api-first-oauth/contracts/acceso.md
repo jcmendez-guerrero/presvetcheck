@@ -1,16 +1,16 @@
 # Contrato: qué se abre a agentes y servicios
 
-Clasificación de las 129 operaciones de `apps/api/openapi.json` a 2026-12-22, comprobada contra ese fichero: cada una está
+Clasificación de las 144 operaciones de `apps/api/openapi.json` a 2026-12-23, comprobada contra ese fichero: cada una está
 en un grupo y solo en uno. Es la fuente de `apps/api/src/acceso.ts`; una operación nueva queda cerrada hasta que se añada.
 
-| Grupo                                            | Operaciones                         |
-| ------------------------------------------------ | ----------------------------------- |
-| Abiertas para leer                               | 22 (más 2 nuevas)                   |
-| Abiertas para escribir                           | 11                                  |
-| Reservadas a personas                            | 88 (más 2 nuevas de administración) |
-| Solo identidad, cualquier perfil (`GET /api/me`) | 1                                   |
-| Públicas                                         | 3                                   |
-| Con el código del QR del móvil                   | 4                                   |
+| Grupo                                            | Operaciones                          |
+| ------------------------------------------------ | ------------------------------------ |
+| Abiertas para leer                               | 22 (más 2 nuevas)                    |
+| Abiertas para escribir                           | 11                                   |
+| Reservadas a personas                            | 103 (más 2 nuevas de administración) |
+| Solo identidad, cualquier perfil (`GET /api/me`) | 1                                    |
+| Públicas                                         | 3                                    |
+| Con el código del QR del móvil                   | 4                                    |
 
 ## Abiertas para leer: `{área}:leer`
 
@@ -104,6 +104,7 @@ agente necesita además el rol que ya exige la ruta a su persona.
 - `GET /api/admin/cimavet`
 - `GET /api/admin/tareas-siweb`
 - `GET /api/admin/productos-sin-sku`
+- `POST /api/admin/siweb/prueba-contactos`
 
 ### Importaciones, registros en tabla e informes (la lectura va por `GET /api/movimientos`)
 
@@ -121,6 +122,23 @@ agente necesita además el rol que ya exige la ruta a su persona.
 - `GET /api/reportes`
 - `GET /api/reportes/{id}/descargar`
 - `POST /api/reportes/{tipo}/generar`
+
+### Veterinarios, clínicas y análisis (datos del veterinario prescriptor, y cifras pensadas para la responsable)
+
+- `POST /api/veterinarios/conocido`
+- `POST /api/contactos/buscar`
+- `GET /api/contactos/{id}/datos`
+- `GET /api/contactos/pendientes`
+- `GET /api/contactos/{entidad}/{id}/candidatos`
+- `POST /api/contactos/{entidad}/{id}/resolver`
+- `PUT /api/contactos/{entidad}/{id}`
+- `POST /api/contactos/diferencias/{id}/resolver`
+- `POST /api/contactos/conciliar`
+- `GET /api/contactos/conciliaciones`
+- `GET /api/analisis/actividad`
+- `GET /api/analisis/movimientos`
+- `GET /api/analisis/localidades`
+- `GET /api/analisis/descarga`
 
 ### Asistente y emparejamiento del móvil
 

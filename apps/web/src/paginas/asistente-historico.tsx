@@ -70,18 +70,17 @@ export function AsistenteHistorico() {
   const paginas = Math.max(1, Math.ceil((lista.data?.total ?? 0) / TAMANO));
 
   return (
-    <Pagina titulo="Consultas al asistente">
-      <p className="text-texto-muted dark:text-slate-300">
-        {veTodo ? 'Las consultas de todo el equipo.' : 'Tus consultas.'} Se eliminan al año. Las valoradas
-        como «incorrecta» ayudan a mejorar la documentación.
-      </p>
+    <Pagina
+      titulo="Consultas al asistente"
+      descripcion={`${veTodo ? 'Las consultas de todo el equipo.' : 'Tus consultas.'} Se eliminan al año. Las valoradas como «incorrecta» ayudan a mejorar la documentación.`}
+    >
       <Tarjeta titulo="Filtros">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <label className="flex flex-col gap-1 text-sm font-medium text-texto">
             Desde
             <input
               type="date"
-              className="min-h-11 rounded-lg border border-borde bg-superficie px-2 text-texto"
+              className="min-h-11 rounded-lg border border-borde-campo bg-superficie px-2 text-texto"
               value={f.desde}
               onChange={(e) => cambiar('desde', e.target.value)}
             />
@@ -90,7 +89,7 @@ export function AsistenteHistorico() {
             Hasta
             <input
               type="date"
-              className="min-h-11 rounded-lg border border-borde bg-superficie px-2 text-texto"
+              className="min-h-11 rounded-lg border border-borde-campo bg-superficie px-2 text-texto"
               value={f.hasta}
               onChange={(e) => cambiar('hasta', e.target.value)}
             />
@@ -98,7 +97,7 @@ export function AsistenteHistorico() {
           <label className="flex flex-col gap-1 text-sm font-medium text-texto">
             Valoración
             <select
-              className="min-h-11 rounded-lg border border-borde bg-superficie px-2 text-texto"
+              className="min-h-11 rounded-lg border border-borde-campo bg-superficie px-2 text-texto"
               value={f.valoracion}
               onChange={(e) => cambiar('valoracion', e.target.value)}
             >
@@ -111,7 +110,7 @@ export function AsistenteHistorico() {
           <label className="flex flex-col gap-1 text-sm font-medium text-texto">
             Con receta
             <select
-              className="min-h-11 rounded-lg border border-borde bg-superficie px-2 text-texto"
+              className="min-h-11 rounded-lg border border-borde-campo bg-superficie px-2 text-texto"
               value={f.conReceta}
               onChange={(e) => cambiar('conReceta', e.target.value)}
             >
@@ -124,7 +123,7 @@ export function AsistenteHistorico() {
             <label className="flex flex-col gap-1 text-sm font-medium text-texto">
               Persona
               <select
-                className="min-h-11 rounded-lg border border-borde bg-superficie px-2 text-texto"
+                className="min-h-11 rounded-lg border border-borde-campo bg-superficie px-2 text-texto"
                 value={f.usuario}
                 onChange={(e) => cambiar('usuario', e.target.value)}
               >
@@ -152,10 +151,7 @@ export function AsistenteHistorico() {
       {lista.data && lista.data.items.length > 0 && (
         <ul className="flex flex-col gap-2" data-testid="asistente-lista">
           {lista.data.items.map((i) => (
-            <li
-              key={i.id}
-              className="rounded-xl bg-superficie p-3.5 border border-slate-200/90 dark:border-white/10 dark:shadow-md text-texto"
-            >
+            <li key={i.id} className="rounded-xl bg-superficie p-3.5 border border-borde text-texto">
               <button
                 type="button"
                 className="flex min-h-11 w-full flex-wrap items-center gap-x-4 gap-y-1 text-left text-texto cursor-pointer"
@@ -164,11 +160,11 @@ export function AsistenteHistorico() {
               >
                 <span className="font-semibold text-texto">{fechaHora(i.createdAt)}</span>
                 <span className="text-texto">{i.usuario.nombre}</span>
-                <span className="rounded-full bg-fondo-secundario px-2.5 py-0.5 text-xs font-medium text-texto-muted dark:text-slate-300">
+                <span className="rounded-full bg-fondo-secundario px-2.5 py-0.5 text-xs font-medium text-texto-atenuado">
                   {CONTEXTO[i.contexto.tipo]}
                 </span>
                 <span className="flex-1 truncate text-texto">{i.primeraPregunta ?? '(sin preguntas)'}</span>
-                <span className="text-sm text-texto-muted dark:text-slate-400">{i.intercambios} resp.</span>
+                <span className="text-sm text-texto-atenuado">{i.intercambios} resp.</span>
                 {i.incorrectas > 0 && (
                   <span className="rounded-full bg-noconforme-bg px-2 text-sm font-semibold text-noconforme">
                     {i.incorrectas} incorrecta(s)
@@ -176,11 +172,11 @@ export function AsistenteHistorico() {
                 )}
               </button>
               {abierta === i.id && (
-                <div className="mt-3 space-y-4 border-t border-slate-100 dark:border-white/10 pt-3">
+                <div className="mt-3 space-y-4 border-t border-borde pt-3">
                   {detalle.isLoading && <Cargando />}
                   {detalle.data?.intercambios.map((x) => (
                     <div key={x.id} className="space-y-2">
-                      <p className="rounded-2xl bg-marca px-3.5 py-2 text-white dark:text-mmx-noche font-medium">
+                      <p className="rounded-xl bg-secundario px-3.5 py-2 text-texto font-medium">
                         {x.pregunta}
                       </p>
                       {x.estado === 'respondida' ? (
@@ -194,13 +190,13 @@ export function AsistenteHistorico() {
                           ).
                         </p>
                       )}
-                      <p className="text-xs text-texto-muted dark:text-slate-400">
+                      <p className="text-sm text-texto-atenuado">
                         Reglas <span className="break-all">{x.reglaVersion}</span> · Fuentes{' '}
                         <span className="break-all">{x.fuentesVersion}</span> · {fechaHora(x.createdAt)}
                       </p>
                       {x.valoracion && (
                         <p
-                          className={`rounded-lg p-2 text-sm ${x.valoracion.valor === 'incorrecta' ? 'bg-noconforme-bg text-noconforme dark:bg-noconforme-bg/40' : 'bg-dispensar-bg text-dispensar dark:bg-dispensar-bg/40'}`}
+                          className={`rounded-lg p-2 text-sm ${x.valoracion.valor === 'incorrecta' ? 'bg-noconforme-bg text-noconforme' : 'bg-dispensar-bg text-dispensar'}`}
                         >
                           Valoración:{' '}
                           <strong>{x.valoracion.valor === 'incorrecta' ? 'incorrecta' : 'útil'}</strong>

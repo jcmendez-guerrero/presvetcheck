@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link2 } from 'lucide-react';
 import { ApiError, post, put } from '../lib/api';
 import { CN } from '../lib/textos';
-import { Boton, Campo, Mensaje } from './ui';
+import { Boton, Campo, Cargando, Mensaje } from './ui';
 
 interface Variante {
   id: number;
@@ -94,7 +94,7 @@ export function RelacionarSiweb({
     return (
       <div
         data-testid="relacion-siweb"
-        className="mt-2 flex flex-col gap-2 rounded-lg bg-white p-3 text-sm ring-1 ring-dispensar"
+        className="mt-2 flex flex-col gap-2 rounded-lg bg-superficie p-3 text-sm ring-1 ring-dispensar"
       >
         <p className="font-semibold text-dispensar">
           Relacionado: {CN} {cn} → SKU {hecho.variante.sku ?? '—'} ({nombreDe(hecho.variante)}). Se vuelve a
@@ -118,7 +118,11 @@ export function RelacionarSiweb({
               value={prefijo || tarea.sugerido}
               onChange={(e) => setPrefijo(e.target.value)}
             />
-            <Boton disabled={ocupado} onClick={() => void pedirRenombrado(prefijo || tarea.sugerido)}>
+            <Boton
+              variante="secundario"
+              disabled={ocupado}
+              onClick={() => void pedirRenombrado(prefijo || tarea.sugerido)}
+            >
               Confirmar prefijo
             </Boton>
           </div>
@@ -136,7 +140,7 @@ export function RelacionarSiweb({
   return (
     <div
       data-testid="relacionar-siweb"
-      className="mt-2 flex flex-col gap-2 rounded-lg bg-white p-3 text-sm ring-1 ring-sustituir"
+      className="mt-2 flex flex-col gap-2 rounded-lg bg-superficie p-3 text-sm ring-1 ring-sustituir"
     >
       <p className="font-semibold">
         <Link2 aria-hidden className="mr-1 inline h-4 w-4" />
@@ -147,9 +151,7 @@ export function RelacionarSiweb({
             : `${CN} ${cn}.`}{' '}
         Indica el producto de Siweb360 que vas a dispensar y quedará relacionado para las próximas veces.
       </p>
-      {cand.isFetching && (
-        <p className="animate-pulse text-slate-600">Buscando productos parecidos en Siweb360…</p>
-      )}
+      {cand.isFetching && <Cargando texto="Buscando productos parecidos en Siweb360…" />}
       {candidatos.length > 0 && (
         <ul className="flex flex-col gap-1">
           {candidatos.map((v) => (
@@ -157,7 +159,7 @@ export function RelacionarSiweb({
               <span>
                 {nombreDe(v)}
                 <br />
-                <span className="text-slate-600">SKU {v.sku ?? '—'}</span>
+                <span className="text-texto-atenuado">SKU {v.sku ?? '—'}</span>
               </span>
               <Boton
                 variante="secundario"

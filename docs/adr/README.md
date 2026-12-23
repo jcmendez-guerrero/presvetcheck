@@ -22,4 +22,5 @@ Una ADR por fichero, a partir de la tabla de SPEC §1.
 - [ADR-18 · Activar la escritura de entradas con el historial de movimientos de Siweb360](./0018-conciliacion-movimientos-siweb.md)
 - [ADR-19 · Escribir en Siweb360 la salida de las retiradas de medicamentos](./0019-escritura-salidas-retirada.md)
 - [ADR-20 · Los «otros productos» de una recepción también actualizan Siweb360](./0020-productos-no-medicamento-en-siweb.md)
+- [ADR-21 · Veterinarios y clínicas como proveedores en Siweb360](./0021-contactos-proveedor-en-siweb.md)
 - [ADR-22 · La API de la app, abierta con permiso a agentes de IA y servicios](./0022-api-para-agentes-y-servicios.md)
