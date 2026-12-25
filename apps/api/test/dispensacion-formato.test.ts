@@ -5,6 +5,7 @@ import {
   conciliacion,
   dispensacion,
   outbox,
+  pedidoPendiente,
   receta,
   recetaLinea,
   siwebVariantMap,
@@ -638,4 +639,23 @@ describe('specs/033 – US6: otro laboratorio, del mismo tamaño o menor', () =>
     expect(fila).toMatchObject({ esSustitucion: true, cn: OTRO10, cnPrescrito: DE100 });
     expect(fila.nombrePrescrito).toMatch(/CLAVUBAY/);
   });
+});
+
+it('specs/033 y 024 – cerrar el resto cierra también el pedido de la receta', async () => {
+  await vivo();
+  const id = await recetaDe();
+  const lineaId = (await api(e.app, 'dev-empleado', 'POST', `/api/recetas/${id}/evaluar`, {})).json.lineas[0]
+    .lineaId;
+  const pedido = async () =>
+    (
+      await e.h.db
+        .select({ estado: pedidoPendiente.estado })
+        .from(pedidoPendiente)
+        .where(eq(pedidoPendiente.recetaLineaId, lineaId))
+    ).map((x) => x.estado);
+  await api(e.app, 'dev-empleado', 'POST', '/api/pedidos', { cn: DE100, recetaLineaId: lineaId });
+  expect((await entregar(id, DE10, 3)).status).toBe(201);
+  expect(await pedido()).toEqual(['pendiente']);
+  expect((await entregar(id, DE10, 1, { cerrarResto: true })).status).toBe(201);
+  expect(await pedido()).toEqual(['entregado']);
 });

@@ -59,6 +59,7 @@ export function Inicio() {
     queryKey: ['inicio', usuario?.id],
     queryFn: () => get<Contadores>('/api/inicio'),
     enabled: !!usuario,
+    staleTime: 0,
   });
 
   const opera = tiene('empleado', 'veterinaria_responsable');
@@ -100,8 +101,8 @@ export function Inicio() {
               <p className="text-sm">
                 {`Hay ${q.data.pedidosRecibidosPendientesEntrega} ${
                   q.data.pedidosRecibidosPendientesEntrega === 1
-                    ? 'medicamento recibido pendiente de entrega para recetas retenidas.'
-                    : 'medicamentos recibidos pendientes de entrega para recetas retenidas.'
+                    ? 'receta con medicamentos recibidos por entregar.'
+                    : 'recetas con medicamentos recibidos por entregar.'
                 }`}
               </p>
             </div>

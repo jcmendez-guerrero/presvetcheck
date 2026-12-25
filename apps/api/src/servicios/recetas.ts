@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, ne } from 'drizzle-orm';
+import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
 import {
   appendAudit,
   dispensacion,
@@ -43,6 +43,7 @@ import {
   PeticionSobreescribirSustitucion,
   type PeticionAltaManual,
   RecetaConfirmada,
+  type EstadoLinea,
   enParalelo,
   type RecetaConfirmadaInput,
 } from '@mmx/shared';
@@ -51,6 +52,7 @@ import { entregadoPorLinea } from './entregado';
 import { sha256 } from '@mmx/reports';
 import type { Usuario } from '../plugins/auth';
 import { LIMITE_VERIFICACION_MS, MedicamentosService } from './medicamentos';
+import { cancelarPedidos } from './pedidos';
 import { procedimientoVigente } from './sustituciones';
 import { ContactosApp } from './contactos';
 
@@ -113,6 +115,8 @@ export interface LineaEvaluada {
   orden: number;
   /** Id de la línea guardada (para preguntar al asistente sobre ella); null si la línea aún no se ha guardado. */
   lineaId: string | null;
+  /** Estado guardado de la línea: una ya entregada no se vuelve a entregar ni a pedir (specs/024). */
+  estado: EstadoLinea | null;
   resultado: ResultadoDecision;
   incidencias: Incidencia[];
   forzado: ForzadoAceptado | null;
@@ -466,8 +470,7 @@ export class RecetasService {
         estado,
       })
       .where(eq(receta.id, id));
-    await this.sincronizarLineas(this.d.db, id, conf);
-    void c;
+    await this.sincronizarLineas(this.d.db, id, conf, c);
   }
 
   /** Datos del titular cifrados dentro del borrador (SPEC §9.2). */
@@ -499,7 +502,7 @@ export class RecetasService {
     return JSON.parse(this.d.cipher.decrypt(c) as string);
   }
 
-  private async sincronizarLineas(tx: DbOrTx, recetaId: string, conf: RecetaConfirmada) {
+  private async sincronizarLineas(tx: DbOrTx, recetaId: string, conf: RecetaConfirmada, c: ContextoPeticion) {
     const existentes = await tx.select().from(recetaLinea).where(eq(recetaLinea.recetaId, recetaId));
     for (const l of conf.lineas) {
       const valores = {
@@ -520,13 +523,20 @@ export class RecetasService {
       const ex = existentes.find((e) => e.orden === l.orden);
       if (ex) {
         if (ex.estado === 'DISPENSADA') continue; // una línea dispensada no se modifica
-        await tx.update(recetaLinea).set(valores).where(eq(recetaLinea.id, ex.id));
+        // Otro medicamento: lo pedido ya no sirve y la espera empieza de cero (specs/024).
+        const otro = ex.cnPrescrito !== valores.cnPrescrito;
+        if (otro) await cancelarPedidos(tx, ex.id, c);
+        await tx
+          .update(recetaLinea)
+          .set({ ...valores, ...(otro ? { esperaDesde: null, esperaDescartadaAt: null } : {}) })
+          .where(eq(recetaLinea.id, ex.id));
       } else {
         await tx.insert(recetaLinea).values({ recetaId, orden: l.orden, ...valores });
       }
     }
     for (const e of existentes) {
       if (!conf.lineas.some((l) => l.orden === e.orden) && e.estado === 'PENDIENTE') {
+        await cancelarPedidos(tx, e.id, c, { desvincular: true });
         await tx.delete(recetaLinea).where(eq(recetaLinea.id, e.id));
       }
     }
@@ -657,7 +667,7 @@ export class RecetasService {
                 : 'EXTRAIDA',
         })
         .where(eq(receta.id, id));
-      await this.sincronizarLineas(tx, id, input);
+      await this.sincronizarLineas(tx, id, input, c);
       await audit(tx, c, 'receta_confirmar', 'receta', id, null, { cambios: cambios.map((x) => x.campo) });
       return ficha.avisos;
     });
@@ -907,15 +917,19 @@ export class RecetasService {
     const pasada = this.entregaPasada(r.origen, conf.modo, retrospectivo);
 
     const resultado: LineaEvaluada[] = [];
-    const idsLinea = new Map(
+    const guardadas = new Map(
       (
         await this.d.db
-          .select({ id: recetaLinea.id, orden: recetaLinea.orden })
+          .select({ id: recetaLinea.id, orden: recetaLinea.orden, estado: recetaLinea.estado })
           .from(recetaLinea)
           .where(eq(recetaLinea.recetaId, id))
-      ).map((x) => [x.orden, x.id]),
+      ).map((x) => [x.orden, x]),
     );
-    const entregado = await entregadoPorLinea(this.d.db, this.d.cimavet, [...idsLinea.values()]);
+    const entregado = await entregadoPorLinea(
+      this.d.db,
+      this.d.cimavet,
+      [...guardadas.values()].map((x) => x.id),
+    );
     for (const l of conf.lineas) {
       const ctxL = lineas.find((x) => x.orden === l.orden)!;
       const incs = ev.porLinea[l.orden] ?? [];
@@ -960,7 +974,7 @@ export class RecetasService {
             envases: l.cantidadEnvases ?? 1,
             unidadesForma: l.unidadesForma,
           },
-          entregado: entregado.get(idsLinea.get(l.orden) ?? '') ?? [],
+          entregado: entregado.get(guardadas.get(l.orden)?.id ?? '') ?? [],
           entregaPasada: pasada,
           candidatos,
           stock: stock.stock,
@@ -1011,7 +1025,8 @@ export class RecetasService {
       const soloPA = incs.some((i) => i.code === 'PRESCRIPCION_SOLO_PA');
       resultado.push({
         orden: l.orden,
-        lineaId: idsLinea.get(l.orden) ?? null,
+        lineaId: guardadas.get(l.orden)?.id ?? null,
+        estado: (guardadas.get(l.orden)?.estado as EstadoLinea | undefined) ?? null,
         resultado: res,
         incidencias: incs,
         forzado,
@@ -1027,9 +1042,11 @@ export class RecetasService {
       });
     }
 
+    // El resumen habla de lo que falta por entregar; si no falta nada, de toda la receta.
+    const porEntregar = resultado.filter((x) => x.estado !== 'DISPENSADA');
     const evaluacion: EvaluacionReceta = {
       recetaId: id,
-      resumen: resumenReceta(resultado.map((x) => x.resultado.decision)),
+      resumen: resumenReceta((porEntregar.length ? porEntregar : resultado).map((x) => x.resultado.decision)),
       validez: ev.validez
         ? { efectiva: ev.validez.efectiva, caso: ev.validez.caso, maximoLegal: ev.validez.maximoLegal }
         : null,
@@ -1137,6 +1154,12 @@ export class RecetasService {
             decision: l.resultado.decision,
             motivos: l.resultado.motivos as never,
             evidencias: l.resultado.evidencias as never,
+            // Se conserva aunque luego haya existencias: abrir la receta no la saca de la lista (specs/024).
+            ...(l.resultado.decision === 'PEDIR'
+              ? {
+                  esperaDesde: sql`coalesce(${recetaLinea.esperaDesde}, ${ahoraDe(this.d).toISOString()}::timestamptz)`,
+                }
+              : {}),
           })
           .where(
             and(
