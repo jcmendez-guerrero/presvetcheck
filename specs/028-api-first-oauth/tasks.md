@@ -30,10 +30,10 @@ client access; US4 adds what only services need.
 
 - [x] T001 Update this branch from `origin/main`; check the next free migration number in `packages/db/migrations/` and ADR number in `docs/adr/` across branches (done: ADR-21 was taken, so this is ADR-22; 0028 is used on two other branches, so check 0029 again before PR 2), and correct [plan.md](plan.md) if they moved
 - [x] T002 [P] Add «cliente automático», «acto reservado», «agente», «área de datos» and «apunte de acceso» to `docs/glosario.md`
-- [ ] T003 [P] **Person with Azure access, not an agent**: capture which claim names the platform header carries for a normal browser session, as the first part of section 7 of `specs/028-api-first-oauth/quickstart.md` says (R12). Record names only, never values, in Confluence
+- [ ] T003 [P] **Person with Azure access, not an agent**: right after PR 1 reaches the test environment, sign in with each role from a browser, as the first part of section 7 of `specs/028-api-first-oauth/quickstart.md` says (R12). If a session is refused, the log gives its claim names, never values: record them in Confluence, revert and fix R2
 - [ ] T004 [P] **Person with Azure access, not an agent**: run the second part of section 7 of `specs/028-api-first-oauth/quickstart.md` in the test environment, with test data only (R12). Record the results in Confluence, never in the repo. If tokens from other apps reach the API neither in `Authorization` nor with `azp` and `scp` in the platform header, stop US3 and US4 and rethink R2. If the header of an agent or a service uses names that T003 did not show, add them to `clasificarIdentidad()` and to `apps/api/test/auth.test.ts` before starting US3
 
-**Checkpoint**: T003 blocks **releasing** T008, not writing it: without it, staff could be locked out. T004 blocks US3 and US4
+**Checkpoint**: T003 blocks **promoting** T008 beyond the test environment: without it, staff could be locked out. T004 blocks US3 and US4
 only.
 
 ---
@@ -46,7 +46,7 @@ field. It is safe to release alone, and worth releasing early.
 - [x] T005 Write `docs/adr/0022-api-para-agentes-y-servicios.md`, in Spanish, before the code it decides: Entra as issuer, the three identities, the map of opened operations, omission by default, removal kept in the app and how a contract change is declared; add it to `docs/adr/README.md` (constitution, «Workflow and quality gates»)
 - [x] T006 Add the error codes of [contracts/api.md](contracts/api.md) to `packages/shared/src/errors.ts`, their Spanish texts to `packages/shared/src/i18n/errores.es.json` and their HTTP status (400, 403, 409, 412, 422, 428, 429) to `apps/api/src/plugins/errores.ts`; extend `apps/api/test/errores.test.ts`
 - [x] T007 Write failing table-driven tests in `apps/api/test/auth.test.ts` for `clasificarIdentidad(claims, clientIdPropio)`: every row of the R2 table, through `Authorization` and through `x-ms-client-principal`; an app-only token with role `empleado` is a service with empty `roles`; `scp` with a foreign `azp` is an agent; no `azp`, `scp` or `idtyp` in a Bearer is refused; a browser session is still a person with the same `id`, `roles` and `mfa`. Give the existing Bearer fixtures the claims of a real person token (`azp`, `scp`). Cover the long claim names of the platform header too, with invented values and the names T003 found: an agent or a service must never come out as a person because of them (R2)
-- [x] T008 Implement `clasificarIdentidad()` and extend `Usuario` with `tipo` in `apps/api/src/plugins/auth.ts` ([data-model.md](data-model.md), «Identidad de la petición»); `cliente` arrives with US3, because until then it would always be empty: agents and services get 403 `CLIENTE_NO_AUTORIZADO`; `AUTH_MODE=dev` keeps giving a person; make T007 pass. Read `azp`/`appid`, `scp` and `idtyp` under every name T003 found. Do not release it until T003 is answered; after releasing to the test environment, sign in with each role before promoting it (FR-010, SC-007)
+- [x] T008 Implement `clasificarIdentidad()` and extend `Usuario` with `tipo` in `apps/api/src/plugins/auth.ts` ([data-model.md](data-model.md), «Identidad de la petición»); `cliente` arrives with US3, because until then it would always be empty: agents and services get 403 `CLIENTE_NO_AUTORIZADO`; `AUTH_MODE=dev` keeps giving a person; make T007 pass. Read `azp`/`appid`, `scp` and `idtyp` under every name T003 found. After releasing to the test environment, sign in with each role (T003) before promoting it (FR-010, SC-007)
 - [x] T009 Write failing tests in `apps/api/test/acceso.test.ts`: walk every registered route without identity and expect 401, except the closed list of contracts/api.md and the QR routes; include `/api/docs`, its assets and `/api/openapi.json`; a non-public route that declares neither roles nor `soloIdentidad` stops the app from starting; a person with no role gets no data
 - [x] T010 In `apps/api/src/app.ts` register authentication before Swagger, and in `apps/api/src/plugins/auth.ts` remove the contract and docs from `PUBLICAS`, make `requiereRol()` expose its roles, add `soloIdentidad` and the `onRoute` check (R4). Declare access on every route that lacks it in `apps/api/src/rutas/*.ts` **without changing who can use it today**; make T009 pass (depends on T008)
 - [x] T011 [P] Create `packages/shared/src/privacidad.ts` with the `personal` mark (`false`, `'titular'`, `'profesional'`, `'libre'`) as typed zod metadata, and the `FechaHora` helper that turns `Date` into ISO text; test in `packages/shared/test/privacidad.test.ts` that the mark survives `.optional()`, `.nullable()` and `.extend()`; export from `packages/shared/src/index.ts` (R7, R8). A `uuid` needs a mark too (R8)
@@ -199,7 +199,7 @@ schemas, marks **every** free text and `uuid` with `personal` (T011), wires the 
 Setup (T001–T002) ─▶ Foundational (T005–T012) ─▶ US1, up to T023 ─▶ US2 ─▶ US3 A ─▶ US3 B
                                                       │               ▲       │        ▲
                                                       └▶ T024–T028    │       └▶ US4   │
-T003 (browser session) ─▶ release of T008
+T003 (browser session) ─▶ promotion of T008
 T004 (other apps) ────────────────────────────────────────────────────┘                │
 specs/023 merged ──────────────────────────────────────────────────────────────────────┘
 ```
@@ -212,7 +212,7 @@ specs/023 merged ─────────────────────
 
 | PR ([plan.md](plan.md)) | Tasks                                                                                  |
 | ----------------------- | -------------------------------------------------------------------------------------- |
-| 0                       | T003 before releasing PR 1, T004 before PR 4 (no code)                                 |
+| 0                       | T003 before promoting PR 1, T004 before PR 4 (no code)                                 |
 | 1                       | T001, T002, T005–T016                                                                  |
 | 2                       | T017–T023, T029–T038                                                                   |
 | 3                       | T024–T028                                                                              |

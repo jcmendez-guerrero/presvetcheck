@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyRequest, FastifySchema } from 'fastify';
+import type { FastifyBaseLogger, FastifyInstance, FastifyRequest, FastifySchema } from 'fastify';
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose';
 import { DomainError, Rol, type AppConfig } from '@mmx/shared';
 
@@ -165,7 +165,7 @@ export async function registrarAuth(app: FastifyInstance, o: OpcionesAuth) {
     const auth = req.headers.authorization ?? '';
     const principal = req.headers['x-ms-client-principal'];
     if (!auth.startsWith('Bearer ') && o.config.AUTH_EASYAUTH && typeof principal === 'string') {
-      req.usuario = usuarioDesdePrincipal(principal, o.config.ENTRA_CLIENT_ID);
+      req.usuario = usuarioDesdePrincipal(principal, o.config.ENTRA_CLIENT_ID, req.log);
       return;
     }
     if (!auth.startsWith('Bearer ') || !verificar) throw new DomainError('NO_AUTORIZADO');
@@ -183,7 +183,11 @@ export async function registrarAuth(app: FastifyInstance, o: OpcionesAuth) {
  * Cabecera X-MS-CLIENT-PRINCIPAL (base64 JSON con `claims[]`) que inyecta la autenticación integrada de
  * Container Apps tras validar la sesión de Entra. Solo se usa con AUTH_EASYAUTH=true.
  */
-export function usuarioDesdePrincipal(b64: string, clientIdPropio?: string): Usuario {
+export function usuarioDesdePrincipal(
+  b64: string,
+  clientIdPropio?: string,
+  log?: FastifyBaseLogger,
+): Usuario {
   let claims: { typ: string; val: string }[];
   try {
     const p = JSON.parse(Buffer.from(b64, 'base64').toString('utf8')) as { claims?: typeof claims };
@@ -195,19 +199,25 @@ export function usuarioDesdePrincipal(b64: string, clientIdPropio?: string): Usu
   // La plataforma puede usar nombres largos (`http://…/claims/scope`): basta el último tramo, sea cual sea el prefijo.
   const corto = (...t: string[]) =>
     claims.find((c) => t.includes(c.typ.split('/').pop()?.toLowerCase() ?? ''))?.val;
-  return admitir(
-    {
-      oid: val('http://schemas.microsoft.com/identity/claims/objectidentifier', 'oid')[0],
-      name: val('name')[0],
-      roles: val('roles', 'http://schemas.microsoft.com/ws/2008/06/identity/claims/role'),
-      amr: val('amr', 'http://schemas.microsoft.com/claims/authnmethodsreferences'),
-      azp: corto('azp', 'appid'),
-      scp: corto('scp', 'scope'),
-      idtyp: corto('idtyp'),
-    },
-    clientIdPropio,
-    'cabecera',
-  );
+  try {
+    return admitir(
+      {
+        oid: val('http://schemas.microsoft.com/identity/claims/objectidentifier', 'oid')[0],
+        name: val('name')[0],
+        roles: val('roles', 'http://schemas.microsoft.com/ws/2008/06/identity/claims/role'),
+        amr: val('amr', 'http://schemas.microsoft.com/claims/authnmethodsreferences'),
+        azp: corto('azp', 'appid'),
+        scp: corto('scp', 'scope'),
+        idtyp: corto('idtyp'),
+      },
+      clientIdPropio,
+      'cabecera',
+    );
+  } catch (e) {
+    // Solo los nombres de los datos, nunca los valores: dicen por qué no entra una sesión del navegador (T003).
+    log?.warn({ nombres: claims.map((c) => c.typ) }, 'sesión de la plataforma rechazada');
+    throw e;
+  }
 }
 
 /** preHandler: exige alguno de los roles. Los deja a la vista para el contrato y la comprobación de arranque. */

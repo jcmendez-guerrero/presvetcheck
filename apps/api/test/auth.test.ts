@@ -113,9 +113,10 @@ describe('autenticación Microsoft Entra (SPEC §9.1)', () => {
       ENTRA_CLIENT_ID: 'c',
       AUTH_EASYAUTH: 'true',
     });
+    const lineas: string[] = [];
     const app2 = await buildApp({
       deps: { ...E.deps, config },
-      logger: false,
+      logger: { write: (l) => void lineas.push(l) },
       auth: { verificar: async () => ({}) },
     });
     expect(
@@ -132,7 +133,25 @@ describe('autenticación Microsoft Entra (SPEC §9.1)', () => {
         })
       ).statusCode,
     ).toBe(401);
+    // Una sesión rechazada deja en el registro técnico los nombres de sus datos, nunca los valores.
+    expect(lineas.join('')).not.toContain('sesión de la plataforma rechazada');
+    const ajena = Buffer.from(
+      JSON.stringify({
+        claims: [
+          { typ: 'name', val: 'Centinela' },
+          { typ: 'http://x/claims/scope', val: 'Centinela' },
+          { typ: 'azp', val: 'Centinela' },
+        ],
+      }),
+    ).toString('base64');
+    expect(
+      (await app2.inject({ method: 'GET', url: '/api/me', headers: { 'x-ms-client-principal': ajena } }))
+        .statusCode,
+    ).toBe(403);
     await app2.close();
+    const aviso = lineas.find((l) => l.includes('sesión de la plataforma rechazada'));
+    expect(JSON.parse(aviso!)).toMatchObject({ nombres: ['name', 'http://x/claims/scope', 'azp'] });
+    expect(lineas.join('')).not.toContain('Centinela');
   });
 
   it('claims sin roles ni oid', () => {

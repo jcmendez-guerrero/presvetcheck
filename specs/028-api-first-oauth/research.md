@@ -31,7 +31,7 @@ pruebas antes de abrir el acceso (R12).
 - **Nombres largos**: la cabecera de la plataforma puede traer los datos con otro nombre, como ya pasa hoy con `oid` y los
   roles (`usuarioDesdePrincipal`). `azp` (también `appid`), `scp` e `idtyp` se leen con todos los nombres que se observen
   en R12. Sin eso, un agente cuya cabecera use nombres largos pasaría por persona.
-- **Antes de publicarlo** hay que ver qué trae la sesión real de un navegador (R12): si trajera algo que esta tabla no
+- **Al publicarlo en `np`** hay que comprobar que entra la sesión real de un navegador (R12): si trajera algo que esta tabla no
   reconoce, nadie podría entrar.
 - **Registro en Entra**: accesos v2 (`requestedAccessTokenVersion = 2`), _claim_ opcional `idtyp` activado, y un rol
   `servicio` solo para aplicaciones, distinto de los de personas, como recomienda Microsoft.
@@ -143,8 +143,8 @@ pruebas antes de abrir el acceso (R12).
 
 ## R12. Container Apps ⚠
 
-**Primero, antes de publicar R2**: qué nombres de datos trae la cabecera de la plataforma con la sesión normal de un
-navegador. Solo se anotan los nombres, nunca los valores.
+**Primero, al publicar R2 en `np`**: comprobar que una sesión normal de navegador entra. Si se rechaza, el registro
+técnico dice los nombres de los datos que trae la cabecera de la plataforma, nunca los valores (`quickstart.md`, 7).
 
 Después, para abrir el acceso de clientes:
 

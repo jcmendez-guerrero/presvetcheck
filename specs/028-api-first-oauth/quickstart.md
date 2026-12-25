@@ -70,9 +70,10 @@ misma clave. SC-008: tiempo de las consultas del mostrador con y sin un cliente 
 
 ## 7. En el entorno de pruebas, a mano (R12)
 
-**Antes de publicar el PR 1**: con la sesión normal de un navegador, qué nombres de datos trae la cabecera de la plataforma
-(por ejemplo, en `/.auth/me`). Anotar solo los nombres y comprobar que R2 la reconoce como persona. Tras publicarlo en
-`np`, entrar con cada rol antes de promoverlo.
+**Al publicar el PR 1**: `/.auth/me` no sirve en `np`, porque no guarda los accesos (_token store_). Se fusiona en un
+momento tranquilo y se entra enseguida con cada rol, antes de promoverlo. Si alguien no puede entrar, el registro técnico
+dice «sesión de la plataforma rechazada» con los nombres de los datos de su sesión, nunca los valores: se revierte el PR
+y se corrige R2 con esos nombres.
 
 **Antes de construir el acceso de clientes**, y solo con datos de prueba:
 
