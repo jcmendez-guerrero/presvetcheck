@@ -10,6 +10,7 @@ import type {
 import { evaluarEquivalencia } from './equivalencia';
 import { comparar, type FechaIso } from './fechas';
 import { caducidadFefo, disponibleNoCaducado, proponerLotes, type ResultadoFefo } from './fefo';
+import { codigoSinAutorizar, unidadesCaja } from './fraccion';
 import {
   envasesRestantes,
   envasesRestantesSustituto,
@@ -28,6 +29,7 @@ import { modoEfectivo, sustitucionPermitida } from './sustitucion';
 import type {
   ContextoPrescripcion,
   Incidencia,
+  LoteStock,
   MedicamentoInfo,
   PresentacionInfo,
   ResultadoEquivalencia,
@@ -35,11 +37,16 @@ import type {
   StockPorCn,
 } from './tipos';
 
+/** Se podía entregar una fracción: autorizada y con existencias. */
+export const ofreceFraccion = (ev: Pick<EvidenciasDecision, 'fraccion'>) =>
+  ev.fraccion?.autorizada === true && ev.fraccion.formatos.some((f) => f.disponible > 0);
+
 /**
  * Motor de decisión por línea (SPEC §4.3). Orden de evaluación:
  *  1. BLOQUEANTE_DURO → NO_CONFORME (no forzable); BLOQUEANTE_FORMA → NO_CONFORME (forzable),
  *     y si se fuerza se continúa con forzado=true.
  *  2. Stock del CN prescrito → DISPENSAR (lote FEFO).
+ *  2b. Sin envases, pero con productos de fracción y CIMAVet lo autoriza → DISPENSAR_FRACCION (specs/031).
  *  3. Stock de otra presentación que cumpla la regla de formato y concentración → DISPENSAR_CON_AVISO.
  *     En 2 y 3, `presentaciones` lista los tamaños del mismo medicamento que la persona puede elegir (specs/033).
  *  4. ¿Sustitución permitida? Si no → PEDIR.
@@ -51,6 +58,31 @@ export interface Candidato {
   presentacion: PresentacionInfo;
   /** Precio de coste conocido (4 decimales), para ordenar sustitutos. */
   precioCoste?: string | null;
+}
+
+/** Existencias de un producto de fracción del medicamento prescrito (specs/031). */
+export interface FormatoStock {
+  variantId: number;
+  sku: string | null;
+  formato: string;
+  contenido: number | null;
+  lotes: LoteStock[];
+}
+
+export interface FraccionesStock {
+  estado: 'OK' | 'NO_DISPONIBLE';
+  formatos: FormatoStock[];
+  /** Productos que no se sabe si son la caja o una fracción. */
+  porClasificar: number;
+}
+
+export interface EvidenciaFraccion {
+  autorizada: boolean | null;
+  texto: string | null;
+  prescritas: number | null;
+  unidadesCaja: number | null;
+  formatos: (Omit<FormatoStock, 'lotes'> & { disponible: number; lotes: ResultadoFefo })[];
+  porClasificar: number;
 }
 
 export interface EntradaDecision {
@@ -65,6 +97,10 @@ export interface EntradaDecision {
   /** Otras presentaciones con los mismos principios activos (de la caché), excluida la prescrita. */
   candidatos: Candidato[];
   stock: StockPorCn;
+  /** Productos de fracción del medicamento prescrito. */
+  fracciones?: FraccionesStock | null;
+  /** El propietario no quiere la fracción: se sigue como si no las hubiera. */
+  omitirFraccion?: boolean;
   /** Avisos del adaptador de stock (p. ej. stock ilimitado mal configurado). */
   avisosStock?: Incidencia[];
   ctx: ContextoPrescripcion;
@@ -123,6 +159,7 @@ export interface EvidenciasDecision {
   psicotropo: boolean;
   cn: string | null;
   lotes?: ResultadoFefo;
+  fraccion?: EvidenciaFraccion;
   alternativaFormato?: {
     cn: string;
     nregistro: string;
@@ -215,6 +252,23 @@ export function decidirLinea(e: EntradaDecision): ResultadoDecision {
   const stock = e.stock;
   const lotesDe = (cn: string) => stock[cn] ?? [];
 
+  const fracciones = e.fracciones ?? null;
+  const autorizada = P.presentacion.fraccionable ?? null;
+  if (autorizada || fracciones?.formatos.length || fracciones?.porClasificar) {
+    const caja = unidadesCaja(P.presentacion);
+    ev.fraccion = {
+      autorizada,
+      texto: P.presentacion.fracciones ?? null,
+      prescritas: P.unidadesForma ?? (caja !== null ? P.envases * caja : null),
+      unidadesCaja: caja,
+      formatos: (fracciones?.formatos ?? []).map(({ lotes, ...f }) => {
+        const fefo = proponerLotes({ lotes, unidades: 1, hoy: e.hoy, duracionDias: e.ctx.duracionDias });
+        return { ...f, disponible: fefo.disponibleTotal, lotes: fefo };
+      }),
+      porClasificar: fracciones?.porClasificar ?? 0,
+    };
+  }
+
   const entregado = e.entregado ?? [];
   // Psicótropos: un solo envase por receta, sea del tamaño que sea.
   const tope = P.medicamento.psicotropo
@@ -293,6 +347,17 @@ export function decidirLinea(e: EntradaDecision): ResultadoDecision {
     ev.presentaciones = elegibles();
     return out('DISPENSAR', [...motivos, ...AVISOS_FEFO_A_INCIDENCIA(fefo, linea, pol)]);
   }
+
+  // 2b. Fracciones de la presentación prescrita
+  const conFraccion = ev.fraccion?.formatos.some((f) => f.disponible > 0) ?? false;
+  if (autorizada && fracciones?.estado === 'NO_DISPONIBLE')
+    motivos.push(incidencia('FRACCIONES_NO_COMPROBADAS', pol, { linea }));
+  if (conFraccion && !autorizada) motivos.push(incidencia(codigoSinAutorizar(autorizada), pol, { linea }));
+  if (ofreceFraccion(ev) && !e.omitirFraccion)
+    return out('DISPENSAR_FRACCION', [
+      ...motivos,
+      incidencia('FRACCION_SIN_ENVASE_COMPLETO', pol, { linea }),
+    ]);
 
   // Con todo lo recetado ya entregado no hay nada que proponer, y tampoco es motivo para sustituir o pedir.
   const nadaPendiente = restantesPrescrito === 0 && evaluados.every((x) => x.restantes === 0);
@@ -460,6 +525,7 @@ function ordenSustitutos(a: Sustituto, b: Sustituto): number {
 
 const ORDEN_GRAVEDAD: Decision[] = [
   'DISPENSAR',
+  'DISPENSAR_FRACCION',
   'DISPENSAR_CON_AVISO',
   'SUSTITUIR',
   'PEDIR',

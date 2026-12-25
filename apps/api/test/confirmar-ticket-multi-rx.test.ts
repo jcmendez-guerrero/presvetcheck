@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { api, confirmar, crearReceta, entorno, recetaCorrecta } from './entorno';
-import { conciliacion, ticketReceta } from '@mmx/db';
+import { conciliacion, dispensacion, ticketReceta } from '@mmx/db';
 import { eq } from 'drizzle-orm';
 
 describe('Conciliación y confirmación de ticket multi-receta (D-11, US3)', () => {
@@ -215,6 +215,50 @@ describe('Conciliación y confirmación de ticket multi-receta (D-11, US3)', () 
     expect(confFail.status).toBe(422);
     expect((confFail.json as { error: { code: string } }).error.code).toBe('TICKET_CANTIDAD_INSUFICIENTE');
 
+    await app.close();
+  }, 30_000);
+
+  it('la salida en fracción no se compara ni se da por conciliada con el ticket (specs/031)', async () => {
+    const { app, h } = await entorno();
+    const cobro = await api(app, 'dev-empleado', 'POST', '/api/demo/tpv', { cn: '570016', unidades: 1 });
+    const ticketNumero = (cobro.json as { numero: string }).numero;
+    const busq = await api(app, 'dev-empleado', 'GET', `/api/conciliacion/tickets?search=${ticketNumero}`);
+    const ticketId = String((busq.json as { tickets: { id: number }[] }).tickets[0]!.id);
+    const recetaId = await crearReceta(app);
+    await confirmar(app, recetaId, recetaCorrecta('R-FRACCION-TICKET'));
+    const fila = {
+      recetaId,
+      canal: 'presencial',
+      conReceta: true,
+      metodoCaptura: 'manual',
+      cn: '570016',
+      nombreFarmaco: 'X',
+      lote: 'L',
+      fechaVenta: new Date('2026-10-14T10:05:00Z'),
+      empleado: 'dev-empleado',
+    } as const;
+    const [caja, fraccion] = await h.db
+      .insert(dispensacion)
+      .values([
+        { ...fila, unidades: 1 },
+        { ...fila, unidades: 0, unidadesForma: 10, unidadesTexto: '10 comprimidos' },
+      ])
+      .returning({ id: dispensacion.id });
+    await api(app, 'dev-empleado', 'POST', '/api/conciliacion/tickets/vincular', {
+      ticketId,
+      ticketNumero,
+      recetaId,
+    });
+    const det = await api(app, 'dev-empleado', 'GET', `/api/conciliacion/tickets/${ticketId}`);
+    expect(det.json).toMatchObject({
+      puedeConfirmar: true,
+      conciliacionLineas: [{ cn: '570016', unidadesTicket: 1, unidadesDispensadasTotal: 1 }],
+    });
+    const conf = await api(app, 'dev-empleado', 'POST', `/api/conciliacion/tickets/${ticketId}/confirmar`);
+    expect(conf.status).toBe(200);
+    const hechas = (await h.db.select().from(conciliacion)).map((c) => c.dispensacionId);
+    expect(hechas).toContain(caja!.id);
+    expect(hechas).not.toContain(fraccion!.id);
     await app.close();
   }, 30_000);
 });

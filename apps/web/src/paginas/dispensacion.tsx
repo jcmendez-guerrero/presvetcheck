@@ -24,10 +24,24 @@ import { cambiaPresentacion, opcionElegida } from '../lib/presentaciones';
 import { pitido } from '../lib/sonido';
 import { CN, fecha, type Motivo } from '../lib/textos';
 import type { Evaluacion } from '../lib/tipos';
-import { BandaPsicotropo, Bandas, BandaSustitucion, RecordatorioTpv } from '../componentes/bandas';
+import {
+  BandaPsicotropo,
+  Bandas,
+  BandaSustitucion,
+  RecordatorioTpv,
+  type Cobro,
+} from '../componentes/bandas';
 import { BotonPreguntarLinea } from '../componentes/asistente';
 import { CampoDocumento } from '../componentes/campo-documento';
 import { CampoEscaneo } from '../componentes/escaner';
+import {
+  cuerpoFraccion,
+  ENTREGA_VACIA,
+  loteRecomendado,
+  revisarEntrega,
+  TarjetaFraccion,
+  type ContextoFraccion,
+} from '../componentes/fraccion';
 import { TrasDispensar } from '../componentes/tras-dispensar';
 import { ConReceta } from '../componentes/visor-receta';
 import { ElegirPresentacion } from '../componentes/elegir-presentacion';
@@ -60,7 +74,7 @@ interface ResultadoScan {
 
 interface RespuestaDispensacion {
   dispensaciones: string[];
-  recordatorioTpv: { cn: string; lote: string; unidades: number }[];
+  recordatorioTpv: Cobro[];
   avisos: string[];
   forzado: string[];
   apartarReceta: { motivo: string; etiqueta: string | null } | null;
@@ -207,13 +221,16 @@ export function Dispensacion() {
   const [fechaOriginal, setFechaOriginal] = useState('');
   // Modo formación (specs/017): la línea se evalúa como entrega pasada en su fecha original, sin el stock de hoy.
   const formacion = modoRetrospectivo && fechaOriginal ? fechaOriginal : null;
+  // No se propone la fracción si el propietario no la quiso o si se está sustituyendo (specs/031).
+  const sinFraccion = !!s.sinFraccion || !!s.sustitucion;
   const ev = useQuery({
-    queryKey: ['eval-disp', id, orden, !!forzadoReceta, formacion],
+    queryKey: ['eval-disp', id, orden, !!forzadoReceta, formacion, sinFraccion],
     queryFn: () =>
       post<Evaluacion>(`/api/recetas/${id}/evaluar`, {
         ...(forzadoReceta ? { forzados: { [orden]: forzadoReceta } } : {}),
         // El modo de esta pantalla manda sobre el de la confirmación (desmarcado = en vivo).
         retrospectivo: !!formacion,
+        ...(sinFraccion ? { sinFraccion: [orden] } : {}),
         ...(formacion ? { fechaReferencia: formacion } : {}),
       }),
     placeholderData: keepPreviousData,
@@ -265,7 +282,9 @@ export function Dispensacion() {
   const [motivoLote, setMotivoLote] = useState('');
   const [conf, setConf] = useState(SIN_CONFIRMAR);
   const [cerrarResto, setCerrarResto] = useState(false);
-  const [fraccion, setFraccion] = useState<number | null>(null);
+  const [pideFraccion, setPideFraccion] = useState(false);
+  const [entrega, setEntrega] = useState(ENTREGA_VACIA);
+  const [pideConfirmar, setPideConfirmar] = useState(false);
   const [dniRetira, setDniRetira] = useState('');
   const [tipoDocumentoRetira, setTipoDocumentoRetira] = useState<TipoDocumento>('DNI');
   const [dejarPendientes, setDejarPendientes] = useState(false);
@@ -344,7 +363,9 @@ export function Dispensacion() {
     if (!cnEntregado) return;
     setConf(SIN_CONFIRMAR);
     setCerrarResto(false);
-    setFraccion(null);
+    setPideFraccion(false);
+    setEntrega(ENTREGA_VACIA);
+    setPideConfirmar(false);
     if (elegida && elegida !== cnEntregado) {
       setElegida(null);
       setEnvases(() => []);
@@ -365,14 +386,38 @@ export function Dispensacion() {
   if (ev.isLoading) return <Cargando />;
   if (!l || !evd || !objetivo) return <Mensaje tipo="error">No se encuentra la línea</Mensaje>;
   // Entrega pasada (alta manual o modo formación): el lote es el que se entregó; no hay motivo que pedir.
-  const loteDistinto =
-    !manual &&
-    !modoRetrospectivo &&
-    objetivo.lote !== null &&
-    envases.some((e) => e.lote && e.lote !== objetivo.lote);
-  const puedeFraccionar = l.resultado.decision === 'DISPENSAR' && !cambia;
+  const pasada = manual || modoRetrospectivo;
+  const soloFraccion = l.resultado.decision === 'DISPENSAR_FRACCION';
+  // Solo se fracciona la presentación prescrita; en alta manual, también sin autorización (queda como aviso).
+  const puedeFraccion =
+    !s.sustitucion &&
+    (soloFraccion ||
+      (l.resultado.decision === 'DISPENSAR' && !cambia && (manual || !!evd.fraccion?.autorizada)));
+  const enFraccion = puedeFraccion && (soloFraccion || pideFraccion);
+  const contexto: ContextoFraccion = {
+    evidencia: evd.fraccion,
+    loteCaja: evd.lotes?.recomendado ?? null,
+    psicotropo: evd.psicotropo,
+    manual,
+    pasada,
+    pideConfirmar,
+  };
+  const revision = revisarEntrega(entrega, contexto);
+  const loteDistinto = enFraccion
+    ? entrega.partes.some((p) => {
+        const rec = loteRecomendado(p, contexto);
+        return !!p.lote && !!rec && p.lote.trim() !== rec.lote;
+      })
+    : !pasada && objetivo.lote !== null && envases.some((e) => e.lote && e.lote !== objetivo.lote);
+  const campoMotivoLote = loteDistinto && (
+    <Campo
+      etiqueta="Motivo para no dispensar el lote recomendado (obligatorio)"
+      value={motivoLote}
+      onChange={(e) => setMotivoLote(e.target.value)}
+    />
+  );
   const anadidos = envases.reduce((a, e) => a + (e.unidades || 0), 0);
-  const quedaResto = fraccion === null && anadidos > 0 && anadidos < (opcion?.restantes ?? maximo ?? 1);
+  const quedaResto = !enFraccion && anadidos > 0 && anadidos < (opcion?.restantes ?? maximo ?? 1);
   let avisos = l.resultado.motivos.filter((m) => m.severidad === 'AVISO');
   // Si se elige otra presentación que la propuesta, valen sus avisos y no los de la propuesta.
   if (opcion && opcion.cn !== evd.cn) {
@@ -395,14 +440,15 @@ export function Dispensacion() {
         recetaId: id,
         lineaOrden: orden,
         cn: objetivo.cn,
-        envases: conMetodoComprobado(envases, ventasDia.data?.lotes ?? []),
+        ...(enFraccion
+          ? cuerpoFraccion(entrega)
+          : { envases: conMetodoComprobado(envases, ventasDia.data?.lotes ?? []) }),
         motivoLoteDistinto: loteDistinto ? motivoLote : null,
         forzado: f,
         sustitucionId: s.sustitucion ?? null,
         confirmaCambioFormato: conf.formato,
         notaEntregadaTutor: conf.nota,
         confirmaDosisNoAjustable: conf.dosis,
-        fraccion: fraccion !== null ? { unidadesForma: fraccion } : null,
         cerrarResto: cerrarResto && quedaResto,
         dniRetira: evd.psicotropo ? dniRetira.trim() || null : null,
         tipoDocumentoRetira: evd.psicotropo && dniRetira.trim() ? tipoDocumentoRetira : null,
@@ -417,6 +463,7 @@ export function Dispensacion() {
       setRes(r);
     } catch (e) {
       pitido(false);
+      if (e instanceof ApiError && e.detalles?.motivo === 'CONFIRMAR_CANTIDAD') setPideConfirmar(true);
       if (
         e instanceof ApiError &&
         e.code === 'DISPENSACION_BLOQUEADA' &&
@@ -447,12 +494,18 @@ export function Dispensacion() {
                 Registrada con avisos. Queda marcada para revisar en el reporte semanal:
               </span>
               <ul className="mt-1 list-disc pl-5">
-                {res.avisos.map((a) => (
-                  <li key={a}>
-                    {textoDefecto(a as CodigoIncidencia).titulo}. {textoDefecto(a as CodigoIncidencia).accion}
-                    .
-                  </li>
-                ))}
+                {res.avisos.map((a) => {
+                  const t = textoDefecto(a as CodigoIncidencia, {
+                    texto: evd?.fraccion?.texto ?? 'no consta',
+                    unidades: revision.comparacion?.total ?? 'sin comprobar',
+                    maximo: revision.comparacion?.prescritas ?? 'sin comprobar',
+                  });
+                  return (
+                    <li key={a}>
+                      {t.titulo}. {t.accion}.
+                    </li>
+                  );
+                })}
               </ul>
             </Mensaje>
           )}
@@ -513,7 +566,7 @@ export function Dispensacion() {
             />
           )}
           {/* Entrega pasada (alta manual o modo formación): el lote es el que se entregó; no hay lote recomendado. */}
-          {!manual && !modoRetrospectivo && (
+          {!pasada && !enFraccion && (
             <Tarjeta titulo="Lote recomendado FEFO (caduca antes)" destacada={!!objetivo.lote}>
               {objetivo.lote ? (
                 <div className="flex flex-col gap-2">
@@ -553,7 +606,21 @@ export function Dispensacion() {
             </Tarjeta>
           )}
 
-          {formacion && !manual && !modoApagado && (
+          {puedeFraccion && (
+            <TarjetaFraccion
+              entrega={entrega}
+              setEntrega={setEntrega}
+              contexto={contexto}
+              activa={enFraccion}
+              onActivar={setPideFraccion}
+              obligatoria={soloFraccion}
+              hayCajas={!!evd.lotes?.recomendado}
+            >
+              {campoMotivoLote}
+            </TarjetaFraccion>
+          )}
+
+          {formacion && !manual && !modoApagado && !enFraccion && (
             <LotesVendidos
               fechaOriginal={formacion}
               datos={ventasDia.data}
@@ -569,51 +636,47 @@ export function Dispensacion() {
             />
           )}
 
-          <Tarjeta titulo="Escanea el envase">
-            <ComparaEnvases
-              pedidos={maximo}
-              escaneados={anadidos}
-              esMaximo={cambia || maximoSustituto !== null}
-            />
-            <CampoEscaneo onLectura={(raw, m) => void leer(raw, m)} gsSubstitute={gs} />
-            {error && <Mensaje tipo="error">{error}</Mensaje>}
-            <Boton
-              variante="texto"
-              onClick={() =>
-                setEnvases((e) =>
-                  anadir(e, {
-                    lote: '',
-                    caducidad: null,
-                    unidades: 1,
-                    gtin: null,
-                    cnEscaneado: null,
-                    serie: null,
-                    metodoCaptura: 'manual',
-                  }),
-                )
-              }
-            >
-              Introducir los datos a mano
-            </Boton>
-            <ListaEnvases
-              envases={envases}
-              setEnvases={setEnvases}
-              recomendado={manual || modoRetrospectivo ? null : objetivo.lote}
-            />
-            {noVendidos.length > 0 && (
-              <Mensaje tipo="aviso">
-                No consta en las ventas de ese día: lote {noVendidos.join(', ')}. Comprueba que es el que se
-                entregó; puedes registrarlo igualmente.
-              </Mensaje>
-            )}
-            {loteDistinto && (
-              <Campo
-                etiqueta="Motivo para no dispensar el lote recomendado (obligatorio)"
-                value={motivoLote}
-                onChange={(e) => setMotivoLote(e.target.value)}
+          {!enFraccion && (
+            <Tarjeta titulo="Escanea el envase">
+              <ComparaEnvases
+                pedidos={maximo}
+                escaneados={anadidos}
+                esMaximo={cambia || maximoSustituto !== null}
               />
-            )}
-          </Tarjeta>
+              <CampoEscaneo onLectura={(raw, m) => void leer(raw, m)} gsSubstitute={gs} />
+              {error && <Mensaje tipo="error">{error}</Mensaje>}
+              <Boton
+                variante="texto"
+                onClick={() =>
+                  setEnvases((e) =>
+                    anadir(e, {
+                      lote: '',
+                      caducidad: null,
+                      unidades: 1,
+                      gtin: null,
+                      cnEscaneado: null,
+                      serie: null,
+                      metodoCaptura: 'manual',
+                    }),
+                  )
+                }
+              >
+                Introducir los datos a mano
+              </Boton>
+              <ListaEnvases
+                envases={envases}
+                setEnvases={setEnvases}
+                recomendado={manual || modoRetrospectivo ? null : objetivo.lote}
+              />
+              {noVendidos.length > 0 && (
+                <Mensaje tipo="aviso">
+                  No consta en las ventas de ese día: lote {noVendidos.join(', ')}. Comprueba que es el que se
+                  entregó; puedes registrarlo igualmente.
+                </Mensaje>
+              )}
+              {campoMotivoLote}
+            </Tarjeta>
+          )}
 
           {quedaResto && (
             <Tarjeta titulo="Queda cantidad recetada sin entregar">
@@ -651,49 +714,6 @@ export function Dispensacion() {
                   setDniRetira(valor);
                 }}
               />
-            </Tarjeta>
-          )}
-
-          {l.fraccion && puedeFraccionar && (
-            <Tarjeta titulo="Dispensación fraccionada">
-              <p>
-                Presentación autorizada para fraccionar: <strong>{l.fraccion.texto}</strong>. Nunca se corta
-                el blíster; entrega siempre un prospecto con la fracción.
-              </p>
-              {l.fraccion.unidades === null || l.fraccion.prescritas === null ? (
-                <Mensaje tipo="aviso">
-                  {l.fraccion.prescritas === null
-                    ? 'La receta no indica unidades a dispensar: dispensa el envase completo.'
-                    : 'No se reconoce la fracción autorizada: dispensa el envase completo.'}
-                </Mensaje>
-              ) : (
-                <>
-                  <label className="flex items-center gap-3">
-                    <input
-                      type="checkbox"
-                      className="h-6 w-6"
-                      checked={fraccion !== null}
-                      onChange={(e) =>
-                        setFraccion(
-                          e.target.checked ? Math.min(l.fraccion!.unidades!, l.fraccion!.prescritas!) : null,
-                        )
-                      }
-                    />
-                    Dispensar una fracción en lugar del envase completo (receta: {l.fraccion.prescritas}{' '}
-                    {l.fraccion.unidad})
-                  </label>
-                  {fraccion !== null && (
-                    <Campo
-                      etiqueta={`Unidades a entregar (múltiplos de ${l.fraccion.unidades})`}
-                      type="number"
-                      min={l.fraccion.unidades}
-                      step={l.fraccion.unidades}
-                      value={fraccion}
-                      onChange={(e) => setFraccion(Number(e.target.value) || l.fraccion!.unidades)}
-                    />
-                  )}
-                </>
-              )}
             </Tarjeta>
           )}
 
@@ -802,20 +822,26 @@ export function Dispensacion() {
           )}
 
           {msg && <Mensaje tipo="error">{msg}</Mensaje>}
-          {!manual && !envases.length && !!ventasDia.data?.lotes.length && (
+          {!manual && !enFraccion && !envases.length && !!ventasDia.data?.lotes.length && (
             <Mensaje tipo="info">
               Para registrar la dispensación, confirma el lote vendido ese día, escanea el envase o escribe
               sus datos.
             </Mensaje>
           )}
+          {enFraccion && revision.falta.length > 0 && (
+            <p id="falta-fraccion" className="font-semibold">
+              Falta: {revision.falta.join(', ')}.
+            </p>
+          )}
           <div className="pt-2">
             <Boton
               data-testid="confirmar-dispensacion"
+              aria-describedby={enFraccion && revision.falta.length ? 'falta-fraccion' : undefined}
               tamano="lg"
               cargando={enviando}
               className="w-full"
               disabled={
-                !envases.length ||
+                (enFraccion ? revision.falta.length > 0 || !!revision.bloqueo : !envases.length) ||
                 enviando ||
                 (evd.psicotropo && !manual && !dniRetira.trim()) ||
                 (modoRetrospectivo && !fechaOriginal)

@@ -1,8 +1,9 @@
-import { isNotNull } from 'drizzle-orm';
-import { siwebVariantMap, type Db } from '@mmx/db';
-import { extraerCn } from '@mmx/domain';
+import { eq, isNotNull } from 'drizzle-orm';
+import { siwebVarianteFormato, siwebVariantMap, type Db } from '@mmx/db';
+import { clasificarProducto, extraerCn } from '@mmx/domain';
 import { claveLote } from '@mmx/shared';
 import type { SiwebClient } from './client';
+import { atributoDe } from './mapeo';
 import { leerNivel, type Variant } from './schemas';
 
 /** Existencias de un lote en el almacén de medicamentos (specs/030, R6). */
@@ -30,7 +31,8 @@ const fechaValida = (f: string | null) =>
 
 /**
  * Inventario completo del almacén, por medicamento, lote y caducidad. Solo lectura. A diferencia de `StockService`, enseña
- * también los lotes negativos, sin lote o sin caducidad. Cualquier fallo se propaga: nunca devuelve una lista parcial.
+ * también los lotes negativos, sin lote o sin caducidad. Deja fuera los productos de fracción (specs/031): su caja ya contó
+ * entera al abrirla. Cualquier fallo se propaga: nunca devuelve una lista parcial.
  */
 export async function leerInventario(o: {
   db: Db;
@@ -51,6 +53,19 @@ export async function leerInventario(o: {
     extraerCn(v.name, o.patronCn, false) ??
     extraerCn(v.product_name, o.patronCn, false);
 
+  const tipoManual = new Map(
+    (
+      await o.db
+        .select({ variantId: siwebVarianteFormato.variantId, tipo: siwebVarianteFormato.tipo })
+        .from(siwebVarianteFormato)
+        .where(eq(siwebVarianteFormato.metodo, 'manual'))
+    ).map((f) => [f.variantId, f.tipo]),
+  );
+  const esFraccion = (v: Variant) =>
+    (tipoManual.get(v.id) ??
+      clasificarProducto({ sku: v.sku ?? null, nombre: v.name ?? null, atributo: atributoDe(v) }, [])
+        .tipo) === 'fraccion';
+
   // Por id: si el catálogo cambia mientras se lee, un producto puede salir en dos páginas.
   const variantes = new Map(
     (await o.client.variants({ warehouse_id: almacen }, true)).map((v) => [v.id, v] as const),
@@ -58,6 +73,7 @@ export async function leerInventario(o: {
   const lineas = new Map<string, LineaInventario>();
   let omitidos = 0;
   for (const v of variantes.values()) {
+    if (esFraccion(v)) continue;
     const cn = cnDe(v);
     const base = { variantId: v.id, cn, nombre: v.product_name?.trim() || v.name?.trim() || v.sku || null };
     if (!cn && v.is_infinite_stock) {

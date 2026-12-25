@@ -15,6 +15,7 @@ import type { AppConfig, RulesBundle } from '@mmx/shared';
 import { loadRules, secretoKeyVault, tokenPostgresEntra } from '@mmx/shared/node';
 import {
   ContactosService,
+  IndiceCatalogo,
   NotConfiguredSalesMovementsSource,
   TicketsSalesMovementsSource,
   OutboxService,
@@ -103,7 +104,12 @@ export async function crearContexto(
         },
         { log: (m, d) => log(m, d) },
       ),
-      resolver: new VariantResolver(handle.db, client, config.SIWEB_SKU_CN_REGEX),
+      resolver: new VariantResolver(
+        handle.db,
+        client,
+        config.SIWEB_SKU_CN_REGEX,
+        new IndiceCatalogo(client, config.SIWEB_SKU_CN_REGEX, { log: (m, d) => log(m, d) }),
+      ),
       stock: new StockService(client, almacenId),
       almacenId,
     };

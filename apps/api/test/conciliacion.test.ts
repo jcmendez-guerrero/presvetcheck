@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { api, entorno } from './entorno';
-import { auditEvent, conciliacion, dispensacion, receta } from '@mmx/db';
+import { auditEvent, conciliacion, discrepancia, dispensacion, receta } from '@mmx/db';
+import { conciliarDia, TicketsSalesMovementsSource, type SiwebClient } from '@mmx/siweb';
 import { eq } from 'drizzle-orm';
 
 describe('Conciliación asistida y búsqueda de tickets', () => {
@@ -83,5 +84,49 @@ describe('Conciliación asistida y búsqueda de tickets', () => {
       ticketNumero: numeroTicket,
     });
     expect(reasoc.status).toBe(409);
+  });
+
+  it('una caja y un blíster el mismo día: solo se empareja la caja y no hay diferencias falsas (specs/031)', async () => {
+    const { h } = await entorno();
+    const fila = {
+      canal: 'presencial',
+      conReceta: false,
+      metodoCaptura: 'manual',
+      cn: '599970',
+      nombreFarmaco: 'FRACCIOVET 15 MG',
+      lote: 'L1',
+      fechaVenta: new Date('2026-12-01T10:00:00Z'),
+      empleado: 'dev-empleado',
+    } as const;
+    const [caja, blister] = await h.db
+      .insert(dispensacion)
+      .values([
+        { ...fila, unidades: 1 },
+        { ...fila, lote: 'L2', unidades: 0, unidadesForma: 10, unidadesTexto: '1 blíster 10 comprimidos' },
+      ])
+      .returning({ id: dispensacion.id });
+    const items = [
+      { id: 1, nombre: 'FRACCIOVET 15 MG CN599970.06', cantidad: 1 },
+      { id: 2, nombre: 'FRACCIOVET 15 MG CN599970.06 - Fraccionada Blister 10 comprimidos', cantidad: 1 },
+    ];
+    const client = {
+      tickets: async () => ({
+        tickets: [{ id: 7, numero: 'T-7', fecha: '2026-12-01', items }],
+        posiblementeIncompleto: false,
+      }),
+    } as unknown as SiwebClient;
+    const r = await conciliarDia(
+      h.db,
+      new TicketsSalesMovementsSource(client, 'CN\\s?(\\d{6,7})'),
+      '2026-12-01',
+      { ahora: new Date('2026-12-01T21:00:00Z'), origen: 'prueba', cierre: true },
+    );
+    expect(r).toMatchObject({ conciliadas: 1, discrepancias: 0, fraccionadasSinConciliar: 1 });
+    const hechas = (await h.db.select().from(conciliacion)).map((c) => c.dispensacionId);
+    expect(hechas).toContain(caja!.id);
+    expect(hechas).not.toContain(blister!.id);
+    expect(
+      (await h.db.select().from(discrepancia)).filter((d) => JSON.stringify(d.datos).includes('599970')),
+    ).toEqual([]);
   });
 });

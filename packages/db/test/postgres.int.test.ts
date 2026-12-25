@@ -511,4 +511,34 @@ describe('PostgreSQL 16', () => {
         unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) p`);
     expect((priv as unknown as { ok: boolean }[])[0]!.ok).toBe(true);
   });
+
+  it('0033: conserva las salidas y `dispensacion` sigue sin admitir cambios, tampoco en `fraccion`', async () => {
+    const [d] = (await h.db
+      .execute(sql`insert into dispensacion (id, canal, con_receta, cn, nombre_farmaco, lote,
+        unidades, metodo_captura, empleado, fecha_venta)
+      values (gen_random_uuid(), 'presencial', false, '570016', 'X', 'L-0031', 1, 'manual', 'e', now())
+      returning id`)) as unknown as { id: string }[];
+    const migracion = readFileSync(resolve(MIGRATIONS_DIR, '0033_fracciones.sql'), 'utf8').split(
+      '--> statement-breakpoint',
+    );
+    for (const s of migracion) await h.db.execute(sql.raw(s));
+    const filas = await h.db.execute(
+      sql`select lote, unidades, fraccion from dispensacion where id = ${d!.id}`,
+    );
+    expect([...(filas as unknown as unknown[])]).toEqual([{ lote: 'L-0031', unidades: 1, fraccion: null }]);
+
+    const comoApp = (orden: ReturnType<typeof sql>) =>
+      h.db.transaction(async (tx) => {
+        await tx.execute(sql`set local role mmx_app`);
+        await tx.execute(orden);
+      });
+    await expect(comoApp(sql`update dispensacion set fraccion = '{}' where id = ${d!.id}`)).rejects.toThrow();
+    await expect(comoApp(sql`delete from dispensacion where id = ${d!.id}`)).rejects.toThrow();
+
+    const priv = await h.db.execute(sql`select
+      has_column_privilege('mmx_app', 'dispensacion', 'fraccion', 'UPDATE') as upd,
+      (select bool_and(has_table_privilege('mmx_app', 'siweb_variante_formato', p))
+        from unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) p) as formato`);
+    expect((priv as unknown as unknown[])[0]).toEqual({ upd: false, formato: true });
+  });
 });

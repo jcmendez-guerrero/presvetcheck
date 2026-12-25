@@ -3,6 +3,7 @@ import { textoDefecto, type CodigoIncidencia } from '@mmx/shared';
 /** Textos de decisión para personal no técnico (siempre con icono además de color). */
 export const DECISION: Record<string, { texto: string; clase: string }> = {
   DISPENSAR: { texto: 'Se puede dispensar', clase: 'text-dispensar bg-dispensar-bg' },
+  DISPENSAR_FRACCION: { texto: 'Dispensar en fracción', clase: 'text-dispensar bg-dispensar-bg' },
   DISPENSAR_CON_AVISO: { texto: 'Dispensar otro formato', clase: 'text-dispensar bg-dispensar-bg' },
   SUSTITUIR: { texto: 'Sustituir', clase: 'text-sustituir bg-sustituir-bg' },
   PEDIR: { texto: 'Pedir', clase: 'text-pedir bg-pedir-bg' },
@@ -28,7 +29,12 @@ export function fecha(iso: string | null | undefined): string {
     const [y, m, d] = iso.split('-');
     return `${d}/${m}/${y}`;
   }
-  return new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', dateStyle: 'short', timeStyle: 'short' }).format(new Date(iso));
+  return new Intl.DateTimeFormat('es-ES', {
+    timeZone: 'Europe/Madrid',
+    dateStyle: 'short',
+    timeStyle: 'short',
+  }).format(new Date(iso));
 }
 
-export const hoyIso = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' }).format(new Date());
+export const hoyIso = () =>
+  new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' }).format(new Date());

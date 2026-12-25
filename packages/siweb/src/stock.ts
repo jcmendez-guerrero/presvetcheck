@@ -18,7 +18,7 @@ export interface StockCn {
  * el desglose no es interpretable, el estado es NO_DISPONIBLE y el motor devuelve PENDIENTE_STOCK.
  */
 export class StockService {
-  private readonly cache = new Map<string, StockCn>();
+  private readonly cache = new Map<string, StockCn & { ids: string }>();
 
   constructor(
     private readonly client: SiwebClient,
@@ -41,8 +41,10 @@ export class StockService {
 
   async lotesDeVariantes(clave: string, variantIds: number[]): Promise<StockCn> {
     const ttl = Math.min(this.opts.ttlMs ?? 60_000, 60_000);
+    // Si han cambiado los productos relacionados (caja o fracción), lo guardado ya no vale.
+    const ids = variantIds.join();
     const hit = this.cache.get(clave);
-    if (hit && this.now() - hit.leidoAt < ttl) return hit;
+    if (hit?.ids === ids && this.now() - hit.leidoAt < ttl) return hit;
     const almacen = await this.almacenId();
     const out: StockCn = { estado: 'OK', lotes: [], ilimitadas: [], ilegibles: [], leidoAt: this.now() };
     try {
@@ -79,7 +81,7 @@ export class StockService {
     }
     // Si alguna variante no se pudo interpretar, no se confirma stock (conservador).
     if (out.ilegibles.length) out.estado = 'NO_DISPONIBLE';
-    this.cache.set(clave, out);
+    this.cache.set(clave, { ...out, ids });
     return out;
   }
 }

@@ -1760,7 +1760,13 @@
                               "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                               "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                               "LOTE_NO_RECIBIDO",
-                              "DNI_RETIRA_NO_INDICADO"
+                              "DNI_RETIRA_NO_INDICADO",
+                              "FRACCION_SIN_ENVASE_COMPLETO",
+                              "FRACCION_NO_AUTORIZADA",
+                              "FRACCION_AUTORIZACION_NO_CONSTA",
+                              "FRACCIONES_NO_COMPROBADAS",
+                              "FRACCION_DISTINTA_AUTORIZADA",
+                              "FRACCION_RECETA_SIN_UNIDADES"
                             ]
                           }
                         },
@@ -1786,6 +1792,16 @@
                   },
                   "retrospectivo": {
                     "type": "boolean"
+                  },
+                  "sinFraccion": {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "exclusiveMinimum": true,
+                      "maximum": 9007199254740991,
+                      "minimum": 0
+                    }
                   }
                 }
               }
@@ -2345,6 +2361,14 @@
                                 "manual",
                                 "ventas_dia"
                               ]
+                            },
+                            "varianteFraccion": {
+                              "default": null,
+                              "type": "integer",
+                              "exclusiveMinimum": true,
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "nullable": true
                             }
                           },
                           "required": [
@@ -2446,7 +2470,13 @@
                                 "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                                 "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                                 "LOTE_NO_RECIBIDO",
-                                "DNI_RETIRA_NO_INDICADO"
+                                "DNI_RETIRA_NO_INDICADO",
+                                "FRACCION_SIN_ENVASE_COMPLETO",
+                                "FRACCION_NO_AUTORIZADA",
+                                "FRACCION_AUTORIZACION_NO_CONSTA",
+                                "FRACCIONES_NO_COMPROBADAS",
+                                "FRACCION_DISTINTA_AUTORIZADA",
+                                "FRACCION_RECETA_SIN_UNIDADES"
                               ]
                             }
                           },
@@ -2488,15 +2518,27 @@
                         "default": null,
                         "type": "object",
                         "properties": {
-                          "unidadesForma": {
-                            "type": "integer",
-                            "exclusiveMinimum": true,
-                            "maximum": 10000,
-                            "minimum": 0
+                          "motivo": {
+                            "type": "string",
+                            "enum": [
+                              "tratamiento",
+                              "propietario"
+                            ]
+                          },
+                          "acuerdoPropietario": {
+                            "type": "boolean",
+                            "enum": [
+                              true
+                            ]
+                          },
+                          "confirmaNoSupera": {
+                            "default": false,
+                            "type": "boolean"
                           }
                         },
                         "required": [
-                          "unidadesForma"
+                          "motivo",
+                          "acuerdoPropietario"
                         ],
                         "nullable": true
                       },
@@ -2678,6 +2720,14 @@
                                 "manual",
                                 "ventas_dia"
                               ]
+                            },
+                            "varianteFraccion": {
+                              "default": null,
+                              "type": "integer",
+                              "exclusiveMinimum": true,
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "nullable": true
                             }
                           },
                           "required": [
@@ -2779,7 +2829,13 @@
                                 "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                                 "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                                 "LOTE_NO_RECIBIDO",
-                                "DNI_RETIRA_NO_INDICADO"
+                                "DNI_RETIRA_NO_INDICADO",
+                                "FRACCION_SIN_ENVASE_COMPLETO",
+                                "FRACCION_NO_AUTORIZADA",
+                                "FRACCION_AUTORIZACION_NO_CONSTA",
+                                "FRACCIONES_NO_COMPROBADAS",
+                                "FRACCION_DISTINTA_AUTORIZADA",
+                                "FRACCION_RECETA_SIN_UNIDADES"
                               ]
                             }
                           },
@@ -2951,6 +3007,12 @@
                     "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
                   },
                   "unidadesRequeridas": {
+                    "type": "integer",
+                    "exclusiveMinimum": true,
+                    "maximum": 9007199254740991,
+                    "minimum": 0
+                  },
+                  "variantId": {
                     "type": "integer",
                     "exclusiveMinimum": true,
                     "maximum": 9007199254740991,
@@ -12983,7 +13045,7 @@
         }
       },
       "put": {
-        "summary": "Mapeo manual: por candidato (variantId) o por SKU",
+        "summary": "Mapeo manual: por candidato (variantId) o por SKU, como caja o como fracción",
         "tags": [
           "admin"
         ],
@@ -13005,6 +13067,24 @@
                   },
                   "sku": {
                     "type": "string"
+                  },
+                  "tipo": {
+                    "type": "string",
+                    "enum": [
+                      "caja",
+                      "fraccion"
+                    ]
+                  },
+                  "formato": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "contenido": {
+                    "type": "integer",
+                    "exclusiveMinimum": true,
+                    "maximum": 100000,
+                    "minimum": 0,
+                    "nullable": true
                   }
                 },
                 "required": [

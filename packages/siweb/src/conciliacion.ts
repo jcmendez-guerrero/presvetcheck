@@ -4,12 +4,13 @@ import {
   discrepancia,
   dispensacion,
   dispensacionVigente,
+  siwebVarianteFormato,
   siwebVariantMap,
   ticketDemo,
   type Db,
 } from '@mmx/db';
 import { conciliar, type Discrepancia, type MovimientoVenta } from '@mmx/domain';
-import { rangoMadrid } from '@mmx/shared';
+import { normalizeText, rangoMadrid } from '@mmx/shared';
 import type { SalesMovementsSource } from './ventas';
 
 export interface ResultadoConciliacionDia {
@@ -19,6 +20,15 @@ export interface ResultadoConciliacionDia {
   /** Salidas del día que siguen sin ticket (se reintentan; al cierre se registran como discrepancia). */
   pendientes: number;
   fraccionadasSinConciliar: number;
+}
+
+/** Nombres de los productos guardados como fracción, para `esVentaDeFraccion` (specs/031, R10). */
+export async function nombresDeFraccion(db: Db): Promise<Set<string>> {
+  const filas = await db
+    .select({ nombre: siwebVarianteFormato.nombre })
+    .from(siwebVarianteFormato)
+    .where(eq(siwebVarianteFormato.tipo, 'fraccion'));
+  return new Set(filas.flatMap((f) => (f.nombre ? [normalizeText(f.nombre)] : [])));
 }
 
 /**
@@ -64,7 +74,9 @@ export async function conciliarDia(
   const usados = new Set(
     (await db.select({ m: conciliacion.movimientoId }).from(conciliacion)).map((x) => x.m),
   );
-  const movs: MovimientoVenta[] = (await ventas.movimientos(dia, dia, mapaVariantes))
+  const movs: MovimientoVenta[] = (
+    await ventas.movimientos(dia, dia, mapaVariantes, await nombresDeFraccion(db))
+  )
     .filter((m) => !usados.has(m.id))
     .map((m) => ({ ...m, cn: m.cn ?? (m.variantId !== null ? mapa.get(m.variantId) : undefined) ?? null }));
   // Las fracciones no se venden como envase en el TPV: no se concilian automáticamente (se informan).

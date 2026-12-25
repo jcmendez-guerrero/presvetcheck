@@ -19,6 +19,7 @@ export async function entregadoPorLinea(
       nregistro: dispensacion.nregistro,
       envases: dispensacion.unidades,
       unidadesForma: dispensacion.unidadesForma,
+      fraccion: dispensacion.fraccion,
     })
     .from(dispensacion)
     .where(and(inArray(dispensacion.recetaLineaId, recetaLineaIds), dispensacionVigente));
@@ -44,6 +45,7 @@ export async function entregadoPorLinea(
     }
     e.envases += f.envases;
     e.unidadesForma += f.unidadesForma ?? 0;
+    if (f.fraccion && f.fraccion.contenido === null) e.sinContenido = true;
   }
   return out;
 }

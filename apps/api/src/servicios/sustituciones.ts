@@ -3,6 +3,7 @@ import { appendAudit, procedimientoAprobado, receta, recetaLinea, sustitucion } 
 import {
   fechaEs,
   nuevaSustitucion,
+  ofreceFraccion,
   plantillaAvisoVeterinario,
   puedeDispensarSustitucion,
   taparDnis,
@@ -69,7 +70,7 @@ export class SustitucionesService {
       .from(recetaLinea)
       .where(and(eq(recetaLinea.recetaId, recetaId), eq(recetaLinea.orden, lineaOrden)));
     if (linea) exigirDispensable(linea);
-    const ev = await this.recetas.evaluar(recetaId, c, {}, false);
+    const ev = await this.recetas.evaluar(recetaId, c, {}, false, null, undefined, undefined, 'todas');
     const l = ev.lineas.find((x) => x.orden === lineaOrden);
     if (!l || l.resultado.decision !== 'SUSTITUIR')
       throw new DomainError(
@@ -79,6 +80,8 @@ export class SustitucionesService {
     const sustituto = l.resultado.evidencias.sustitutos.find((s: Sustituto) => s.cn === cn);
     if (!sustituto)
       throw new DomainError('VALIDACION', 'El medicamento elegido no es un sustituto propuesto');
+    // Se podía entregar en fracción y se ha preferido sustituir: queda anotado.
+    const fraccionRechazada = ofreceFraccion(l.resultado.evidencias);
     const proc = await procedimientoVigente(this.d);
     if (!proc && sustituto.modo === 'POST') throw new DomainError('PROCEDIMIENTO_NO_APROBADO');
     const st = nuevaSustitucion(sustituto.modo, sustituto.equivalencia.indicacion === 'PROBABLE');
@@ -103,7 +106,12 @@ export class SustitucionesService {
         accion: 'sustitucion_crear',
         entidad: 'sustitucion',
         entidadId: row!.id,
-        despues: { cn, modo: st.modo, estado: st.estado },
+        despues: {
+          cn,
+          modo: st.modo,
+          estado: st.estado,
+          ...(fraccionRechazada ? { fraccionRechazada } : {}),
+        },
         ip: c.ip,
         userAgent: c.userAgent,
       });

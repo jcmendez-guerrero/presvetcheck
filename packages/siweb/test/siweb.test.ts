@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { http, HttpResponse, delay } from 'msw';
@@ -16,6 +16,7 @@ import {
   retiradaLinea,
   siwebMovimiento,
   siwebTarea,
+  siwebVarianteFormato,
   siwebVariantMap,
   type DbHandle,
 } from '@mmx/db';
@@ -23,6 +24,7 @@ import { createTestDb } from '@mmx/db/testing';
 import { proponerLotes } from '@mmx/domain';
 import { SiwebClient, SiwebValidationError } from '../src/client';
 import { AlmacenError, resolverAlmacen } from '../src/warehouse';
+import { nombresDeFraccion } from '../src/conciliacion';
 import { StockService } from '../src/stock';
 import { VariantResolver, similitudNombre } from '../src/mapeo';
 import { IndiceCatalogo } from '../src/indice';
@@ -41,7 +43,7 @@ import {
   NotConfiguredSalesMovementsSource,
   TicketsSalesMovementsSource,
 } from '../src/ventas';
-import { leerNivel } from '../src/schemas';
+import { leerNivel, type Variant } from '../src/schemas';
 
 const BASE = 'https://siweb.test/api/public/';
 const fx = (f: string) => JSON.parse(readFileSync(resolve(__dirname, '../../../fixtures/siweb', f), 'utf8'));
@@ -374,6 +376,7 @@ describe('stock por lote (SPEC §5.2.3) y FEFO', () => {
     t = 61_000;
     await svc.lotesDeVariantes('570016', [9001]);
     expect(lecturas).toBe(2);
+    await svc.lotesDeVariantes('570016', [9001, 9001]); // otros productos: se vuelve a leer
     svc.invalidar('570016');
     svc.invalidar();
   });
@@ -580,6 +583,258 @@ describe('resolución CN → variante (SPEC §5.2.2)', () => {
     ]);
     expect((await res.mapeos('590000')).length).toBe(2);
     expect(similitudNombre('', 'x')).toBe(0);
+  });
+});
+
+describe('productos de fracción de un código nacional (specs/031)', () => {
+  const MED = { nombre: 'FRACCIOVET', labtitular: null };
+  const datos = () => fx('variants-fracciones.json').data as { id: number; name: string }[];
+  /** Responde como Siweb360: todo el catálogo sin `search`, o los que contienen el texto. */
+  const catalogo = (data = datos()) => {
+    const busquedas: (string | null)[] = [];
+    server.use(
+      http.get(`${BASE}inventory/variants`, ({ request }) => {
+        const s = new URL(request.url).searchParams.get('search');
+        busquedas.push(s);
+        return HttpResponse.json({
+          success: true,
+          data: s === null ? data : data.filter((v) => JSON.stringify(v).includes(s)),
+          pagination: { page: 1, limit: 200, total: data.length, pages: 1 },
+        });
+      }),
+    );
+    return busquedas;
+  };
+  const resolver = () => new VariantResolver(h.db, client(), PATRON, new IndiceCatalogo(client(), PATRON));
+  const formatos = async (cn = '599970') =>
+    (await h.db.select().from(siwebVarianteFormato).where(eq(siwebVarianteFormato.cn, cn)))
+      .map((f) => [f.variantId, f.tipo, f.formato, f.contenido, f.metodo])
+      .sort((a, b) => Number(a[0]) - Number(b[0]));
+  const DOS = [
+    [9102, 'fraccion', 'comprimido', 1, 'auto'],
+    [9103, 'fraccion', 'blíster 10 comprimidos', 10, 'auto'],
+  ];
+  const auditoria = async (accion: string) =>
+    h.db.select().from(auditEvent).where(eq(auditEvent.accion, accion));
+  const comoCaja = (variantId: number, sku: string) =>
+    h.db.insert(siwebVariantMap).values({
+      cn: '599970',
+      variantId,
+      sku,
+      metodo: 'manual',
+      verificadoPor: 'dev-empleado',
+      verificadoAt: new Date(),
+    });
+  beforeEach(async () => {
+    await h.db.delete(siwebVarianteFormato);
+    await h.db.delete(siwebVariantMap).where(like(siwebVariantMap.cn, '5999%'));
+  });
+
+  it('sin relación previa: relaciona solo la caja y guarda los dos formatos', async () => {
+    catalogo();
+    expect(await resolver().resolver('599970', MED)).toEqual({
+      estado: 'MAPEADO',
+      variantes: [{ variantId: 9101, sku: 'PRUEBA-0101-CN599970.06', metodo: expect.any(String) }],
+    });
+    expect(await formatos()).toEqual(DOS);
+  });
+
+  it('con la caja ya relacionada también detecta las fracciones', async () => {
+    catalogo();
+    await comoCaja(9101, 'PRUEBA-0101-CN599970.06');
+    const r = await resolver().fracciones('599970');
+    expect(r).toMatchObject({ porClasificar: 0, comprobado: true });
+    expect(r.fracciones.map((f) => f.variantId)).toEqual([9102, 9103]);
+  });
+
+  it('sin producto de caja: son 0 cajas, no un medicamento sin relacionar', async () => {
+    catalogo(datos().filter((v) => v.id !== 9101));
+    expect(await resolver().resolver('599970', MED)).toEqual({
+      estado: 'NO_ENCONTRADO',
+      candidatos: [],
+      soloFracciones: true,
+    });
+  });
+
+  it('una fracción guardada como caja se mueve, con su auditoría, y repetirlo no cambia nada', async () => {
+    catalogo();
+    await comoCaja(9101, 'PRUEBA-0101-CN599970.06');
+    await comoCaja(9102, 'PRUEBA-0101-CN599970.06-V1');
+    const antes = (await auditoria('siweb_fraccion_separada')).length;
+    const res = resolver();
+    expect(await res.revisarFracciones()).toMatchObject({ fracciones: 2, porClasificar: 0 });
+    expect((await res.mapeos('599970')).map((m) => m.variantId)).toEqual([9101]);
+    expect(await formatos()).toEqual(DOS);
+    const eventos = (await h.db.select().from(auditEvent)).length;
+    expect((await auditoria('siweb_fraccion_separada')).length).toBe(antes + 1);
+    await res.revisarFracciones();
+    expect((await h.db.select().from(auditEvent)).length).toBe(eventos);
+  });
+
+  it('dudosos: se cuentan y no se usan; con una errata, el contenido queda sin saber', async () => {
+    catalogo();
+    const r = await resolver().fracciones('599979');
+    expect(r.porClasificar).toBe(1);
+    expect(await formatos('599979')).toEqual([[9113, 'fraccion', 'blíster 10 comprimdos', null, 'auto']]);
+  });
+
+  it('lo que clasificó una persona no se cambia', async () => {
+    catalogo();
+    const manual = {
+      cn: '599970',
+      metodo: 'manual' as const,
+      verificadoPor: 'dev-veterinaria',
+      verificadoAt: new Date(),
+    };
+    await h.db.insert(siwebVarianteFormato).values([
+      { ...manual, variantId: 9102, tipo: 'caja' },
+      { ...manual, variantId: 9103, tipo: 'fraccion', formato: 'tira', contenido: 5 },
+    ]);
+    const res = resolver();
+    expect((await res.fracciones('599970')).fracciones.map((f) => [f.variantId, f.contenido])).toEqual([
+      [9103, 5],
+    ]);
+    // Con dos cajas, elige una persona.
+    expect(await res.resolver('599970', MED)).toMatchObject({ estado: 'ELEGIR' });
+  });
+
+  it('si en Siweb360 deja de llamarse fracción, se retira la clasificación automática', async () => {
+    catalogo();
+    await resolver().fracciones('599970');
+    catalogo(
+      datos().map((v) => (v.id === 9102 ? { ...v, sku: 'OTRO', name: 'MED CN599970', attributes: {} } : v)),
+    );
+    expect((await resolver().fracciones('599970')).fracciones.map((f) => f.variantId)).toEqual([9103]);
+    expect(await formatos()).toEqual([DOS[1]]);
+  });
+
+  it('catálogo no disponible: usa las guardadas; sin ninguna, no se sabe', async () => {
+    catalogo();
+    await resolver().fracciones('599970');
+    server.use(http.get(`${BASE}inventory/variants`, () => HttpResponse.json({}, { status: 503 })));
+    const res = resolver();
+    expect((await res.fracciones('599970')).fracciones).toHaveLength(2);
+    expect(await res.fracciones('599979')).toEqual({ fracciones: [], porClasificar: 0, comprobado: false });
+    await comoCaja(9101, 'PRUEBA-0101-CN599970.06');
+    await expect(res.revisarFracciones()).rejects.toThrow('no disponible');
+  });
+
+  it('lista juntos los productos con su tipo propuesto; lo dudoso, sin tipo', async () => {
+    catalogo();
+    const tipos = async (cn: string) =>
+      (await resolver().productos(cn)).map((p) => [p.variantId, p.tipo, p.formato, p.contenido]);
+    expect(await tipos('599970')).toEqual([
+      [9101, 'caja', null, null],
+      [9102, 'fraccion', 'comprimido', 1],
+      [9103, 'fraccion', 'blíster 10 comprimidos', 10],
+    ]);
+    expect(await tipos('599979')).toEqual([
+      [9111, 'caja', null, null],
+      [9112, null, null, null],
+      [9113, 'fraccion', 'blíster 10 comprimdos', null],
+    ]);
+  });
+
+  it('una persona cambia el tipo: se mueve entre las tablas, con el antes y el después', async () => {
+    catalogo();
+    const res = resolver();
+    await res.resolver('599979', MED);
+    const v = await res.variante({ sku: 'PRUEBA-0102-CN599979.9-V1' });
+    await res.indicarTipo('599979', v, { tipo: 'fraccion', formato: 'comprimido', contenido: 1 }, 'dev-x');
+    expect((await res.fracciones('599979')).porClasificar).toBe(0);
+    expect((await res.fracciones('599979')).fracciones.map((f) => f.variantId).sort()).toEqual([9112, 9113]);
+    await res.indicarTipo('599979', v, { tipo: 'caja' }, 'dev-x');
+    expect((await res.mapeos('599979')).map((m) => m.variantId).sort()).toEqual([9111, 9112]);
+    expect((await res.fracciones('599979')).fracciones.map((f) => f.variantId)).toEqual([9113]);
+    await res.indicarTipo('599979', v, { tipo: 'fraccion', formato: 'comprimido', contenido: 1 }, 'dev-x');
+    expect((await res.mapeos('599979')).map((m) => m.variantId)).toEqual([9111]);
+    const eventos = (await auditoria('siweb_formato_manual')).filter((e) => e.entidadId === '9112');
+    expect(eventos).toHaveLength(3);
+    expect(eventos.find((e) => (e.despues as { tipo: string }).tipo === 'caja')).toMatchObject({
+      actor: 'dev-x',
+      antes: { tipo: 'fraccion', formato: 'comprimido', contenido: 1 },
+    });
+  });
+
+  it('una fracción indicada a mano cuenta aunque su SKU no lleve el código nacional', async () => {
+    catalogo([
+      ...datos(),
+      { ...datos()[0]!, id: 9199, sku: 'SUELTO', name: 'SUELTO', product_name: '' } as never,
+    ]);
+    const res = resolver();
+    const v = await res.variante({ sku: 'SUELTO' });
+    await res.indicarTipo('599970', v, { tipo: 'fraccion', formato: 'sobre', contenido: null }, 'dev-x');
+    expect((await res.fracciones('599970')).fracciones.map((f) => f.variantId)).toContain(9199);
+    expect((await res.productos('599970')).map((p) => p.variantId)).toContain(9199);
+  });
+
+  it('lo dudoso que una persona relacionó como caja, lo es', async () => {
+    catalogo();
+    const res = resolver();
+    await res.mapearPorSku('599979', 'PRUEBA-0102-CN599979.9-V1', 'dev-empleado');
+    expect((await res.fracciones('599979')).porClasificar).toBe(0);
+    expect((await res.productos('599979')).find((p) => p.variantId === 9112)?.tipo).toBe('caja');
+  });
+
+  it('lo dudoso que se relacionó solo deja de usarse como caja', async () => {
+    const V1 = 9112;
+    catalogo(datos().filter((v) => v.id === V1));
+    expect(await resolver().resolver('599979', MED)).toMatchObject({ variantes: [{ variantId: V1 }] });
+    catalogo(); // Aparece el producto base.
+    expect(await resolver().resolver('599979', MED)).toMatchObject({ variantes: [{ variantId: 9111 }] });
+    expect(await auditoria('siweb_relacion_dudosa_retirada')).toHaveLength(1);
+  });
+
+  it.each([{ tipo: 'caja' as const }, { tipo: 'fraccion' as const, formato: 'sobre', contenido: null }])(
+    'lo asignado a mano a otro medicamento no se ofrece por el código de su SKU ($tipo)',
+    async (tipo) => {
+      const base = datos().filter((v) => v.id === 9111);
+      catalogo(base);
+      expect(await resolver().resolver('599979', MED)).toMatchObject({ variantes: [{ variantId: 9111 }] });
+      await resolver().indicarTipo('599970', base[0] as Variant, tipo, 'dev-x');
+      expect(await resolver().mapeos('599979')).toEqual([]);
+      expect((await resolver().fracciones('599979')).fracciones).toEqual([]);
+      expect((await resolver().resolver('599979', MED)).estado).toBe('NO_ENCONTRADO');
+    },
+  );
+
+  it('la limpieza automática no borra lo que una persona acaba de clasificar', async () => {
+    catalogo();
+    await resolver().fracciones('599979');
+    const antes = (await auditoria('siweb_formato_retirado')).length;
+    // En Siweb360 deja de parecer una fracción y, tras leerlo, una persona confirma que lo es.
+    catalogo(datos().map((v) => (v.id === 9113 ? { ...v, name: 'Otro CN599979.9', attributes: {} } : v)));
+    const original = h.db.transaction.bind(h.db);
+    const espia = vi.spyOn(h.db, 'transaction').mockImplementationOnce(async (...a) => {
+      await h.db.update(siwebVarianteFormato).set({ metodo: 'manual' });
+      return original(...a);
+    });
+    await resolver().fracciones('599979');
+    expect(espia).toHaveBeenCalled();
+    espia.mockRestore();
+    expect((await formatos('599979')).map((f) => f[0])).toContain(9113);
+    expect(await auditoria('siweb_formato_retirado')).toHaveLength(antes);
+  });
+
+  it('el nombre de una fracción indicada a mano se actualiza con el de Siweb360', async () => {
+    const v = datos().find((x) => x.id === 9112) as Variant;
+    await resolver().indicarTipo(
+      '599979',
+      v,
+      { tipo: 'fraccion', formato: 'comprimido', contenido: 1 },
+      'dev-x',
+    );
+    catalogo(datos().map((x) => (x.id === 9112 ? { ...x, name: 'Nombre nuevo CN599979.9' } : x)));
+    await resolver().fracciones('599979');
+    expect(await nombresDeFraccion(h.db)).toContain('nombre nuevo cn599979.9');
+  });
+
+  it('no se puede relacionar una fracción como si fuera la caja', async () => {
+    catalogo();
+    await expect(
+      resolver().mapearPorSku('599970', 'PRUEBA-0101-CN599970.06-V2', 'dev-empleado'),
+    ).rejects.toMatchObject({ code: 'VALIDACION', message: expect.stringContaining('fracción') });
+    expect(await resolver().mapeos('599970')).toEqual([]);
   });
 });
 

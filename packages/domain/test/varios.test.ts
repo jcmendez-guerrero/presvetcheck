@@ -119,6 +119,12 @@ describe('convención de SKU y CN (SPEC §5.2.2)', () => {
     ${'DECHRA-00002-CN-584187.8'}                    | ${true}  | ${'584187'}
     ${'DECHRA-00002-CN584187.8'}                     | ${true}  | ${'584187'}
     ${'SKU-ANTIGUO-77'}                              | ${true}  | ${null}
+    ${'LAB-00152-CN591970.06'}                       | ${true}  | ${'591970'}
+    ${'LAB-00152-CN591970.06-V1'}                    | ${true}  | ${'591970'}
+    ${'LAB-00158-CN591979.9-V2'}                     | ${true}  | ${'591979'}
+    ${'LAB-0001-CN591979-V2'}                        | ${true}  | ${'591979'}
+    ${'CAMISETA-0012-V1'}                            | ${true}  | ${null}
+    ${'LAB-0001-CN591979-GRANDE'}                    | ${true}  | ${null}
     ${null}                                          | ${true}  | ${null}
   `('extraerCn($texto) = $cn', ({ texto, anclado, cn }) => {
     expect(extraerCn(texto, PATRON, anclado)).toBe(cn);

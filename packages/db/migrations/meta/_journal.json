@@ -232,6 +232,13 @@
       "when": 1795600000000,
       "tag": "0032_informe_anual",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795700000000,
+      "tag": "0033_fracciones",
+      "breakpoints": true
     }
   ]
 }

@@ -27,8 +27,9 @@ de prueba.
 | `barcode-anadido.json` | `POST inventory/variants/{id}/barcodes` (ejemplo de la documentación) |
 | `barcode-409.json` | **Supuesto**: la documentación no publica el cuerpo del 409. La app solo mira el código de estado |
 | `doc-tickets.json`, `doc-ticket-700x.json` | `GET tickets` y `GET tickets/{id}` (líneas con `nombre` y `cantidad`; sin variante ni lote) |
+| `variants-fracciones.json` | `GET inventory/variants` con dos medicamentos **inventados** que tienen caja y productos de fracción. La forma del SKU, del nombre y de `attributes.variant` se comprobó en vivo, solo lectura. Incluye una errata («comprimdos») y un `-V1` sin «Fraccionada» (specs/031) |
 | `farmacia-*.json` | Mismas estructuras con medicamentos para los flujos de la app |
-| `demo-stock.json` | Stock **sintético** por CN para `pnpm demo` sin token (nunca en producción) |
+| `demo-stock.json` | Stock **sintético** por CN para `pnpm demo` sin token (nunca en producción). `fracciones` trae los formatos de cada CN (specs/031) |
 
 Consecuencias para la app:
 

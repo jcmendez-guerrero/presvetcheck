@@ -1,14 +1,21 @@
-import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import { appendAudit, conciliacion, dispensacion, dispensacionVigente, receta, ticketReceta } from '@mmx/db';
 import {
   conciliarTicketMultiReceta,
+  esVentaDeFraccion,
   hoy,
   validarDesvinculacionTicket,
   validarVinculacionTicket,
   type DispensacionMultiRx,
   type LineaTicketItem,
 } from '@mmx/domain';
-import { DemoSalesMovementsSource, HttpError, conciliarDia, estadoConciliacion } from '@mmx/siweb';
+import {
+  DemoSalesMovementsSource,
+  HttpError,
+  conciliarDia,
+  estadoConciliacion,
+  nombresDeFraccion,
+} from '@mmx/siweb';
 import {
   DomainError,
   type AsociarTicketBody,
@@ -19,6 +26,22 @@ import {
 } from '@mmx/shared';
 import { ahoraDe, type AppDeps } from '../deps';
 import type { ContextoPeticion } from './recetas';
+
+/** Líneas de cajas de un ticket con código nacional; las de fracciones se comprueban a mano (specs/031, R10). */
+const lineasDeCaja = (
+  items: readonly {
+    id?: number | null | undefined;
+    nombre?: string | null | undefined;
+    cantidad?: number | null | undefined;
+  }[],
+  fracciones: ReadonlySet<string>,
+) =>
+  items.flatMap((it): LineaTicketItem[] => {
+    const nombre = it.nombre ?? '';
+    const cn = (/CN\s*(\d{6,7})/i.exec(nombre) ?? /\b(\d{6,7})\b/.exec(nombre))?.[1];
+    if (!cn || esVentaDeFraccion(nombre, fracciones)) return [];
+    return [{ ...(it.id != null ? { lineaId: it.id } : {}), cn, nombre, unidades: it.cantidad ?? 1 }];
+  });
 
 const dia = (d: Date) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' }).format(d);
 
@@ -369,29 +392,23 @@ export class ConciliacionService {
         unidades: dispensacion.unidades,
       })
       .from(dispensacion)
-      .where(and(inArray(dispensacion.recetaId, recetaIds), dispensacionVigente));
+      .where(
+        and(
+          inArray(dispensacion.recetaId, recetaIds),
+          dispensacionVigente,
+          // Las fracciones se comprueban a mano: no se comparan ni se dan por conciliadas con el ticket.
+          isNull(dispensacion.unidadesForma),
+        ),
+      );
 
     // Obtener líneas del ticket desde Siweb360 o Demo
     const ticketItems: LineaTicketItem[] = [];
+    const fracciones = await nombresDeFraccion(this.d.db);
     if (this.d.ventas.buscarTickets) {
       try {
         const foundTickets = await this.d.ventas.buscarTickets(ticketNumero);
         const match = foundTickets.find((t) => String(t.id) === ticketId || t.numero === ticketNumero);
-        if (match?.items) {
-          for (const it of match.items) {
-            const nombre = it.nombre ?? '';
-            const m = /CN\s*(\d{6,7})/i.exec(nombre) || /\b(\d{6,7})\b/.exec(nombre);
-            const cn = m ? m[1]! : '';
-            if (cn) {
-              ticketItems.push({
-                ...(it.id !== null && it.id !== undefined ? { lineaId: it.id } : {}),
-                cn,
-                nombre,
-                unidades: it.cantidad ?? 1,
-              });
-            }
-          }
-        }
+        ticketItems.push(...lineasDeCaja(match?.items ?? [], fracciones));
       } catch {
         // Sin las líneas del ticket la conciliación saldría falsamente descuadrada: mejor decirlo.
         throw new DomainError('SIWEB_NO_DISPONIBLE');
@@ -403,21 +420,7 @@ export class ConciliacionService {
       if (!Number.isNaN(numId)) {
         try {
           const t = await this.d.siweb.client.ticket(numId);
-          if (t?.items) {
-            for (const it of t.items) {
-              const nombre = it.nombre ?? '';
-              const m = /CN\s*(\d{6,7})/i.exec(nombre) || /\b(\d{6,7})\b/.exec(nombre);
-              const cn = m ? m[1]! : '';
-              if (cn) {
-                ticketItems.push({
-                  ...(it.id !== null && it.id !== undefined ? { lineaId: it.id } : {}),
-                  cn,
-                  nombre,
-                  unidades: it.cantidad ?? 1,
-                });
-              }
-            }
-          }
+          ticketItems.push(...lineasDeCaja(t?.items ?? [], fracciones));
         } catch (e) {
           // Un 404 es que no hay ticket con ese id (se sigue sin líneas); lo demás es que Siweb360 no responde.
           if (!(e instanceof HttpError && e.status === 404)) throw new DomainError('SIWEB_NO_DISPONIBLE');
@@ -479,7 +482,14 @@ export class ConciliacionService {
         cn: dispensacion.cn,
       })
       .from(dispensacion)
-      .where(and(inArray(dispensacion.recetaId, recetaIds), dispensacionVigente));
+      .where(
+        and(
+          inArray(dispensacion.recetaId, recetaIds),
+          dispensacionVigente,
+          // Las fracciones se comprueban a mano: no se comparan ni se dan por conciliadas con el ticket.
+          isNull(dispensacion.unidadesForma),
+        ),
+      );
 
     await this.d.db.transaction(async (tx) => {
       // 1. Marcar ticket_receta como confirmado

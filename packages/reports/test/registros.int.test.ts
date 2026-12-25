@@ -16,6 +16,7 @@ import {
   OPERACION_CONTACTO,
   outbox,
   receta,
+  recetaLinea,
   recepcion,
   recepcionLinea,
   retirada,
@@ -35,6 +36,7 @@ import {
   agregarMovimientos,
   analizarSalidas,
   fechaEntrada,
+  generarReporteSemanal,
   mesesCompletos,
   periodoAnterior,
   registrarOposicion,
@@ -957,6 +959,43 @@ describe('informe anual (specs/030): cuadra con los registros', () => {
     expect((await calcular({ cns: ['810003'] })).balance).toMatchObject({ entradas: 0, salidas: 1 });
   });
 
+  it('una entrega en fracción con dos formatos del mismo lote es una caja (specs/031)', async () => {
+    const [r] = await h.db
+      .insert(receta)
+      .values({ tipo: 'papel', numero: 'IA-FR', creadaPor: 'e' })
+      .returning();
+    const lineas = await h.db
+      .insert(recetaLinea)
+      .values([1, 2].map((orden) => ({ recetaId: r!.id, orden })))
+      .returning();
+    const parte = {
+      canal: 'presencial',
+      conReceta: true,
+      recetaId: r!.id,
+      recetaLineaId: lineas[0]!.id,
+      cn: '810004',
+      nombreFarmaco: 'X',
+      lote: 'IA-FR',
+      unidades: 0,
+      unidadesForma: 10,
+      metodoCaptura: 'manual',
+      empleado: 'e',
+      fechaVenta: new Date('2022-06-01T10:00:00Z'),
+    };
+    // La primera entrega: un blíster y dos comprimidos del mismo lote. Después, otro lote y otra línea.
+    await h.db
+      .insert(dispensacion)
+      .values([
+        parte,
+        { ...parte, unidadesForma: 2 },
+        { ...parte, lote: 'IA-FR2' },
+        { ...parte, recetaLineaId: lineas[1]!.id },
+      ]);
+    const r1 = await calcular({ cns: ['810004'] });
+    expect(r1.fraccionadas).toEqual({ entregas: 3, cajas: 3 });
+    expect(r1.balance.salidas).toBe(3);
+  });
+
   it('filtro por medicamento', async () => {
     expect((await calcular({ cns: ['810002'] })).balance).toMatchObject({ entradas: 0, salidas: 3 });
     expect(await reg.movimientosInformeAnual(...A, { cns: [] })).toEqual([]);
@@ -979,5 +1018,46 @@ describe('enviosPorRevisar', () => {
       ])
       .returning();
     expect(await enviosPorRevisar(h.db)).toEqual([stock!.id]);
+  });
+});
+
+describe('Reporte semanal: fracciones para revisar (specs/031)', () => {
+  it('lista las salidas vigentes de la semana con otra fracción, sin datos del propietario', async () => {
+    const fila = {
+      canal: 'presencial',
+      conReceta: true,
+      metodoCaptura: 'manual',
+      cn: '599970',
+      nombreFarmaco: 'FRACCIOVET 15 MG',
+      unidades: 0,
+      unidadesForma: 4,
+      unidadesTexto: '4 comprimidos',
+      fechaVenta: new Date('2031-03-05T10:00:00Z'),
+      empleado: 'e',
+      avisos: ['FRACCION_DISTINTA_AUTORIZADA'],
+    } as const;
+    const filas = await h.db
+      .insert(dispensacion)
+      .values([
+        { ...fila, avisos: [...fila.avisos], lote: 'REVISAR' },
+        { ...fila, avisos: [], lote: 'SIN-AVISO' },
+        {
+          ...fila,
+          avisos: [...fila.avisos],
+          lote: 'OTRA-SEMANA',
+          fechaVenta: new Date('2031-03-12T10:00:00Z'),
+        },
+        { ...fila, avisos: [...fila.avisos], lote: 'ANULADA' },
+      ])
+      .returning({ id: dispensacion.id });
+    await salida({ lote: 'ANULADA', venta: '2031-03-05T11:00:00Z', anula: filas[3]!.id });
+    const tablas = await generarReporteSemanal(
+      { db: h.db, cipher, lotesProximos: null, producto_no_valido: [] },
+      { desde: '2031-03-03', hasta: '2031-03-09' },
+      '2031-03-10',
+    );
+    const hoja = tablas.find((t) => t.nombre === '4d Fracciones para revisar')!;
+    expect(hoja.filas.map((f) => f[4])).toEqual(['REVISAR']);
+    expect(hoja.columnas.join()).not.toMatch(/PROPIETARIO|DNI|TITULAR/);
   });
 });

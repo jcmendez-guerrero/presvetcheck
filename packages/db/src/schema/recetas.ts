@@ -12,6 +12,7 @@ import {
   uuid,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
+import type { FraccionDispensada } from '@mmx/shared';
 import type {
   CampoContacto,
   DecisionDiferencia,
@@ -324,6 +325,8 @@ export const dispensacion = pgTable(
     unidades: integer().notNull(),
     /** Dispensación fraccionada: unidades de dosificación entregadas (null = envases completos). */
     unidadesForma: integer(),
+    /** Detalle de la fracción (specs/031); null en envases completos y en fracciones anteriores. */
+    fraccion: jsonb().$type<FraccionDispensada>(),
     /** Texto de UNIDADES DISPENSADAS del registro de salidas ("1 caja 20 comprimidos"). */
     unidadesTexto: text(),
     /** Psicótropos: DNI/NIE de la persona que retira (identidad comprobada), cifrado (guía §4, psicótropos). */

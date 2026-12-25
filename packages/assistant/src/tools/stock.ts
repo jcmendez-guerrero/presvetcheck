@@ -9,7 +9,7 @@ export function herramientaConsultarStock(d: DepsHerramientas): Herramienta<Args
   return {
     nombre: 'consultar_stock',
     descripcion:
-      'Consulta las existencias en vivo de uno o varios Códigos nacionales (CN) en el almacén de la farmacia. Devuelve las unidades disponibles y si hay stock físico para cada código.',
+      'Consulta las existencias en vivo de uno o varios Códigos nacionales (CN) en el almacén de la farmacia. Devuelve las unidades disponibles y si hay stock físico para cada código. Solo cuenta envases completos: puede haber fracciones aunque el resultado sea 0.',
     args: ArgsConsultarStock,
     async ejecutar({ cns }): Promise<ResultadoHerramienta> {
       const ahora = d.clock.now().toString();

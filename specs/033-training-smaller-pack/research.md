@@ -46,6 +46,8 @@ Resultado de leer el código el 2026-12-23 y el 2026-12-25. No se ha reproducido
 - **Decision**: al entregar envases enteros, completa si los de ahora alcanzan los restantes de esa presentación. Al entregar una
   fracción, completa si cubre las unidades pendientes. Son las de la receta menos las ya entregadas, también las de envases
   enteros. Si no se pueden calcular, vale la condición de hoy.
+- **Cambio posterior (specs/031)**: una fracción cierra siempre la línea, aunque falte cantidad. Lo entregado en otros tamaños
+  limita la fracción por su cantidad de principio activo.
 - **Rationale**: usar el máximo nuevo también con fracciones cerraría la línea tras la primera, porque ya no cabría un envase
   entero.
 

@@ -17,6 +17,8 @@ interface DatosLinea {
 
 const ESTADOS: Record<string, string> = {
   DISPENSAR: 'se puede dispensar',
+  DISPENSAR_FRACCION:
+    'no queda el envase completo, pero se puede dispensar en fracción si el propietario está de acuerdo',
   DISPENSAR_CON_AVISO: 'se puede dispensar, pero con avisos que hay que revisar',
   SUSTITUIR: 'no hay stock del prescrito y se propone sustituirlo',
   PEDIR: 'hay que pedir el medicamento prescrito',
