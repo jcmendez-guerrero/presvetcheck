@@ -1,6 +1,7 @@
-import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import {
   appendAudit,
+  auditEvent,
   maskDni,
   dispensacion,
   dispensacionVigente,
@@ -12,12 +13,14 @@ import {
   recetaLinea,
   reglaVersion,
   sustitucion,
+  usuario,
   MAESTRA,
   type DbOrTx,
 } from '@mmx/db';
 import {
   calcularValidez,
   decidirLinea,
+  estadoRecetaSegunLineas as estadoSegunLineas,
   esAntimicrobiano,
   evaluarReceta,
   excluidoValidezAmpliada,
@@ -50,15 +53,18 @@ import {
   type PeticionAltaManual,
   RecetaConfirmada,
   type EstadoLinea,
+  type EstadoReceta,
   enParalelo,
+  lineasRecetadas,
+  lineasSinRespuesta,
   type RecetaConfirmadaInput,
 } from '@mmx/shared';
 import { ahoraDe, hoyDe, politica, type AppDeps } from '../deps';
-import { entregadoPorLinea } from './entregado';
+import { entregadoPorLinea as entregadoPorCn } from './entregado';
 import { sha256 } from '@mmx/reports';
-import type { Usuario } from '../plugins/auth';
+import { SIN_NOMBRE, type Usuario } from '../plugins/auth';
 import { LIMITE_VERIFICACION_MS, MedicamentosService } from './medicamentos';
-import { cancelarPedidos } from './pedidos';
+import { cancelarPedidos, entregadoPorLinea, exigirDispensable, hayEntregas } from './pedidos';
 import { procedimientoVigente } from './sustituciones';
 import { ContactosApp } from './contactos';
 
@@ -174,6 +180,28 @@ const audit = (
     userAgent: c.userAgent,
   });
 
+/** Estado de la receta según sus líneas, con la receta ya bloqueada. */
+export async function estadoRecetaSegunLineas(tx: DbOrTx, recetaId: string): Promise<EstadoReceta> {
+  const lineas = await tx
+    .select({ estado: recetaLinea.estado })
+    .from(recetaLinea)
+    .where(eq(recetaLinea.recetaId, recetaId));
+  return estadoSegunLineas(
+    lineas.map((l) => l.estado as EstadoLinea),
+    await hayEntregas(tx, recetaId),
+  );
+}
+
+/** Estado de una línea que vuelve a contar, recuperada o con la marca deshecha (specs/032). */
+const estadoAlVolver = async (tx: DbOrTx, recetaId: string): Promise<EstadoLinea> =>
+  (await hayEntregas(tx, recetaId)) ? 'PENDIENTE_ENTREGA' : 'PENDIENTE';
+
+/** Una no querida no decide nada de la receta, salvo que no quede otra (specs/032). */
+function sinNoQueridas(lineas: LineaEvaluada[]): LineaEvaluada[] {
+  const queridas = lineas.filter((l) => l.estado !== 'NO_QUERIDA');
+  return queridas.length ? queridas : lineas;
+}
+
 /** Aplana un objeto para comparar valor extraído y corregido campo a campo. */
 function aplanar(o: unknown, prefijo = ''): Record<string, unknown> {
   if (o === null || typeof o !== 'object') return { [prefijo]: o };
@@ -187,6 +215,8 @@ export interface LineaEvaluada {
   lineaId: string | null;
   /** Estado guardado de la línea: una ya entregada no se vuelve a entregar ni a pedir (specs/024). */
   estado: EstadoLinea | null;
+  /** Quién marcó que el propietario no la quiere, y cuándo (specs/032). */
+  noQuerida: { por: string; porNombre: string; at: string } | null;
   resultado: ResultadoDecision;
   incidencias: Incidencia[];
   forzado: ForzadoAceptado | null;
@@ -452,7 +482,7 @@ export class RecetasService {
       this.exigirFechaOriginal(conf.fechaOriginal, conf.fechaEmision);
     const reglas = this.d.rules.bundle;
     const lineas = [];
-    for (const l of conf.lineas) {
+    for (const l of lineasRecetadas(conf.lineas)) {
       const m = l.nregistro ? await this.med.info(l.nregistro) : null;
       lineas.push({
         orden: l.orden,
@@ -573,7 +603,23 @@ export class RecetasService {
   }
 
   private async sincronizarLineas(tx: DbOrTx, recetaId: string, conf: RecetaConfirmada, c: ContextoPeticion) {
-    const existentes = await tx.select().from(recetaLinea).where(eq(recetaLinea.recetaId, recetaId));
+    const existentes = await tx
+      .select()
+      .from(recetaLinea)
+      .where(eq(recetaLinea.recetaId, recetaId))
+      .for('update');
+    // Un borrador guarda las respuestas, pero no cambia el estado de las líneas ni sus pedidos (specs/032).
+    const definitivo = conf.comprobadoConOriginal;
+    const fuera = existentes.filter((e) => {
+      const l = conf.lineas.find((x) => x.orden === e.orden);
+      return l ? l.enReceta === false : definitivo;
+    });
+    const entregado = await entregadoPorLinea(
+      tx,
+      fuera.map((e) => e.id),
+    );
+    const ya = fuera.find((e) => entregado.has(e.id));
+    if (ya) throw new DomainError('MEDICAMENTO_YA_ENTREGADO', undefined, { linea: ya.orden });
     for (const l of conf.lineas) {
       const valores = {
         textoMedicamento: l.medicamentoTexto,
@@ -598,17 +644,23 @@ export class RecetasService {
         if (otro) await cancelarPedidos(tx, ex.id, c);
         await tx
           .update(recetaLinea)
-          .set({ ...valores, ...(otro ? { esperaDesde: null, esperaDescartadaAt: null } : {}) })
+          .set({
+            ...valores,
+            ...(otro ? { esperaDesde: null, esperaDescartadaAt: null } : {}),
+            ...(definitivo && ex.estado === 'NO_EN_RECETA'
+              ? { estado: await estadoAlVolver(tx, recetaId) }
+              : {}),
+          })
           .where(eq(recetaLinea.id, ex.id));
       } else {
-        await tx.insert(recetaLinea).values({ recetaId, orden: l.orden, ...valores });
+        const estado: EstadoLinea = definitivo && l.enReceta === false ? 'NO_EN_RECETA' : 'PENDIENTE';
+        await tx.insert(recetaLinea).values({ recetaId, orden: l.orden, ...valores, estado });
       }
     }
-    for (const e of existentes) {
-      if (!conf.lineas.some((l) => l.orden === e.orden) && e.estado === 'PENDIENTE') {
-        await cancelarPedidos(tx, e.id, c, { desvincular: true });
-        await tx.delete(recetaLinea).where(eq(recetaLinea.id, e.id));
-      }
+    // La fila se conserva: sus datos vuelven si se recupera y su traza no se pierde.
+    for (const e of definitivo ? fuera : []) {
+      await cancelarPedidos(tx, e.id, c);
+      await tx.update(recetaLinea).set({ estado: 'NO_EN_RECETA' }).where(eq(recetaLinea.id, e.id));
     }
   }
 
@@ -633,6 +685,19 @@ export class RecetasService {
       .from(recetaLinea)
       .where(eq(recetaLinea.recetaId, id))
       .orderBy(asc(recetaLinea.orden));
+    const entregado = await entregadoPorLinea(
+      this.d.db,
+      lineas.map((l) => l.id),
+    );
+    const correcciones = (r.correcciones ?? []) as { campo: string; por: string }[];
+    const nombres = new Map(
+      (
+        await this.d.db
+          .select()
+          .from(usuario)
+          .where(inArray(usuario.entraOid, [...new Set(correcciones.map((x) => x.por))]))
+      ).map((x) => [x.entraOid, x.nombre]),
+    );
     const ext = this.extraccion(r.extraccion);
     return {
       id: r.id,
@@ -656,9 +721,9 @@ export class RecetasService {
       dudosos: ext?.dudosos ?? [],
       extraido: ext?.borrador ?? null,
       confirmacion: this.descifrarConfirmacion(r.confirmacion),
-      correcciones: r.correcciones ?? [],
+      correcciones: correcciones.map((x) => ({ ...x, porNombre: nombres.get(x.por) ?? x.por })),
       evaluacion: r.evaluacion,
-      lineas,
+      lineas: lineas.map((l) => ({ ...l, entregada: entregado.has(l.id) })),
     };
   }
 
@@ -688,21 +753,43 @@ export class RecetasService {
     if (r.estado === 'DISPENSADA_PARCIAL' && !input.comprobadoConOriginal)
       input = { ...input, registroDiferido: anterior?.registroDiferido ?? false };
     const extraido = this.extraccion(r.extraccion)?.borrador ?? null;
-    const base = aplanar(anterior ?? extraido ?? {});
-    const nuevo = aplanar(input);
-    const ext = extraido ? aplanar(extraido) : {};
-    const at = ahoraDe(this.d).toISOString();
-    const cambios = Object.keys(nuevo)
-      .filter((k) => JSON.stringify(nuevo[k]) !== JSON.stringify(base[k]))
-      .map((campo) => ({
-        campo,
-        // Datos del titular: no se guardan en claro en la traza.
-        extraido: campo.startsWith('titular.') ? '(dato personal)' : (ext[campo] ?? null),
-        corregido: campo.startsWith('titular.') ? '(dato personal)' : nuevo[campo],
-        por: c.usuario.id,
-        at,
-      }));
-    const avisos = await this.d.db.transaction(async (tx) => {
+    if (input.comprobadoConOriginal) {
+      // En el alta manual no se detecta nada: no hay nada que preguntar.
+      const detectadas = r.origen === 'manual' ? [] : (extraido?.lineas ?? []);
+      const sinRespuesta = lineasSinRespuesta(detectadas, input.lineas);
+      if (sinRespuesta.length)
+        throw new DomainError('MEDICAMENTOS_SIN_CONFIRMAR', undefined, { lineas: sinRespuesta });
+      if (input.lineas.length && !lineasRecetadas(input.lineas).length)
+        throw new DomainError('RECETA_SIN_MEDICAMENTOS');
+    }
+    await this.recordarNombre(c.usuario);
+    const { correcciones, avisos } = await this.d.db.transaction(async (tx) => {
+      // Otra persona puede haber entregado o guardado algo desde la primera lectura.
+      const [actual] = await tx
+        .select({
+          estado: receta.estado,
+          confirmacion: receta.confirmacion,
+          correcciones: receta.correcciones,
+        })
+        .from(receta)
+        .where(eq(receta.id, id))
+        .for('update');
+      if (actual!.estado === 'DISPENSADA') throw new DomainError('CONFLICTO', 'La receta ya está dispensada');
+      const base = aplanar(this.descifrarConfirmacion(actual!.confirmacion) ?? extraido ?? {});
+      const nuevo = aplanar(input);
+      const ext = extraido ? aplanar(extraido) : {};
+      const at = ahoraDe(this.d).toISOString();
+      const cambios = Object.keys(nuevo)
+        .filter((k) => JSON.stringify(nuevo[k]) !== JSON.stringify(base[k]))
+        .map((campo) => ({
+          campo,
+          // Datos del titular: no se guardan en claro en la traza.
+          extraido: campo.startsWith('titular.') ? '(dato personal)' : (ext[campo] ?? null),
+          corregido: campo.startsWith('titular.') ? '(dato personal)' : nuevo[campo],
+          por: c.usuario.id,
+          at,
+        }));
+      const empezada = actual!.estado === 'DISPENSADA_PARCIAL';
       // Dispensación ágil: aún son los datos leídos por la IA; la persona los comprueba al completar el registro.
       const comprobada = input.comprobadoConOriginal && !input.registroDiferido;
       const ficha = await this.registrarContactos(tx, id, input, c, comprobada);
@@ -710,7 +797,7 @@ export class RecetasService {
         .update(receta)
         .set({
           confirmacion: this.cifrarConfirmacion(input) as never,
-          correcciones: [...((r.correcciones as unknown[]) ?? []), ...cambios] as never,
+          correcciones: [...((actual!.correcciones as unknown[]) ?? []), ...cambios] as never,
           tipo: input.tipo,
           plataformaId: input.plataformaId,
           idPlataforma: input.idPlataforma,
@@ -730,20 +817,20 @@ export class RecetasService {
           firmaConfirmada: input.firmaConfirmada,
           talonarioColegial: input.talonarioColegial,
           plazoValidezDeclarado: input.plazoValidezDeclarado as never,
-          estado:
-            r.estado === 'DISPENSADA_PARCIAL'
-              ? r.estado
-              : input.comprobadoConOriginal
-                ? 'CONFIRMADA'
-                : 'EXTRAIDA',
+          ...(empezada ? {} : { estado: input.comprobadoConOriginal ? 'CONFIRMADA' : 'EXTRAIDA' }),
         })
         .where(eq(receta.id, id));
       await this.sincronizarLineas(tx, id, input, c);
+      if (empezada && input.comprobadoConOriginal)
+        await tx
+          .update(receta)
+          .set({ estado: await estadoRecetaSegunLineas(tx, id) })
+          .where(eq(receta.id, id));
       await audit(tx, c, 'receta_confirmar', 'receta', id, null, { cambios: cambios.map((x) => x.campo) });
-      return ficha.avisos;
+      return { correcciones: cambios.length, avisos: ficha.avisos };
     });
     this.contactos.lanzar();
-    return { correcciones: cambios.length, avisos };
+    return { correcciones, avisos };
   }
 
   /**
@@ -852,8 +939,10 @@ export class RecetasService {
   ) {
     const [r] = await this.d.db.select().from(receta).where(eq(receta.id, id));
     if (!r) throw new DomainError('NO_ENCONTRADO');
-    const conf = this.descifrarConfirmacion(r.confirmacion);
-    if (!conf) throw new DomainError('VALIDACION', 'La receta no tiene datos confirmados');
+    const guardada = this.descifrarConfirmacion(r.confirmacion);
+    if (!guardada) throw new DomainError('VALIDACION', 'La receta no tiene datos confirmados');
+    // Lo que se ha quitado de la receta no cuenta para nada (specs/032).
+    const conf = { ...guardada, lineas: lineasRecetadas(guardada.lineas) };
     const pasada = this.entregaPasada(r.origen, conf.modo, retrospectivo);
     if (pasada && r.origen !== 'manual')
       this.exigirFechaOriginal(fechaReferencia ?? conf.fechaOriginal, conf.fechaEmision);
@@ -968,7 +1057,17 @@ export class RecetasService {
   /** Incidencias que impiden dispensar y que se corrigen en la revisión (para avisar antes de seguir). */
   async comprobar(id: string) {
     const { ev } = await this.evaluacionDocumental(id);
-    return { incidencias: ev.incidencias.filter((i) => i.severidad !== 'AVISO') };
+    const noQueridas = (
+      await this.d.db
+        .select({ orden: recetaLinea.orden })
+        .from(recetaLinea)
+        .where(and(eq(recetaLinea.recetaId, id), eq(recetaLinea.estado, 'NO_QUERIDA')))
+    ).map((l) => l.orden);
+    return {
+      incidencias: ev.incidencias.filter(
+        (i) => i.severidad !== 'AVISO' && !(i.ambito === 'linea' && noQueridas.includes(i.linea!)),
+      ),
+    };
   }
 
   async evaluar(
@@ -997,7 +1096,7 @@ export class RecetasService {
           .where(eq(recetaLinea.recetaId, id))
       ).map((x) => [x.orden, x]),
     );
-    const entregado = await entregadoPorLinea(
+    const entregado = await entregadoPorCn(
       this.d.db,
       this.d.cimavet,
       [...guardadas.values()].map((x) => x.id),
@@ -1099,6 +1198,7 @@ export class RecetasService {
         orden: l.orden,
         lineaId: guardadas.get(l.orden)?.id ?? null,
         estado: (guardadas.get(l.orden)?.estado as EstadoLinea | undefined) ?? null,
+        noQuerida: await this.quienNoLaQuiso(guardadas.get(l.orden)),
         resultado: res,
         incidencias: incs,
         forzado,
@@ -1115,10 +1215,11 @@ export class RecetasService {
     }
 
     // El resumen habla de lo que falta por entregar; si no falta nada, de toda la receta.
-    const porEntregar = resultado.filter((x) => x.estado !== 'DISPENSADA');
+    const queridas = sinNoQueridas(resultado);
+    const porEntregar = queridas.filter((x) => x.estado !== 'DISPENSADA');
     const evaluacion: EvaluacionReceta = {
       recetaId: id,
-      resumen: resumenReceta((porEntregar.length ? porEntregar : resultado).map((x) => x.resultado.decision)),
+      resumen: resumenReceta((porEntregar.length ? porEntregar : queridas).map((x) => x.resultado.decision)),
       validez: ev.validez
         ? { efectiva: ev.validez.efectiva, caso: ev.validez.caso, maximoLegal: ev.validez.maximoLegal }
         : null,
@@ -1204,7 +1305,9 @@ export class RecetasService {
         .where(and(eq(reglaVersion.activa, true), eq(reglaVersion.nombreFichero, 'receta-campos.v1.yaml')));
       const todasNoConformes =
         e.lineas.length > 0 &&
-        e.lineas.every((l) => l.resultado.decision === 'NO_CONFORME' && !l.resultado.evidencias.forzable);
+        sinNoQueridas(e.lineas).every(
+          (l) => l.resultado.decision === 'NO_CONFORME' && !l.resultado.evidencias.forzable,
+        );
       await tx
         .update(receta)
         .set({
@@ -1254,6 +1357,80 @@ export class RecetasService {
     });
   }
 
+  /** Para mostrar quién lo hizo: el registro solo guarda el código de la cuenta (specs/032). */
+  private async recordarNombre({ id: entraOid, nombre }: Usuario) {
+    if (nombre === SIN_NOMBRE) return;
+    await this.d.db
+      .insert(usuario)
+      .values({ entraOid, nombre })
+      .onConflictDoUpdate({
+        target: usuario.entraOid,
+        set: { nombre },
+        setWhere: ne(usuario.nombre, nombre),
+      });
+  }
+
+  /** Último «El propietario no lo quiere» de una línea que sigue marcada. */
+  private async quienNoLaQuiso(l: { id: string; estado: string } | undefined) {
+    if (l?.estado !== 'NO_QUERIDA') return null;
+    const [e] = await this.d.db
+      .select({ por: auditEvent.actor, nombre: usuario.nombre, at: auditEvent.at })
+      .from(auditEvent)
+      .leftJoin(usuario, eq(usuario.entraOid, auditEvent.actor))
+      .where(
+        and(
+          eq(auditEvent.entidad, 'receta_linea'),
+          eq(auditEvent.entidadId, l.id),
+          eq(auditEvent.accion, 'linea_no_querida'),
+        ),
+      )
+      .orderBy(desc(auditEvent.seq))
+      .limit(1);
+    return e ? { por: e.por, porNombre: e.nombre ?? e.por, at: e.at.toISOString() } : null;
+  }
+
+  /**
+   * El propietario no quiere un medicamento recetado, o lo que faltaba por entregar (specs/032). No se borra nada: la
+   * línea deja de impedir que la receta se cierre y sus pedidos se cancelan. Repetir la petición no cambia nada.
+   */
+  async marcarNoQuerida(id: string, orden: number, noQuerida: boolean, c: ContextoPeticion) {
+    await this.recordarNombre(c.usuario);
+    return this.d.db.transaction(async (tx) => {
+      const [r] = await tx.select().from(receta).where(eq(receta.id, id)).for('update');
+      const [l] = await tx
+        .select()
+        .from(recetaLinea)
+        .where(and(eq(recetaLinea.recetaId, id), eq(recetaLinea.orden, orden)))
+        .for('update');
+      if (!r || !l) throw new DomainError('NO_ENCONTRADO');
+      if (l.estado === 'NO_EN_RECETA') throw new DomainError('MEDICAMENTO_NO_DISPENSABLE');
+      if (l.estado === 'DISPENSADA') throw new DomainError('MEDICAMENTO_YA_ENTREGADO');
+      if ((l.estado === 'NO_QUERIDA') === noQuerida)
+        return { estadoLinea: l.estado, estadoReceta: r.estado, pedidosCancelados: 0 };
+      if (r.estado === 'DISPENSADA')
+        throw new DomainError('CONFLICTO', 'La receta ya está cerrada: no se puede cambiar');
+      const empezada = r.estado === 'DISPENSADA_PARCIAL';
+      if (!empezada && !this.descifrarConfirmacion(r.confirmacion)?.comprobadoConOriginal)
+        throw new DomainError('CONFLICTO', 'Confirma primero los datos de la receta');
+
+      const estadoLinea = noQuerida ? 'NO_QUERIDA' : await estadoAlVolver(tx, id);
+      await tx.update(recetaLinea).set({ estado: estadoLinea }).where(eq(recetaLinea.id, l.id));
+      const pedidosCancelados = noQuerida ? await cancelarPedidos(tx, l.id, c) : 0;
+      const estadoReceta = empezada ? await estadoRecetaSegunLineas(tx, id) : r.estado;
+      if (empezada) await tx.update(receta).set({ estado: estadoReceta }).where(eq(receta.id, id));
+      await audit(
+        tx,
+        c,
+        noQuerida ? 'linea_no_querida' : 'linea_no_querida_deshacer',
+        'receta_linea',
+        l.id,
+        { estado: l.estado },
+        { recetaId: id, orden, estado: estadoLinea, pedidosCancelados },
+      );
+      return { estadoLinea, estadoReceta, pedidosCancelados };
+    });
+  }
+
   /**
    * Sobreescribe la sustitución de una línea de receta registrando el motivo obligatorio (FR-017).
    * Valida que no exista un BLOQUEANTE_DURO, genera la fila en sustitucion con modo POST
@@ -1273,6 +1450,7 @@ export class RecetasService {
       .from(recetaLinea)
       .where(and(eq(recetaLinea.recetaId, recetaId), eq(recetaLinea.orden, lineaOrden)));
     if (!linea) throw new DomainError('NO_ENCONTRADO', 'Línea de receta no encontrada');
+    exigirDispensable(linea);
 
     if (r.clasePrescripcion === 'excepcional') {
       throw new DomainError(

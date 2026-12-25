@@ -76,5 +76,9 @@
   "INFORME_CIFRAS_CAMBIADAS": "Las cifras han cambiado desde que abriste el informe. Revísalas de nuevo.",
   "INFORME_MOTIVO_CORRECCION": "Escribe el motivo de la corrección.",
   "DEVOLUCION_CLIENTE_SIN_DISPENSACION": "Confirma que fue un error de dispensación e indica qué dispensación se devuelve o su fecha.",
-  "DEVOLUCION_CLIENTE_NO_ENCONTRADA": "No consta ninguna devolución de cliente de ese medicamento y lote pendiente de retirar. Confírmala antes en «Pendientes»."
+  "DEVOLUCION_CLIENTE_NO_ENCONTRADA": "No consta ninguna devolución de cliente de ese medicamento y lote pendiente de retirar. Confírmala antes en «Pendientes».",
+  "MEDICAMENTOS_SIN_CONFIRMAR": "Indica, para cada medicamento detectado, si está en la receta.",
+  "RECETA_SIN_MEDICAMENTOS": "La receta debe tener al menos un medicamento. Revisa los que has quitado.",
+  "MEDICAMENTO_YA_ENTREGADO": "Este medicamento ya se ha entregado. Si es un error, anula primero la entrega.",
+  "MEDICAMENTO_NO_DISPENSABLE": "Este medicamento no se puede entregar: no está en la receta o el propietario no lo quiere."
 }
