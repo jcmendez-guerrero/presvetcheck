@@ -7,20 +7,20 @@ Respuestas con `Cache-Control: no-store`. Campos y reglas en [data-model.md](../
 
 ## Endpoints
 
-| Método y ruta                      | Cuerpo                                                                                | Respuesta                    |
-| ---------------------------------- | ------------------------------------------------------------------------------------- | ---------------------------- |
-| `GET /:anio`                       |                                                                                       | `InformeAnual`               |
-| `GET /:anio/versiones/:version`    |                                                                                       | `VersionInformeAnual`        |
-| `PATCH /:anio`                     | `iniciales` + `inicialesMotivo` (o ambos nulos), `explicacion`; lo que cambie         | `InformeAnual`               |
-| `PUT /establecimiento`             | `nombre`, `nif`, `direccion`, `poblacion`                                             | 204                          |
-| `POST /:anio/lista`                |                                                                                       | 202 `{ listaEstado }`        |
-| `GET /:anio/lineas`                |                                                                                       | `{ lineas: LineaInforme[] }` |
-| `POST /:anio/lineas`               | `cn`, `lote`, `caducidad`, `unidades`, `motivo`, `nota?`                              | 201 `LineaInforme`           |
-| `POST /:anio/lineas/:id/confirmar` | `cn?`, `lote`, `caducidad`, `unidades`, `motivo?`, `nota?`, o `noEsMedicamento: true` | `LineaInforme`               |
-| `DELETE /:anio/lineas/:id`         |                                                                                       | 204; solo líneas `manual`    |
-| `POST /:anio/terminar`             |                                                                                       | `InformeAnual`               |
-| `POST /:anio/reabrir`              | `motivo`                                                                              | `InformeAnual`               |
-| `POST /:anio/definitivo`           | `huella`, `motivoCorreccion?`                                                         | 201 `{ version }`            |
+| Método y ruta                      | Cuerpo                                                                                                                                 | Respuesta                    |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| `GET /:anio`                       |                                                                                                                                        | `InformeAnual`               |
+| `GET /:anio/versiones/:version`    |                                                                                                                                        | `VersionInformeAnual`        |
+| `PATCH /:anio`                     | `iniciales` + `inicialesMotivo` (o ambos nulos), `explicacion` + `explicacionDiferencia` (la que se veía al escribirla); lo que cambie | `InformeAnual`               |
+| `PUT /establecimiento`             | `nombre`, `nif`, `direccion`, `poblacion`                                                                                              | 204                          |
+| `POST /:anio/lista`                |                                                                                                                                        | 202 `{ listaEstado }`        |
+| `GET /:anio/lineas`                |                                                                                                                                        | `{ lineas: LineaInforme[] }` |
+| `POST /:anio/lineas`               | `cn`, `lote`, `caducidad`, `unidades`, `motivo`, `nota?`                                                                               | 201 `LineaInforme`           |
+| `POST /:anio/lineas/:id/confirmar` | `cn?`, `lote`, `caducidad`, `unidades`, `motivo?`, `nota?`, o `noEsMedicamento: true`                                                  | `LineaInforme`               |
+| `DELETE /:anio/lineas/:id`         |                                                                                                                                        | 204; solo líneas `manual`    |
+| `POST /:anio/terminar`             |                                                                                                                                        | `InformeAnual`               |
+| `POST /:anio/reabrir`              | `motivo`                                                                                                                               | `InformeAnual`               |
+| `POST /:anio/definitivo`           | `huella`, `motivoCorreccion?`                                                                                                          | 201 `{ version }`            |
 
 `GET /:anio` no crea nada: sin preparación devuelve el cálculo y `listaEstado: "sin_lista"`.
 

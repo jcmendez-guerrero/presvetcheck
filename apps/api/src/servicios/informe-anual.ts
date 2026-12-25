@@ -568,9 +568,10 @@ export class InformeAnualService {
         return aLinea(r!);
       };
       if ('noEsMedicamento' in b) {
-        if (fila.origen !== 'siweb')
+        if (fila.aviso !== 'SIN_RELACIONAR')
           throw new DomainError('VALIDACION', 'Este lote consta en la app como medicamento');
         return guardar({
+          cn: null,
           noEsMedicamento: true,
           lote: null,
           caducidad: null,
@@ -802,11 +803,6 @@ export class InformeAnualService {
     await this.d.db.transaction(async (tx) => {
       const antes = await this.bloquear(tx, anio);
       await tx.update(informeAnualPreparacion).set(b).where(eq(informeAnualPreparacion.anio, anio));
-      if (b.explicacion !== undefined)
-        await tx
-          .update(informeAnualPreparacion)
-          .set({ explicacionDiferencia: (await this.en(tx).leer(anio)).diferencia })
-          .where(eq(informeAnualPreparacion.anio, anio));
       if (b.iniciales !== undefined)
         await this.auditar(
           tx,

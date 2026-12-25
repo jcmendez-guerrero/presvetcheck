@@ -212,12 +212,32 @@ test('explica el ajuste, los movimientos sin confirmar de un lote y lo que se de
     ];
     await r.fulfill({ response: res, json });
   });
-  await page.route('**/api/informe-anual/2025/lineas', (r) => r.fulfill({ json: { lineas: [linea] } }));
+  await page.route('**/api/informe-anual/2025/lineas', (r) =>
+    r.fulfill({
+      json: {
+        lineas: [
+          linea,
+          {
+            ...linea,
+            id: '00000000-0000-4000-8000-000000000002',
+            nombre: 'MEDICAMENTO B',
+            loteSiweb: 'L-2',
+            unidadesSiweb: 3,
+            ajusteLista: -5,
+          },
+        ],
+      },
+    }),
+  );
   await entrar(page, 'dev-veterinaria');
   await page.goto('/informe-anual?anio=2025');
   const fila = page.getByRole('row', { name: /MEDICAMENTO A/ });
   await expect(fila).toContainText(
     'Hoy hay 8. Como desde el 1 de enero de 2026 han salido 2, a 31 de diciembre había 10.',
+  );
+  await expect(fila).not.toContainText('Sale una cantidad negativa');
+  await expect(page.getByRole('row', { name: /MEDICAMENTO B/ })).toContainText(
+    'a 31 de diciembre había -2. Sale una cantidad negativa: puede faltar por registrar una salida de 2026',
   );
   await expect(fila).toContainText('Registros incompletos');
   await expect(fila.getByRole('link', { name: 'Salida de 1 el 03/10/2025 sin confirmar' })).toBeVisible();
@@ -333,4 +353,17 @@ test('confirma los lotes, los da por definitivos y corrige con motivo', async ({
   await page.getByRole('link', { name: 'Versión 1', exact: true }).click();
   await expect(doc.getByText('EXISTEN DIFERENCIAS', { exact: true })).toBeVisible();
   await expect(doc).toContainText('Versión 1, definitiva desde el');
+
+  // El año siguiente propone lo confirmado, y vuelve a esa cifra al quitar un cambio.
+  await page.goto('/informe-anual?anio=2026');
+  const iniciales = page.getByLabel('Existencias iniciales (unidades)');
+  await expect(iniciales).toHaveValue(/^[1-9]\d*$/);
+  const propuestas = await iniciales.inputValue();
+  await iniciales.fill('1');
+  await page.getByLabel(/^Motivo del cambio/).fill('Recuento de enero');
+  await page.getByRole('button', { name: 'Cambiar las existencias iniciales' }).click();
+  await expect(page.getByText('Escritas a mano.')).toBeVisible();
+  await page.getByRole('button', { name: 'Quitar el cambio' }).click();
+  await expect(page.getByText('Son las existencias confirmadas del año anterior.')).toBeVisible();
+  await expect(iniciales).toHaveValue(propuestas);
 });

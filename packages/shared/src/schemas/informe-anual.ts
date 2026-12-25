@@ -116,9 +116,12 @@ export const Establecimiento = z.object({
 });
 export type Establecimiento = z.infer<typeof Establecimiento>;
 
+/** Un código de barras leído en un campo de unidades lo supera siempre. */
+export const MAX_UNIDADES_INFORME = 1_000_000;
+
 export const PrepararInformeBody = z
   .strictObject({
-    iniciales: z.number().int().min(0).max(1_000_000).nullable(),
+    iniciales: z.number().int().min(0).max(MAX_UNIDADES_INFORME).nullable(),
     inicialesMotivo: z
       .string()
       .trim()
@@ -131,9 +134,15 @@ export const PrepararInformeBody = z
       .max(2000)
       .nullable()
       .transform((v) => v || null),
+    /** La que veía la persona al escribir la explicación. */
+    explicacionDiferencia: z.number().int().min(-2_147_483_648).max(2_147_483_647),
   })
   .partial()
   .refine((b) => Object.keys(b).length > 0, 'No hay ningún cambio')
+  .refine((b) => Boolean(b.explicacion) === (b.explicacionDiferencia !== undefined), {
+    path: ['explicacionDiferencia'],
+    message: 'La explicación va con la diferencia que explica',
+  })
   .refine(
     (b) =>
       b.iniciales === undefined
@@ -146,7 +155,7 @@ export type PrepararInformeBody = z.infer<typeof PrepararInformeBody>;
 const loteConfirmado = {
   lote: z.string().trim().min(1).max(60),
   caducidad: FechaReal,
-  unidades: z.number().int().min(0),
+  unidades: z.number().int().min(0).max(MAX_UNIDADES_INFORME),
 };
 const notaLinea = z.string().trim().max(500).optional();
 export const AnadirLineaInformeBody = z.strictObject({

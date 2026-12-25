@@ -142,7 +142,7 @@ beforeAll(async () => {
 describe('informe anual (specs/030)', () => {
   it.each([
     ['GET', '2023', undefined],
-    ['PATCH', '2023', { explicacion: 'x' }],
+    ['PATCH', '2023', { explicacion: 'x', explicacionDiferencia: 1 }],
     ['PUT', 'establecimiento', ESTABLECIMIENTO],
     ['GET', '2023/versiones/1', undefined],
     ['POST', '2023/lista', {}],
@@ -168,7 +168,7 @@ describe('informe anual (specs/030)', () => {
 
   it.each(['2027', '0999', '23', '20233', 'abcd'])('año no válido: %s → 400', async (anio) => {
     expect((await pedir('GET', anio)).status).toBe(400);
-    expect((await pedir('PATCH', anio, { explicacion: 'x' })).status).toBe(400);
+    expect((await pedir('PATCH', anio, { explicacion: 'x', explicacionDiferencia: 1 })).status).toBe(400);
   });
 
   it('cifras de la historia 1, sin guardar nada, sin caché y sin datos del titular', async () => {
@@ -243,7 +243,7 @@ describe('informe anual (specs/030)', () => {
     expect(r.json.iniciales).toEqual({ valor: 5, origen: 'manual', motivo: 'Recuento anterior' });
     expect(r.json.calculo.balance).toMatchObject({ iniciales: 5, total: 5 });
     // La explicación se guarda aparte y no toca lo anterior.
-    const e = await pedir('PATCH', '2022', { explicacion: ' Faltan dos ' });
+    const e = await pedir('PATCH', '2022', { explicacion: ' Faltan dos ', explicacionDiferencia: -2 });
     expect(e.json).toMatchObject({ explicacion: 'Faltan dos', iniciales: { valor: 5 } });
     const v = await pedir('PATCH', '2022', { iniciales: null, inicialesMotivo: null });
     expect(v.json).toMatchObject({
@@ -392,6 +392,8 @@ describe('confirmación de existencias (specs/030, historia 2)', () => {
       'INFORME_JUSTIFICACION_OBLIGATORIA',
     );
     expect((await confirmar(2025, a!, { cn: '570017' })).status).toBe(400);
+    // Un código de barras leído en el campo de las unidades.
+    expect((await confirmar(2025, a!, { unidades: 8413000065504, motivo: 'CADUCADO' })).status).toBe(400);
     const r = await confirmar(2025, a!, { unidades: 3, motivo: 'CADUCADO' });
     expect(r.json).toMatchObject({
       unidadesCierre: 3,
@@ -513,6 +515,28 @@ describe('confirmación de existencias (specs/030, historia 2)', () => {
     expect((await pedir('POST', `2025/lineas/${l1!.id}/confirmar`, { noEsMedicamento: true })).status).toBe(
       400,
     );
+    // Ni un producto que ya está relacionado: su existencia hay que contarla o justificarla (FR-018).
+    const [a] = await de(2025, 'A');
+    expect((await pedir('POST', `2025/lineas/${a!.id}/confirmar`, { noEsMedicamento: true })).status).toBe(
+      400,
+    );
+    expect((await de(2025, 'A'))[0]).toEqual(a);
+    // Si después se relaciona, hay que revisarlo; si desaparece de Siweb360, no.
+    await traer(2025, [A, { ...B, unidades: 8 }, x, { ...pienso, cn: '570017' }]);
+    const delPienso = async () => (await lineas(2025)).find((l) => l.id === p!.id);
+    expect(await delPienso()).toMatchObject({ cn: '570017', noEsMedicamento: true, estado: 'por_revisar' });
+    expect(codigo(await pedir('POST', '2025/terminar'))).toBe('INFORME_LINEAS_SIN_CONFIRMAR');
+    const contado = await confirmar(2025, (await delPienso())!, { lote: 'PP', motivo: 'REVISION_LOTE' });
+    expect(contado.json).toMatchObject({ noEsMedicamento: false, estado: 'confirmada', unidadesCierre: 50 });
+    await traer(2025, [A, { ...B, unidades: 8 }, x, { ...pienso, variantId: 9 }]);
+    const [q] = (await lineas(2025)).filter((l) => l.unidadesSiweb === 50);
+    await confirmar(2025, q!, { cn: '570017', lote: 'Q', motivo: 'REVISION_LOTE' });
+    await pedir('POST', `2025/lineas/${q!.id}/confirmar`, { noEsMedicamento: true });
+    await traer(2025, [A, { ...B, unidades: 8 }, x]);
+    expect((await lineas(2025)).find((l) => l.id === q!.id)).toMatchObject({
+      cn: null,
+      estado: 'confirmada',
+    });
     // Se relaciona en la app: sigue siendo la misma línea, confirmada.
     await traer(2025, [A, { ...B, unidades: 8 }, { ...x, cn: '570017' }, pienso]);
     expect((await lineas(2025)).filter((l) => l.unidadesSiweb === 3)).toEqual([
@@ -571,7 +595,7 @@ describe('confirmación de existencias (specs/030, historia 2)', () => {
       expect(codigo(await pedir(metodo, `2025/${ruta}`, body))).toBe('INFORME_CONFIRMACION_TERMINADA');
 
     // Una explicación solo vale para la diferencia con la que se guardó (FR-024).
-    const explicada = await pedir('PATCH', '2025', { explicacion: 'Sobran 13' });
+    const explicada = await pedir('PATCH', '2025', { explicacion: 'Sobran 13', explicacionDiferencia: 13 });
     expect(explicada.json).toMatchObject({ diferencia: 13, faltaParaDefinitivo: [] });
     const otra = await pedir('PATCH', '2025', { iniciales: 10, inicialesMotivo: 'Recuento anterior' });
     expect(otra.json).toMatchObject({
@@ -582,7 +606,11 @@ describe('confirmación de existencias (specs/030, historia 2)', () => {
     expect(codigo(await pedir('POST', '2025/definitivo', { huella: otra.json.huella }))).toBe(
       'INFORME_INCOMPLETO',
     );
-    const revisada = await pedir('PATCH', '2025', { explicacion: 'Sobran 3' });
+    // Vale la diferencia que veía la persona: si otra la cambia mientras escribe, sigue faltando.
+    const tarde = await pedir('PATCH', '2025', { explicacion: 'Sobran 13', explicacionDiferencia: 13 });
+    expect(tarde.json.faltaParaDefinitivo).toEqual(['EXPLICACION']);
+    expect((await pedir('PATCH', '2025', { explicacion: 'Sobran 3' })).status).toBe(400);
+    const revisada = await pedir('PATCH', '2025', { explicacion: 'Sobran 3', explicacionDiferencia: 3 });
     expect(revisada.json.faltaParaDefinitivo).toEqual([]);
 
     // Con el total igual a lo contado no hay diferencias.
@@ -630,7 +658,7 @@ describe('confirmación de existencias (specs/030, historia 2)', () => {
     let i = await ver(2022);
     expect(i.diferencia).toBe(i.confirmacion.existencias);
     expect(codigo(await definitivo({ huella: i.huella }))).toBe('INFORME_INCOMPLETO');
-    await pedir('PATCH', '2022', { explicacion: 'Lote sin registrar' });
+    await pedir('PATCH', '2022', { explicacion: 'Lote sin registrar', explicacionDiferencia: i.diferencia });
     expect(codigo(await definitivo({ huella: i.huella }))).toBe('INFORME_CIFRAS_CAMBIADAS');
     i = await ver(2022);
     const dos = await Promise.all([definitivo({ huella: i.huella }), definitivo({ huella: i.huella })]);
@@ -671,7 +699,7 @@ describe('confirmación de existencias (specs/030, historia 2)', () => {
 
     // Esa venta cambia la diferencia: primero hay que revisar la explicación.
     expect(i.faltaParaDefinitivo).toEqual(['EXPLICACION']);
-    await pedir('PATCH', '2022', { explicacion: 'Lote sin registrar' });
+    await pedir('PATCH', '2022', { explicacion: 'Lote sin registrar', explicacionDiferencia: i.diferencia });
     i = await ver(2022);
     expect(codigo(await definitivo({ huella: i.huella }))).toBe('INFORME_MOTIVO_CORRECCION');
     const r2 = await definitivo({ huella: i.huella, motivoCorreccion: 'Faltaba una venta' });

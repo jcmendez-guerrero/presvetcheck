@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CIFRAS_INFORME,
+  MAX_UNIDADES_INFORME,
   textoAvisoInforme,
   type Establecimiento,
   type InformeAnual as Informe,
@@ -167,7 +168,11 @@ function DatosYBalance({ informe }: { informe: Informe }) {
     }
   };
   const cambiarIniciales = (body: { iniciales: number | null; inicialesMotivo: string | null }) =>
-    guardar(() => patch(`/api/informe-anual/${informe.anio}`, body), 'Existencias iniciales guardadas.');
+    guardar(async () => {
+      const r = await patch<Informe>(`/api/informe-anual/${informe.anio}`, body);
+      setValor(String(r.iniciales.valor ?? ''));
+      setMotivo(r.iniciales.motivo ?? '');
+    }, 'Existencias iniciales guardadas.');
 
   // El documento ya lleva el resto de las cifras; estas no salen en él (FR-013).
   const soloPantalla: [string, number][] = [
@@ -222,6 +227,7 @@ function DatosYBalance({ informe }: { informe: Informe }) {
               etiqueta="Existencias iniciales (unidades)"
               type="number"
               min={0}
+              max={MAX_UNIDADES_INFORME}
               step={1}
               required
               value={valor}
@@ -245,11 +251,7 @@ function DatosYBalance({ informe }: { informe: Informe }) {
               <Boton
                 variante="texto"
                 disabled={guardando}
-                onClick={() => {
-                  setValor('0');
-                  setMotivo('');
-                  void cambiarIniciales({ iniciales: null, inicialesMotivo: null });
-                }}
+                onClick={() => void cambiarIniciales({ iniciales: null, inicialesMotivo: null })}
               >
                 Quitar el cambio
               </Boton>
@@ -445,7 +447,10 @@ function Explicacion({ informe }: { informe: Informe }) {
       onSubmit={(e) => {
         e.preventDefault();
         setMensaje(null);
-        patch(`/api/informe-anual/${informe.anio}`, { explicacion: texto })
+        patch(`/api/informe-anual/${informe.anio}`, {
+          explicacion: texto,
+          explicacionDiferencia: informe.diferencia,
+        })
           .then(() => qc.invalidateQueries({ queryKey: ['informe-anual'] }))
           .then(() => setMensaje({ tipo: 'ok', texto: 'Explicación guardada.' }))
           .catch((err: unknown) =>

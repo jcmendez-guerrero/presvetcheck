@@ -25,7 +25,7 @@ Sin fila, el informe queda en borrador. La migración no inserta ningún valor.
 | `lista_omitidos`                | integer ≥ 0       | productos ilimitados sin relacionar que se dejaron fuera          |
 | `iniciales`, `iniciales_motivo` | integer ≥ 0, text | nulos = valor propuesto (R10); si hay valor, motivo obligatorio   |
 | `explicacion`                   | text              | explicación de las diferencias, hasta 2.000 caracteres            |
-| `explicacion_diferencia`        | integer           | diferencia que explica; si cambia, hay que revisar la explicación |
+| `explicacion_diferencia`        | integer           | la que veía la persona; si cambia, hay que revisar la explicación |
 | `terminada_at`, `terminada_por` | timestamptz, text | nulos mientras la confirmación está abierta                       |
 | `created_at`, `updated_at`      | timestamptz       |                                                                   |
 
@@ -52,7 +52,8 @@ Sin fila, el informe queda en borrador. La migración no inserta ningún valor.
 - **`clave`**: medicamento (o producto si no está relacionado), `claveLote(lote)` y caducidad leídos. Un lote añadido a mano que
   después aparece en Siweb360 es la misma línea.
 - **Estado de la línea** (se calcula): _sin confirmar_ si falta `confirmada_at`; _por revisar_ si `unidades_siweb + ajuste_lista`
-  ya no es `referencia_confirmada`; si no, _confirmada_.
+  ya no es `referencia_confirmada`; si no, _confirmada_. Lo marcado como «No es un medicamento», que solo se admite sin relacionar,
+  pasa a _por revisar_ si después se relaciona con uno.
 - **Motivo obligatorio** (FR-018): en líneas `manual`; cuando `unidades + ajuste ≠ unidades_siweb + ajuste_lista`; cuando se
   corrige el lote o la caducidad leídos; y cuando `unidades_siweb` es nulo.
 

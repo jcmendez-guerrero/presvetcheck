@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, CircleAlert, CircleDashed } from 'lucide-react';
 import {
+  MAX_UNIDADES_INFORME,
   MOTIVOS_JUSTIFICACION,
   TEXTO_MOTIVO,
   claveLote,
@@ -54,7 +55,13 @@ function fraseAjuste(anio: number, unidades: number, ajuste: number): string | n
   if (!ajuste) return null;
   const n = Math.abs(ajuste);
   const verbo = ajuste > 0 ? (n === 1 ? 'ha salido' : 'han salido') : n === 1 ? 'ha entrado' : 'han entrado';
-  return `Hoy hay ${unidades}. Como desde el 1 de enero de ${anio + 1} ${verbo} ${n}, a 31 de diciembre había ${unidades + ajuste}.`;
+  const cierre = unidades + ajuste;
+  // No se corrige a 0: en un lote con dos caducidades, todo el ajuste va en una sola línea.
+  const aviso =
+    cierre < 0
+      ? ` Sale una cantidad negativa: puede faltar por registrar una salida de ${anio + 1}, o el resto estar en otra línea del mismo lote.`
+      : '';
+  return `Hoy hay ${unidades}. Como desde el 1 de enero de ${anio + 1} ${verbo} ${n}, a 31 de diciembre había ${cierre}.${aviso}`;
 }
 
 const NO_CONFORMES: ReadonlySet<string> = new Set([
@@ -382,6 +389,11 @@ function Fila({ l, informe, acciones }: { l: LineaInforme; informe: InformeAnual
             confirmar
           </a>
         ))}
+        {l.noEsMedicamento && l.estado === 'por_revisar' && (
+          <span className="block text-sm">
+            Se marcó como «No es un medicamento», pero ahora está relacionado con uno
+          </span>
+        )}
         {ajuste && !l.noEsMedicamento && <span className="block text-sm">{ajuste}</span>}
         <AvisoNoConforme motivo={l.motivo} anioTerminado={informe.anioTerminado} />
       </td>
@@ -504,6 +516,7 @@ function DialogoLote({
           ayuda="Solo cajas enteras, sin empezar."
           type="number"
           min={0}
+          max={MAX_UNIDADES_INFORME}
           step={1}
           required
           {...campo('unidades')}

@@ -185,14 +185,18 @@ export function ajusteCierre(anio: number, movimientos: MovimientoInforme[]): nu
 export const referenciaCierre = (l: Pick<LineaInforme, 'unidadesSiweb' | 'ajusteLista'>) =>
   l.unidadesSiweb === null ? null : l.unidadesSiweb + l.ajusteLista;
 
-/** Una venta de enero baja el stock y sube el ajuste: la referencia no cambia y no hay que revisar (FR-022). */
+/**
+ * Una venta de enero baja el stock y sube el ajuste: la referencia no cambia y no hay que revisar (FR-022). Lo que se marcó
+ * como «No es un medicamento» se revisa si después se relaciona con uno.
+ */
 export function estadoLinea(
-  l: Pick<LineaInforme, 'unidadesSiweb' | 'ajusteLista' | 'confirmadaAt' | 'noEsMedicamento'> & {
+  l: Pick<LineaInforme, 'cn' | 'unidadesSiweb' | 'ajusteLista' | 'confirmadaAt' | 'noEsMedicamento'> & {
     referenciaConfirmada: number | null;
   },
 ): LineaInforme['estado'] {
   if (!l.confirmadaAt) return 'sin_confirmar';
-  return l.noEsMedicamento || referenciaCierre(l) === l.referenciaConfirmada ? 'confirmada' : 'por_revisar';
+  const vale = l.noEsMedicamento ? l.cn === null : referenciaCierre(l) === l.referenciaConfirmada;
+  return vale ? 'confirmada' : 'por_revisar';
 }
 
 /** FR-018: hay que justificar los lotes añadidos y lo que no coincide con lo leído en Siweb360. */

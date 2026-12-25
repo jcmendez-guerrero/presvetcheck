@@ -274,9 +274,11 @@ describe('confirmación de existencias (specs/030)', () => {
     ['bajada sin registro', { unidadesSiweb: 9 }, 'por_revisar'],
     ['ya no es ilimitado', { referenciaConfirmada: null }, 'por_revisar'],
     ['sigue ilimitado', { unidadesSiweb: null, referenciaConfirmada: null }, 'confirmada'],
-    ['no es un medicamento', { unidadesSiweb: 3, noEsMedicamento: true }, 'confirmada'],
+    ['no es un medicamento', { cn: null, unidadesSiweb: 3, noEsMedicamento: true }, 'confirmada'],
+    ['no lo era, y después se relaciona con uno', { noEsMedicamento: true }, 'por_revisar'],
   ])('estado: %s → %s', (_, cambios, esperado) => {
     const l = {
+      cn: '570016',
       unidadesSiweb: 10,
       ajusteLista: 0,
       confirmadaAt: '2027-01-03T10:00:00Z',

@@ -9065,6 +9065,11 @@
                     "type": "string",
                     "maxLength": 2000,
                     "nullable": true
+                  },
+                  "explicacionDiferencia": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
                   }
                 },
                 "additionalProperties": false
@@ -10382,7 +10387,7 @@
                   "unidades": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 9007199254740991
+                    "maximum": 1000000
                   },
                   "motivo": {
                     "type": "string",
@@ -10640,7 +10645,7 @@
                       "unidades": {
                         "type": "integer",
                         "minimum": 0,
-                        "maximum": 9007199254740991
+                        "maximum": 1000000
                       },
                       "motivo": {
                         "type": "string",

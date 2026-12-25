@@ -27,7 +27,8 @@ no, el actual.
 - Cada línea: «Coincide» confirma las unidades leídas; «Hay otra cantidad» abre unidades, lote, caducidad, motivo y nota. No hay ningún
   botón para confirmar todas (FR-017).
 - «Añadir un lote que falta».
-- Si hay ajuste: «Hoy hay 8. Como desde el 1 de enero han salido 2, a 31 de diciembre había 10».
+- Si hay ajuste: «Hoy hay 8. Como desde el 1 de enero han salido 2, a 31 de diciembre había 10». Si sale negativo, se avisa de que puede
+  faltar por registrar una salida posterior, o de que el resto está en otra línea del mismo lote.
 - Con motivo caducado, rotura, alerta sanitaria o devolución a proveedor: «Esto no cuenta como no conforme hasta que se registre». Si el
   año no ha acabado, enlaza a «Nueva retirada»; si ha acabado, explica que una retirada nueva contará en el año en curso y enlaza a la
   importación de retiradas anteriores.
