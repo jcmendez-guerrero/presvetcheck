@@ -1,12 +1,10 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import {
   appendAudit,
   dispensacion,
   dispensacionVigente,
-  filas,
   evidenciaStockRetrospectiva,
   gtinCn,
-  pedidoPendiente,
   propietario,
   receta,
   recepcionLinea,
@@ -58,6 +56,7 @@ import type { StockMovement } from '@mmx/siweb';
 import { ahoraDe, hoyDe, politica, type AppDeps } from '../deps';
 import { RecetasService, exigirAltaManual, fechaOriginalValida, type ContextoPeticion } from './recetas';
 import { LIMITE_VERIFICACION_MS } from './medicamentos';
+import { ajustarPedidosTrasEntrega, asegurarPedido, entregadoEnLinea } from './pedidos';
 import { estadoSustitucion } from './sustituciones';
 
 export interface EnvaseDispensado {
@@ -129,16 +128,6 @@ export class DispensacionesService {
   private readonly recetas: RecetasService;
   constructor(private readonly d: AppDeps) {
     this.recetas = new RecetasService(d);
-  }
-
-  /** Lo ya entregado en la línea (sin anuladas): envases y unidades de dosificación en fracciones. */
-  private async yaDispensado(tx: DbOrTx, recetaLineaId: string): Promise<{ envases: number; forma: number }> {
-    const [r] = filas<{ envases: number; forma: number }>(
-      await tx.execute(sql`
-        select coalesce(sum(unidades), 0)::int as envases, coalesce(sum(unidades_forma), 0)::int as forma
-        from dispensacion where receta_linea_id = ${recetaLineaId} and ${dispensacionVigente}`),
-    );
-    return r ?? { envases: 0, forma: 0 };
   }
 
   /**
@@ -428,7 +417,7 @@ export class DispensacionesService {
 
     // 2b. Dispensación fraccionada (guía §5.9): solo la presentación prescrita, autorizada para fraccionar,
     // en múltiplos de la fracción del laboratorio y sin superar las unidades prescritas pendientes.
-    const { envases: ya, forma: yaForma } = await this.yaDispensado(this.d.db, lineaDb.id);
+    const { envases: ya, forma: yaForma } = await entregadoEnLinea(this.d.db, lineaDb.id);
     if (s.fraccion) {
       if (r.decision !== 'DISPENSAR')
         throw new DomainError('FRACCION_NO_VALIDA', 'Solo se fracciona la presentación prescrita', {
@@ -537,7 +526,7 @@ export class DispensacionesService {
         .from(recetaLinea)
         .where(eq(recetaLinea.id, lineaDb.id))
         .for('update');
-      const ahoraYa = await this.yaDispensado(tx, lineaDb.id);
+      const ahoraYa = await entregadoEnLinea(tx, lineaDb.id);
       if (ahoraYa.envases !== ya || ahoraYa.forma !== yaForma)
         throw new DomainError('CONFLICTO', 'Se acaba de dispensar esta línea: vuelve a cargar la receta');
       const propietarioId = s.propietario ? await this.guardarPropietario(tx, s.propietario, c) : null;
@@ -627,8 +616,9 @@ export class DispensacionesService {
           : total >= max;
       await tx
         .update(recetaLinea)
-        .set({ estado: completa ? 'DISPENSADA' : 'PENDIENTE_ENTREGA' })
+        .set({ estado: completa ? 'DISPENSADA' : 'PENDIENTE_ENTREGA', esperaDescartadaAt: null })
         .where(eq(recetaLinea.id, lineaDb.id));
+      await ajustarPedidosTrasEntrega(tx, lineaDb, completa, c);
       for (const orden of s.pendientes?.lineas ?? []) {
         if (orden === s.lineaOrden) continue;
         const [lp] = await tx
@@ -636,17 +626,22 @@ export class DispensacionesService {
           .from(recetaLinea)
           .where(and(eq(recetaLinea.recetaId, s.recetaId), eq(recetaLinea.orden, orden)));
         if (!lp || lp.estado === 'DISPENSADA') continue;
-        await tx.update(recetaLinea).set({ estado: 'PENDIENTE_ENTREGA' }).where(eq(recetaLinea.id, lp.id));
+        await tx
+          .update(recetaLinea)
+          .set({ estado: 'PENDIENTE_ENTREGA', esperaDescartadaAt: null })
+          .where(eq(recetaLinea.id, lp.id));
         if (lp.cnPrescrito) {
-          await tx.insert(pedidoPendiente).values({
-            cn: lp.cnPrescrito,
-            nregistro: lp.nregistro,
-            unidades: lp.cantidadEnvases ?? 1,
-            motivo: 'Dispensación parcial: receta retenida',
-            recetaLineaId: lp.id,
-            contactoTutorEnc: this.d.cipher.encrypt(s.pendientes?.contactoTutor ?? null),
-            creadoPor: c.usuario.id,
-          });
+          await asegurarPedido(
+            tx,
+            this.d,
+            lp.id,
+            {
+              cn: lp.cnPrescrito,
+              motivo: 'Dispensación parcial: receta retenida',
+              contactoTutor: s.pendientes?.contactoTutor ?? null,
+            },
+            c,
+          );
         }
       }
       await tx
@@ -924,7 +919,7 @@ export class DispensacionesService {
           .returning({ id: dispensacion.id });
         if (o.recetaLineaId) {
           // Lo vigente nunca supera lo prescrito: tras anular, la línea queda pendiente o a medio entregar.
-          const quedan = await this.yaDispensado(tx, o.recetaLineaId);
+          const quedan = await entregadoEnLinea(tx, o.recetaLineaId);
           await tx
             .update(recetaLinea)
             .set({ estado: quedan.envases + quedan.forma ? 'PENDIENTE_ENTREGA' : 'PENDIENTE' })
