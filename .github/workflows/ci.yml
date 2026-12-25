@@ -246,9 +246,21 @@ jobs:
       - name: Actualizar app y jobs
         run: |
           az containerapp update -g "$RG" -n "$APP" --image "$IMAGEN" -o none
+          # La CI no crea jobs (lo hace Bicep): si falta uno, se actualizan los demás y se avisa al final.
+          existentes=$(az containerapp job list -g "$RG" --query "[].name" -o tsv)
+          faltan=""
           for j in cimavet-delta cimavet-full outbox-dispatcher sales-reconciliation weekly-reports siweb-contacts retention-sweep nomenclator-import procedimiento-cargar import-fix; do
-            az containerapp job update -g "$RG" -n "azu-caj-${j}-${JOB_SUFFIX}" --image "$IMAGEN" -o none
+            n="azu-caj-${j}-${JOB_SUFFIX}"
+            if grep -qxF "$n" <<<"$existentes"; then
+              az containerapp job update -g "$RG" -n "$n" --image "$IMAGEN" -o none
+            else
+              faltan="$faltan $n"
+            fi
           done
+          if [ -n "$faltan" ]; then
+            echo "::error::Lo demás está actualizado, pero faltan jobs en Azure:$faltan. Despliega la fase 2 de infra/np (antes, what-if: ver README) y relanza este job."
+            exit 1
+          fi
 
   prod:
     name: Promoción a prod (aprobación manual)
