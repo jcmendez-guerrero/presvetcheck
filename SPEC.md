@@ -757,6 +757,13 @@ Convenciones: `snake_case`, PK `uuid` (v7), `created_at/updated_at timestamptz`,
 - `retirada_anulacion` (id, retirada_id único, motivo, actor, at, importacion_id null)
 - `movimiento_justificacion.retirada_linea_id` (vínculo `AUTO_RETIRADA` con el movimiento de Siweb360)
 
+**Informe anual** (specs/030)
+
+- `establecimiento` (nombre, nif, direccion, poblacion; una sola fila)
+- `informe_anual_preparacion` (anio, iniciales y su motivo, explicacion, estado y hora de la lista de Siweb360, terminada_at y terminada_por)
+- `informe_anual_linea` (id, anio, clave única por año, origen siweb|registro|manual, lo leído en Siweb360, saldo y ajuste según los registros, y lo confirmado por una persona con su motivo)
+- `informe_anual` (id, anio, version, motivo_correccion, criterios, existencias, datos jsonb, creado_por, creado_at) — solo inserción: una corrección es otra versión
+
 **Infraestructura**
 
 - `outbox` (ver 5.2.5)
@@ -795,6 +802,10 @@ Todas bajo `/api`, JSON, autenticación Entra, autorización por rol (sección 9
 | `GET /retiradas?desde=&hasta=&motivo=&proveedor=&cn=&lote=`, `GET /retiradas/:id`                   | empleado / admin              | Consulta de retiradas y albarán                          |
 | `POST /trazabilidad/buscar`, `GET /trazabilidad/recorrido?cn=&lote=&formato=`                       | empleado / admin              | Búsqueda y recorrido de un lote (specs/022)              |
 | `GET /analisis/{actividad,movimientos,localidades}`, `GET /analisis/descarga?bloque=`               | veterinaria resp. / admin     | Totales de entradas y salidas (specs/026)                |
+| `GET/PATCH /informe-anual/:anio`, `PUT /informe-anual/establecimiento`                              | veterinaria resp. / admin     | Informe anual: cifras y datos (specs/030)                |
+| `POST /informe-anual/:anio/{lista,lineas,terminar,reabrir}`, `GET /informe-anual/:anio/lineas`      | veterinaria resp. / admin     | Confirmación de existencias por lote (specs/030)         |
+| `POST /informe-anual/:anio/lineas/:id/confirmar`, `DELETE /informe-anual/:anio/lineas/:id`          | veterinaria resp. / admin     | Confirmar un lote o quitar uno añadido (specs/030)       |
+| `POST /informe-anual/:anio/definitivo`, `GET /informe-anual/:anio/versiones/:version`               | veterinaria resp. / admin     | Versiones definitivas y correcciones (specs/030)         |
 | `POST /analisis/oposiciones`, `POST /analisis/oposiciones/retirar`                                  | veterinaria resp. / admin     | Oposición de un cliente a las estadísticas (specs/026)   |
 | `POST /importaciones/vista-previa`, `POST /importaciones` (`tipo` entradas \| salidas \| retiradas) | veterinaria responsable       | Importación de registros anteriores                      |
 | `GET /veterinarios/conocido`, `GET /contactos/buscar`, `GET /contactos/:id/datos`                   | empleado                      | Datos para rellenar una receta (specs/027)               |
@@ -824,6 +835,7 @@ Todas bajo `/api`, JSON, autenticación Entra, autorización por rol (sección 9
 10c. **Trazabilidad** (specs/022): buscador por escaneo o texto (lote, código nacional, medicamento, proveedor, albarán, receta, retirada o serie; nunca por datos del propietario) y recorrido de un lote, o de un medicamento completo si no se conoce el lote, con proveedores, destinos, saldo según los registros, avisos y movimientos; imprimible y en Excel.
 10d. **Veterinarios y clínicas** (specs/027): por revisar (datos que faltan, contactos dudosos o rechazados), diferencias con su receta o con Siweb360 y conciliaciones. En la revisión de la receta y en el registro diferido se pueden rellenar los huecos con la ficha o con un contacto de Siweb360; esos campos llevan la marca «No consta en la receta».
 10e. **Análisis** (specs/026; solo con `ANALYTICS_DASHBOARD=enabled`): periodo y filtros en la dirección, cuatro cifras con su variación, evolución, más recetados y más dispensados, especies, localidades de los clientes y de los centros, y entradas, salidas y retiradas por medicamento. Cada bloque se descarga en Excel. Nunca muestra datos del propietario ni qué profesional o centro receta.
+10f. **Informe anual** (specs/030): existencias a 1 de enero, entradas, salidas y no conformes según los registros de la app; confirmación de existencias lote a lote, con la lista de Siweb360 solo como referencia; diferencias con su explicación, documento imprimible con el modelo del garante y versiones definitivas.
 11. **Administración:** mapeo CN↔Siweb360, distribuidores, reglas (solo lectura del YAML activo y su aprobación), exclusiones de sustitución, outbox y reconciliación, estado de sincronización CIMAVet y consumo mensual del asistente.
 12. **Asistente de consultas:** botón «Preguntar» y panel lateral en cualquier pantalla (y «Preguntar sobre esta línea» en Resultado y Dispensación, sin quitar el foco del campo de escaneo al cerrarse); respuestas con fuentes citadas y su versión, tarjetas «Simulación» y «Resultado de la aplicación»
     pintadas desde el motor, valoración útil/incorrecta y página «Consultas al asistente» (cada persona ve las suyas; veterinaria responsable y administración, las de todos).
@@ -843,6 +855,7 @@ Requisitos transversales: textos en español y comprensibles para personal no t�
 - `veterinaria_responsable`: lo mismo que empleado + lectura de registros e informes + **alta manual de recetas sin imagen** ya dispensadas fuera de la app, con `MANUAL_PRESCRIPTION_ENTRY=enabled` (por defecto `disabled`; `specs/011-manual-prescription-entry`). Solo ella abre, confirma, dispensa o anula esas recetas.
 - `admin`: configuración técnica, mapeos, outbox y, con MFA, consulta justificada del DNI completo (§9.2). No puede autorizar sustituciones.
 - Trazabilidad por lote (specs/022): la consultan `empleado`, `veterinaria_responsable` y `admin`, sin datos del propietario; `admin` no tiene enlaces a recetas ni recepciones.
+- Informe anual (specs/030): solo `veterinaria_responsable` y `admin`; los dos pueden confirmar existencias y darlo por definitivo.
   MFA obligatorio para `farmaceutico_garante` y `admin` (acceso condicional o, si no hay licencia, _security defaults_).
 
 ### 9.2 Datos personales (RGPD/LOPDGDD)
@@ -854,6 +867,7 @@ Requisitos transversales: textos en español y comprensibles para personal no t�
 - **Nombre del personal** (specs/023): el de quien consulta o exporta un DNI completo, o lo intenta sin permiso, se guarda en `usuario` para poder revisar quién accedió. El apunte solo lleva su id. `retention-sweep` lo elimina a los **5 años** de su última actividad de este tipo. Debe constar en el RAT.
 - Cifrado en tránsito (TLS 1.2+) y en reposo (servicio) + cifrado de columnas del propietario a nivel de aplicación.
 - **Retención:** recetas (imagen y datos) y registros de entradas/salidas **5 años**; después, job de purga/anonimización (`retention-sweep`, mensual). Inmutabilidad de Blob con retención temporal acorde.
+  Los informes anuales, con su confirmación por lote, se eliminan cuando pasan 5 años desde el final de su año; los datos del establecimiento se conservan.
 - Encargados: Microsoft (Azure, incluidos Document Intelligence y el despliegue de chat de Azure OpenAI / Foundry del asistente de consultas, en la UE y sin uso de los datos para entrenamiento). Actualizar el Registro de Actividades de Tratamiento (RAT) con este tratamiento.
 - No enviar datos personales a ningún servicio fuera de los declarados; no registrar datos personales en logs (redacción automática en el logger: DNI, teléfono, nombre de propietario).
 - **Panel de análisis** (specs/026): finalidad de gestión, distinta de la custodia legal; su base jurídica es el interés legítimo (D-16). Solo devuelve totales. La localidad se deduce de la dirección al consultar, no se guarda y solo cuentan meses completos.

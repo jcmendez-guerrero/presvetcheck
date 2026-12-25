@@ -1,3 +1,4 @@
+import type { MotivoJustificacion } from '@mmx/shared';
 import { fechaEs, type Tabla } from './formato';
 
 /** Registro de entradas (SPEC §4.9 campos obligatorios + opcionales). */
@@ -153,6 +154,11 @@ export interface Baja {
   /** Envases (en positivo). */
   unidades: number;
   motivo: string;
+  /** Código del motivo y datos del informe anual (specs/030): no se exportan. */
+  codigoMotivo?: MotivoJustificacion;
+  devueltoPorCliente?: boolean;
+  /** Dispensación que devuelve el cliente; nula si no se indicó. */
+  dispensacion?: { fecha: string; anulada: boolean } | null;
   nota: string | null;
   /** Identificador de la justificación, o número del albarán de retirada (specs/018). */
   referencia: string;

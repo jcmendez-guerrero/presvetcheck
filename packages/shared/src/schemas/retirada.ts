@@ -66,6 +66,8 @@ export const LineaRetiradaBody = z.object({
   nota: textoOpcional(500),
   proveedor: ProveedorRetirada,
   actualizarStock: z.boolean(),
+  /** Un cliente lo devolvió y esa devolución ya consta: no cuenta otra vez en el informe anual (specs/030). */
+  devueltoPorCliente: z.boolean().default(false),
 });
 export type LineaRetiradaBody = z.infer<typeof LineaRetiradaBody>;
 

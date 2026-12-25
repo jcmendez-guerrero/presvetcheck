@@ -28,6 +28,7 @@ import { NuevaRetirada, Retiradas } from './paginas/retiradas';
 import { RetiradaAlbaran } from './paginas/retirada-albaran';
 import { Trazabilidad } from './paginas/trazabilidad';
 import { Analisis } from './paginas/analisis';
+import { InformeAnual } from './paginas/informe-anual';
 import { leerAnalisis } from './lib/analisis';
 import { hoyIso } from './lib/textos';
 
@@ -156,6 +157,19 @@ const rAnalisis = createRoute({
   staticData: { anchoCompleto: true },
   validateSearch: (s: Record<string, unknown>) => leerAnalisis(s, hoyIso()),
 });
+// Informe anual de existencias (specs/030): sin `anio`, el que toque preparar.
+const rInformeAnual = createRoute({
+  getParentRoute: () => raiz,
+  path: '/informe-anual',
+  component: InformeAnual,
+  validateSearch: (s: Record<string, unknown>): { anio?: number; version?: number } =>
+    /^[1-9]\d{3}$/.test(String(s.anio ?? ''))
+      ? {
+          anio: Number(s.anio),
+          ...(/^[1-9]\d{0,3}$/.test(String(s.version ?? '')) ? { version: Number(s.version) } : {}),
+        }
+      : {},
+});
 const rutas = [
   r0,
   r1,
@@ -180,6 +194,7 @@ const rutas = [
   rRetirada,
   rTrazabilidad,
   rAnalisis,
+  rInformeAnual,
 ];
 const router = createRouter({ routeTree: raiz.addChildren(rutas) });
 declare module '@tanstack/react-router' {

@@ -4356,6 +4356,32 @@
         }
       }
     },
+    "/api/movimientos-siweb/{id}/dispensaciones": {
+      "get": {
+        "summary": "Dispensaciones, vigentes o anuladas, que puede haber devuelto un cliente (specs/030)",
+        "tags": [
+          "recepciones"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": true,
+              "maximum": 9007199254740991,
+              "minimum": 0
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/api/movimientos-siweb/{id}/justificar": {
       "post": {
         "summary": "Vincula o justifica un movimiento de Siweb360 (sustituye la justificación vigente, nunca la edita)",
@@ -4475,6 +4501,21 @@
                       "nota": {
                         "type": "string",
                         "minLength": 5
+                      },
+                      "errorDispensacion": {
+                        "type": "boolean",
+                        "enum": [
+                          true
+                        ]
+                      },
+                      "dispensacionId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "dispensadaEl": {
+                        "type": "string",
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
                       }
                     },
                     "required": [
@@ -6203,6 +6244,10 @@
                           ]
                         },
                         "actualizarStock": {
+                          "type": "boolean"
+                        },
+                        "devueltoPorCliente": {
+                          "default": false,
                           "type": "boolean"
                         }
                       },
@@ -9144,6 +9189,3526 @@
         "responses": {
           "200": {
             "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/informe-anual/{anio}": {
+      "get": {
+        "summary": "Informe anual de un año, calculado con los registros; no guarda nada",
+        "tags": [
+          "informe-anual"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9]\\d{3}$"
+            },
+            "in": "path",
+            "name": "anio",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "anio": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "anioTerminado": {
+                      "type": "boolean"
+                    },
+                    "establecimiento": {
+                      "type": "object",
+                      "properties": {
+                        "nombre": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "nif": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 20
+                        },
+                        "direccion": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "poblacion": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "nombre",
+                        "nif",
+                        "direccion",
+                        "poblacion"
+                      ],
+                      "additionalProperties": false,
+                      "nullable": true
+                    },
+                    "calculo": {
+                      "type": "object",
+                      "properties": {
+                        "criterios": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "balance": {
+                          "type": "object",
+                          "properties": {
+                            "iniciales": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "nullable": true
+                            },
+                            "entradas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "salidas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "total": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "iniciales",
+                            "entradas",
+                            "salidas",
+                            "total"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "noConformes": {
+                          "type": "object",
+                          "properties": {
+                            "caducados": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "rotos": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "retiradosMercado": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "devolucionesProveedor": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "errorDispensacion": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "total": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "caducados",
+                            "rotos",
+                            "retiradosMercado",
+                            "devolucionesProveedor",
+                            "errorDispensacion",
+                            "total"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "otrasSalidas": {
+                          "type": "object",
+                          "properties": {
+                            "roboPerdida": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "otros": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "roboPerdida",
+                            "otros"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "revisiones": {
+                          "type": "object",
+                          "properties": {
+                            "entradas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "salidas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "entradas",
+                            "salidas"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "fraccionadas": {
+                          "type": "object",
+                          "properties": {
+                            "entregas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "cajas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "entregas",
+                            "cajas"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "avisos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "codigo": {
+                                "type": "string",
+                                "enum": [
+                                  "REGISTROS_INCOMPLETOS",
+                                  "FRACCIONES_SIN_SERIE",
+                                  "FRACCIONES_CON_RETIRADA",
+                                  "CANTIDADES_EN_TEXTO",
+                                  "MOVIMIENTOS_SIN_CONFIRMAR",
+                                  "MOVIMIENTOS_NO_LEIDOS",
+                                  "DEVOLUCIONES_SIN_DISPENSACION",
+                                  "CIFRA_NEGATIVA",
+                                  "ANIO_ANTERIOR_SIN_CERRAR"
+                                ]
+                              },
+                              "cantidad": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "fecha": {
+                                "type": "string",
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                              }
+                            },
+                            "required": [
+                              "codigo"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "criterios",
+                        "balance",
+                        "noConformes",
+                        "otrasSalidas",
+                        "revisiones",
+                        "fraccionadas",
+                        "avisos"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "iniciales": {
+                      "type": "object",
+                      "properties": {
+                        "valor": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "nullable": true
+                        },
+                        "origen": {
+                          "type": "string",
+                          "enum": [
+                            "primer_informe",
+                            "anio_anterior",
+                            "manual",
+                            "falta"
+                          ]
+                        },
+                        "motivo": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "valor",
+                        "origen",
+                        "motivo"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "confirmacion": {
+                      "type": "object",
+                      "properties": {
+                        "listaEstado": {
+                          "type": "string",
+                          "enum": [
+                            "sin_lista",
+                            "leyendo",
+                            "completa",
+                            "error"
+                          ]
+                        },
+                        "listaAt": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "listaOmitidos": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "confirmadas": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "porRevisar": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "terminadaAt": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "existencias": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "listaEstado",
+                        "listaAt",
+                        "listaOmitidos",
+                        "total",
+                        "confirmadas",
+                        "porRevisar",
+                        "terminadaAt",
+                        "existencias"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "diferencia": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "nullable": true
+                    },
+                    "explicacion": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "explicacionPropuesta": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "movimientosSinConfirmar": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "fecha": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          },
+                          "nombre": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "cn": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "lote": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "unidades": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "fecha",
+                          "nombre",
+                          "cn",
+                          "lote",
+                          "unidades"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "faltaParaDefinitivo": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "ANIO_SIN_TERMINAR",
+                          "ESTABLECIMIENTO",
+                          "INICIALES",
+                          "CONFIRMACION",
+                          "EXPLICACION"
+                        ]
+                      }
+                    },
+                    "huella": {
+                      "type": "string"
+                    },
+                    "versiones": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "version": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "creadoAt": {
+                            "type": "string"
+                          },
+                          "creadoPor": {
+                            "type": "string"
+                          },
+                          "motivoCorreccion": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "version",
+                          "creadoAt",
+                          "creadoPor",
+                          "motivoCorreccion"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "cambiosDesdeDefinitivo": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "cifra": {
+                            "type": "string",
+                            "enum": [
+                              "balance.iniciales",
+                              "balance.entradas",
+                              "balance.salidas",
+                              "balance.total",
+                              "noConformes.caducados",
+                              "noConformes.rotos",
+                              "noConformes.retiradosMercado",
+                              "noConformes.devolucionesProveedor",
+                              "noConformes.errorDispensacion",
+                              "fraccionadas.entregas",
+                              "fraccionadas.cajas"
+                            ]
+                          },
+                          "guardada": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "nullable": true
+                          },
+                          "actual": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "cifra",
+                          "guardada",
+                          "actual"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "nullable": true
+                    },
+                    "siguienteDefinitivo": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "anio",
+                    "anioTerminado",
+                    "establecimiento",
+                    "calculo",
+                    "iniciales",
+                    "confirmacion",
+                    "diferencia",
+                    "explicacion",
+                    "explicacionPropuesta",
+                    "movimientosSinConfirmar",
+                    "faltaParaDefinitivo",
+                    "huella",
+                    "versiones",
+                    "cambiosDesdeDefinitivo",
+                    "siguienteDefinitivo"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Cambia las existencias iniciales, con motivo, o la explicación de las diferencias",
+        "tags": [
+          "informe-anual"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "iniciales": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000,
+                    "nullable": true
+                  },
+                  "inicialesMotivo": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500,
+                    "nullable": true
+                  },
+                  "explicacion": {
+                    "type": "string",
+                    "maxLength": 2000,
+                    "nullable": true
+                  },
+                  "explicacionDiferencia": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9]\\d{3}$"
+            },
+            "in": "path",
+            "name": "anio",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "anio": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "anioTerminado": {
+                      "type": "boolean"
+                    },
+                    "establecimiento": {
+                      "type": "object",
+                      "properties": {
+                        "nombre": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "nif": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 20
+                        },
+                        "direccion": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "poblacion": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "nombre",
+                        "nif",
+                        "direccion",
+                        "poblacion"
+                      ],
+                      "additionalProperties": false,
+                      "nullable": true
+                    },
+                    "calculo": {
+                      "type": "object",
+                      "properties": {
+                        "criterios": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "balance": {
+                          "type": "object",
+                          "properties": {
+                            "iniciales": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "nullable": true
+                            },
+                            "entradas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "salidas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "total": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "iniciales",
+                            "entradas",
+                            "salidas",
+                            "total"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "noConformes": {
+                          "type": "object",
+                          "properties": {
+                            "caducados": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "rotos": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "retiradosMercado": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "devolucionesProveedor": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "errorDispensacion": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "total": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "caducados",
+                            "rotos",
+                            "retiradosMercado",
+                            "devolucionesProveedor",
+                            "errorDispensacion",
+                            "total"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "otrasSalidas": {
+                          "type": "object",
+                          "properties": {
+                            "roboPerdida": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "otros": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "roboPerdida",
+                            "otros"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "revisiones": {
+                          "type": "object",
+                          "properties": {
+                            "entradas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "salidas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "entradas",
+                            "salidas"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "fraccionadas": {
+                          "type": "object",
+                          "properties": {
+                            "entregas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "cajas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "entregas",
+                            "cajas"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "avisos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "codigo": {
+                                "type": "string",
+                                "enum": [
+                                  "REGISTROS_INCOMPLETOS",
+                                  "FRACCIONES_SIN_SERIE",
+                                  "FRACCIONES_CON_RETIRADA",
+                                  "CANTIDADES_EN_TEXTO",
+                                  "MOVIMIENTOS_SIN_CONFIRMAR",
+                                  "MOVIMIENTOS_NO_LEIDOS",
+                                  "DEVOLUCIONES_SIN_DISPENSACION",
+                                  "CIFRA_NEGATIVA",
+                                  "ANIO_ANTERIOR_SIN_CERRAR"
+                                ]
+                              },
+                              "cantidad": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "fecha": {
+                                "type": "string",
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                              }
+                            },
+                            "required": [
+                              "codigo"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "criterios",
+                        "balance",
+                        "noConformes",
+                        "otrasSalidas",
+                        "revisiones",
+                        "fraccionadas",
+                        "avisos"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "iniciales": {
+                      "type": "object",
+                      "properties": {
+                        "valor": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "nullable": true
+                        },
+                        "origen": {
+                          "type": "string",
+                          "enum": [
+                            "primer_informe",
+                            "anio_anterior",
+                            "manual",
+                            "falta"
+                          ]
+                        },
+                        "motivo": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "valor",
+                        "origen",
+                        "motivo"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "confirmacion": {
+                      "type": "object",
+                      "properties": {
+                        "listaEstado": {
+                          "type": "string",
+                          "enum": [
+                            "sin_lista",
+                            "leyendo",
+                            "completa",
+                            "error"
+                          ]
+                        },
+                        "listaAt": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "listaOmitidos": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "confirmadas": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "porRevisar": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "terminadaAt": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "existencias": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "listaEstado",
+                        "listaAt",
+                        "listaOmitidos",
+                        "total",
+                        "confirmadas",
+                        "porRevisar",
+                        "terminadaAt",
+                        "existencias"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "diferencia": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "nullable": true
+                    },
+                    "explicacion": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "explicacionPropuesta": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "movimientosSinConfirmar": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "fecha": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          },
+                          "nombre": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "cn": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "lote": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "unidades": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "fecha",
+                          "nombre",
+                          "cn",
+                          "lote",
+                          "unidades"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "faltaParaDefinitivo": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "ANIO_SIN_TERMINAR",
+                          "ESTABLECIMIENTO",
+                          "INICIALES",
+                          "CONFIRMACION",
+                          "EXPLICACION"
+                        ]
+                      }
+                    },
+                    "huella": {
+                      "type": "string"
+                    },
+                    "versiones": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "version": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "creadoAt": {
+                            "type": "string"
+                          },
+                          "creadoPor": {
+                            "type": "string"
+                          },
+                          "motivoCorreccion": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "version",
+                          "creadoAt",
+                          "creadoPor",
+                          "motivoCorreccion"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "cambiosDesdeDefinitivo": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "cifra": {
+                            "type": "string",
+                            "enum": [
+                              "balance.iniciales",
+                              "balance.entradas",
+                              "balance.salidas",
+                              "balance.total",
+                              "noConformes.caducados",
+                              "noConformes.rotos",
+                              "noConformes.retiradosMercado",
+                              "noConformes.devolucionesProveedor",
+                              "noConformes.errorDispensacion",
+                              "fraccionadas.entregas",
+                              "fraccionadas.cajas"
+                            ]
+                          },
+                          "guardada": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "nullable": true
+                          },
+                          "actual": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "cifra",
+                          "guardada",
+                          "actual"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "nullable": true
+                    },
+                    "siguienteDefinitivo": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "anio",
+                    "anioTerminado",
+                    "establecimiento",
+                    "calculo",
+                    "iniciales",
+                    "confirmacion",
+                    "diferencia",
+                    "explicacion",
+                    "explicacionPropuesta",
+                    "movimientosSinConfirmar",
+                    "faltaParaDefinitivo",
+                    "huella",
+                    "versiones",
+                    "cambiosDesdeDefinitivo",
+                    "siguienteDefinitivo"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/informe-anual/establecimiento": {
+      "put": {
+        "summary": "Datos del establecimiento que imprime el informe",
+        "tags": [
+          "informe-anual"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "nombre": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "nif": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20
+                  },
+                  "direccion": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "poblacion": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "nombre",
+                  "nif",
+                  "direccion",
+                  "poblacion"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/informe-anual/{anio}/versiones/{version}": {
+      "get": {
+        "summary": "Copia guardada de una versión definitiva; no recalcula nada",
+        "tags": [
+          "informe-anual"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9]\\d{3}$"
+            },
+            "in": "path",
+            "name": "anio",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000
+            },
+            "in": "path",
+            "name": "version",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "anio": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "calculo": {
+                      "type": "object",
+                      "properties": {
+                        "criterios": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "balance": {
+                          "type": "object",
+                          "properties": {
+                            "iniciales": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "nullable": true
+                            },
+                            "entradas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "salidas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "total": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "iniciales",
+                            "entradas",
+                            "salidas",
+                            "total"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "noConformes": {
+                          "type": "object",
+                          "properties": {
+                            "caducados": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "rotos": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "retiradosMercado": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "devolucionesProveedor": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "errorDispensacion": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "total": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "caducados",
+                            "rotos",
+                            "retiradosMercado",
+                            "devolucionesProveedor",
+                            "errorDispensacion",
+                            "total"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "otrasSalidas": {
+                          "type": "object",
+                          "properties": {
+                            "roboPerdida": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "otros": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "roboPerdida",
+                            "otros"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "revisiones": {
+                          "type": "object",
+                          "properties": {
+                            "entradas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "salidas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "entradas",
+                            "salidas"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "fraccionadas": {
+                          "type": "object",
+                          "properties": {
+                            "entregas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "cajas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "entregas",
+                            "cajas"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "avisos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "codigo": {
+                                "type": "string",
+                                "enum": [
+                                  "REGISTROS_INCOMPLETOS",
+                                  "FRACCIONES_SIN_SERIE",
+                                  "FRACCIONES_CON_RETIRADA",
+                                  "CANTIDADES_EN_TEXTO",
+                                  "MOVIMIENTOS_SIN_CONFIRMAR",
+                                  "MOVIMIENTOS_NO_LEIDOS",
+                                  "DEVOLUCIONES_SIN_DISPENSACION",
+                                  "CIFRA_NEGATIVA",
+                                  "ANIO_ANTERIOR_SIN_CERRAR"
+                                ]
+                              },
+                              "cantidad": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "fecha": {
+                                "type": "string",
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                              }
+                            },
+                            "required": [
+                              "codigo"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "criterios",
+                        "balance",
+                        "noConformes",
+                        "otrasSalidas",
+                        "revisiones",
+                        "fraccionadas",
+                        "avisos"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "diferencia": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "nullable": true
+                    },
+                    "explicacion": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "creadoAt": {
+                      "type": "string"
+                    },
+                    "creadoPor": {
+                      "type": "string"
+                    },
+                    "motivoCorreccion": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "establecimiento": {
+                      "type": "object",
+                      "properties": {
+                        "nombre": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "nif": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 20
+                        },
+                        "direccion": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "poblacion": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "nombre",
+                        "nif",
+                        "direccion",
+                        "poblacion"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "existencias": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "lineas": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "origen": {
+                            "type": "string",
+                            "enum": [
+                              "siweb",
+                              "registro",
+                              "manual"
+                            ]
+                          },
+                          "cn": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "nombre": {
+                            "type": "string"
+                          },
+                          "loteSiweb": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "caducidadSiweb": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                            "nullable": true
+                          },
+                          "unidadesSiweb": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "nullable": true
+                          },
+                          "aviso": {
+                            "type": "string",
+                            "enum": [
+                              "SIN_RELACIONAR",
+                              "SIN_LOTE",
+                              "SIN_CADUCIDAD",
+                              "ILIMITADO",
+                              "NEGATIVO"
+                            ],
+                            "nullable": true
+                          },
+                          "saldoRegistro": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "nullable": true
+                          },
+                          "saldoIncompleto": {
+                            "type": "boolean"
+                          },
+                          "ajusteLista": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "lote": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "caducidad": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                            "nullable": true
+                          },
+                          "unidades": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "nullable": true
+                          },
+                          "noEsMedicamento": {
+                            "type": "boolean"
+                          },
+                          "ajuste": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "nullable": true
+                          },
+                          "unidadesCierre": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "nullable": true
+                          },
+                          "motivo": {
+                            "type": "string",
+                            "enum": [
+                              "REVISION_INVENTARIO",
+                              "REVISION_LOTE",
+                              "REVISION_CADUCIDAD",
+                              "CADUCADO",
+                              "ROTURA",
+                              "DEVOLUCION_CLIENTE",
+                              "DEVOLUCION_PROVEEDOR",
+                              "ROBO_PERDIDA",
+                              "ALERTA_SANITARIA",
+                              "OTRO"
+                            ],
+                            "nullable": true
+                          },
+                          "nota": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "confirmadaPor": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "confirmadaAt": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "estado": {
+                            "type": "string",
+                            "enum": [
+                              "sin_confirmar",
+                              "por_revisar",
+                              "confirmada"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "origen",
+                          "cn",
+                          "nombre",
+                          "loteSiweb",
+                          "caducidadSiweb",
+                          "unidadesSiweb",
+                          "aviso",
+                          "saldoRegistro",
+                          "saldoIncompleto",
+                          "ajusteLista",
+                          "lote",
+                          "caducidad",
+                          "unidades",
+                          "noEsMedicamento",
+                          "ajuste",
+                          "unidadesCierre",
+                          "motivo",
+                          "nota",
+                          "confirmadaPor",
+                          "confirmadaAt",
+                          "estado"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "anio",
+                    "calculo",
+                    "diferencia",
+                    "explicacion",
+                    "version",
+                    "creadoAt",
+                    "creadoPor",
+                    "motivoCorreccion",
+                    "establecimiento",
+                    "existencias",
+                    "lineas"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/informe-anual/{anio}/lista": {
+      "post": {
+        "summary": "Trae las existencias de Siweb360 en segundo plano; solo lectura",
+        "tags": [
+          "informe-anual"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9]\\d{3}$"
+            },
+            "in": "path",
+            "name": "anio",
+            "required": true
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "listaEstado": {
+                      "type": "string",
+                      "enum": [
+                        "leyendo"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "listaEstado"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/informe-anual/{anio}/lineas": {
+      "get": {
+        "summary": "Lotes de la confirmación de existencias",
+        "tags": [
+          "informe-anual"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9]\\d{3}$"
+            },
+            "in": "path",
+            "name": "anio",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "lineas": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "origen": {
+                            "type": "string",
+                            "enum": [
+                              "siweb",
+                              "registro",
+                              "manual"
+                            ]
+                          },
+                          "cn": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "nombre": {
+                            "type": "string"
+                          },
+                          "loteSiweb": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "caducidadSiweb": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                            "nullable": true
+                          },
+                          "unidadesSiweb": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "nullable": true
+                          },
+                          "aviso": {
+                            "type": "string",
+                            "enum": [
+                              "SIN_RELACIONAR",
+                              "SIN_LOTE",
+                              "SIN_CADUCIDAD",
+                              "ILIMITADO",
+                              "NEGATIVO"
+                            ],
+                            "nullable": true
+                          },
+                          "saldoRegistro": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "nullable": true
+                          },
+                          "saldoIncompleto": {
+                            "type": "boolean"
+                          },
+                          "ajusteLista": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "lote": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "caducidad": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                            "nullable": true
+                          },
+                          "unidades": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "nullable": true
+                          },
+                          "noEsMedicamento": {
+                            "type": "boolean"
+                          },
+                          "ajuste": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "nullable": true
+                          },
+                          "unidadesCierre": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "nullable": true
+                          },
+                          "motivo": {
+                            "type": "string",
+                            "enum": [
+                              "REVISION_INVENTARIO",
+                              "REVISION_LOTE",
+                              "REVISION_CADUCIDAD",
+                              "CADUCADO",
+                              "ROTURA",
+                              "DEVOLUCION_CLIENTE",
+                              "DEVOLUCION_PROVEEDOR",
+                              "ROBO_PERDIDA",
+                              "ALERTA_SANITARIA",
+                              "OTRO"
+                            ],
+                            "nullable": true
+                          },
+                          "nota": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "confirmadaPor": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "confirmadaAt": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "estado": {
+                            "type": "string",
+                            "enum": [
+                              "sin_confirmar",
+                              "por_revisar",
+                              "confirmada"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "origen",
+                          "cn",
+                          "nombre",
+                          "loteSiweb",
+                          "caducidadSiweb",
+                          "unidadesSiweb",
+                          "aviso",
+                          "saldoRegistro",
+                          "saldoIncompleto",
+                          "ajusteLista",
+                          "lote",
+                          "caducidad",
+                          "unidades",
+                          "noEsMedicamento",
+                          "ajuste",
+                          "unidadesCierre",
+                          "motivo",
+                          "nota",
+                          "confirmadaPor",
+                          "confirmadaAt",
+                          "estado"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "lineas"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Añade un lote que Siweb360 no tiene, con su motivo",
+        "tags": [
+          "informe-anual"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "cn": {
+                    "type": "string",
+                    "pattern": "^\\d{6,7}$"
+                  },
+                  "lote": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  "caducidad": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "unidades": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "motivo": {
+                    "type": "string",
+                    "enum": [
+                      "REVISION_INVENTARIO",
+                      "REVISION_LOTE",
+                      "REVISION_CADUCIDAD",
+                      "CADUCADO",
+                      "ROTURA",
+                      "DEVOLUCION_CLIENTE",
+                      "DEVOLUCION_PROVEEDOR",
+                      "ROBO_PERDIDA",
+                      "ALERTA_SANITARIA",
+                      "OTRO"
+                    ]
+                  },
+                  "nota": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "cn",
+                  "lote",
+                  "caducidad",
+                  "unidades",
+                  "motivo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9]\\d{3}$"
+            },
+            "in": "path",
+            "name": "anio",
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "origen": {
+                      "type": "string",
+                      "enum": [
+                        "siweb",
+                        "registro",
+                        "manual"
+                      ]
+                    },
+                    "cn": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "nombre": {
+                      "type": "string"
+                    },
+                    "loteSiweb": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "caducidadSiweb": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                      "nullable": true
+                    },
+                    "unidadesSiweb": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "nullable": true
+                    },
+                    "aviso": {
+                      "type": "string",
+                      "enum": [
+                        "SIN_RELACIONAR",
+                        "SIN_LOTE",
+                        "SIN_CADUCIDAD",
+                        "ILIMITADO",
+                        "NEGATIVO"
+                      ],
+                      "nullable": true
+                    },
+                    "saldoRegistro": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "nullable": true
+                    },
+                    "saldoIncompleto": {
+                      "type": "boolean"
+                    },
+                    "ajusteLista": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "lote": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "caducidad": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                      "nullable": true
+                    },
+                    "unidades": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "nullable": true
+                    },
+                    "noEsMedicamento": {
+                      "type": "boolean"
+                    },
+                    "ajuste": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "nullable": true
+                    },
+                    "unidadesCierre": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "nullable": true
+                    },
+                    "motivo": {
+                      "type": "string",
+                      "enum": [
+                        "REVISION_INVENTARIO",
+                        "REVISION_LOTE",
+                        "REVISION_CADUCIDAD",
+                        "CADUCADO",
+                        "ROTURA",
+                        "DEVOLUCION_CLIENTE",
+                        "DEVOLUCION_PROVEEDOR",
+                        "ROBO_PERDIDA",
+                        "ALERTA_SANITARIA",
+                        "OTRO"
+                      ],
+                      "nullable": true
+                    },
+                    "nota": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "confirmadaPor": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "confirmadaAt": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "estado": {
+                      "type": "string",
+                      "enum": [
+                        "sin_confirmar",
+                        "por_revisar",
+                        "confirmada"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "origen",
+                    "cn",
+                    "nombre",
+                    "loteSiweb",
+                    "caducidadSiweb",
+                    "unidadesSiweb",
+                    "aviso",
+                    "saldoRegistro",
+                    "saldoIncompleto",
+                    "ajusteLista",
+                    "lote",
+                    "caducidad",
+                    "unidades",
+                    "noEsMedicamento",
+                    "ajuste",
+                    "unidadesCierre",
+                    "motivo",
+                    "nota",
+                    "confirmadaPor",
+                    "confirmadaAt",
+                    "estado"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/informe-anual/{anio}/lineas/{id}/confirmar": {
+      "post": {
+        "summary": "Confirma las unidades de un lote, o que no es un medicamento",
+        "tags": [
+          "informe-anual"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "noEsMedicamento": {
+                        "type": "boolean",
+                        "enum": [
+                          true
+                        ]
+                      }
+                    },
+                    "required": [
+                      "noEsMedicamento"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "cn": {
+                        "type": "string",
+                        "pattern": "^\\d{6,7}$"
+                      },
+                      "lote": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 60
+                      },
+                      "caducidad": {
+                        "type": "string",
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                      },
+                      "unidades": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1000000
+                      },
+                      "motivo": {
+                        "type": "string",
+                        "enum": [
+                          "REVISION_INVENTARIO",
+                          "REVISION_LOTE",
+                          "REVISION_CADUCIDAD",
+                          "CADUCADO",
+                          "ROTURA",
+                          "DEVOLUCION_CLIENTE",
+                          "DEVOLUCION_PROVEEDOR",
+                          "ROBO_PERDIDA",
+                          "ALERTA_SANITARIA",
+                          "OTRO"
+                        ]
+                      },
+                      "nota": {
+                        "type": "string",
+                        "maxLength": 500
+                      }
+                    },
+                    "required": [
+                      "lote",
+                      "caducidad",
+                      "unidades"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9]\\d{3}$"
+            },
+            "in": "path",
+            "name": "anio",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "origen": {
+                      "type": "string",
+                      "enum": [
+                        "siweb",
+                        "registro",
+                        "manual"
+                      ]
+                    },
+                    "cn": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "nombre": {
+                      "type": "string"
+                    },
+                    "loteSiweb": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "caducidadSiweb": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                      "nullable": true
+                    },
+                    "unidadesSiweb": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "nullable": true
+                    },
+                    "aviso": {
+                      "type": "string",
+                      "enum": [
+                        "SIN_RELACIONAR",
+                        "SIN_LOTE",
+                        "SIN_CADUCIDAD",
+                        "ILIMITADO",
+                        "NEGATIVO"
+                      ],
+                      "nullable": true
+                    },
+                    "saldoRegistro": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "nullable": true
+                    },
+                    "saldoIncompleto": {
+                      "type": "boolean"
+                    },
+                    "ajusteLista": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "lote": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "caducidad": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                      "nullable": true
+                    },
+                    "unidades": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "nullable": true
+                    },
+                    "noEsMedicamento": {
+                      "type": "boolean"
+                    },
+                    "ajuste": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "nullable": true
+                    },
+                    "unidadesCierre": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "nullable": true
+                    },
+                    "motivo": {
+                      "type": "string",
+                      "enum": [
+                        "REVISION_INVENTARIO",
+                        "REVISION_LOTE",
+                        "REVISION_CADUCIDAD",
+                        "CADUCADO",
+                        "ROTURA",
+                        "DEVOLUCION_CLIENTE",
+                        "DEVOLUCION_PROVEEDOR",
+                        "ROBO_PERDIDA",
+                        "ALERTA_SANITARIA",
+                        "OTRO"
+                      ],
+                      "nullable": true
+                    },
+                    "nota": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "confirmadaPor": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "confirmadaAt": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "estado": {
+                      "type": "string",
+                      "enum": [
+                        "sin_confirmar",
+                        "por_revisar",
+                        "confirmada"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "origen",
+                    "cn",
+                    "nombre",
+                    "loteSiweb",
+                    "caducidadSiweb",
+                    "unidadesSiweb",
+                    "aviso",
+                    "saldoRegistro",
+                    "saldoIncompleto",
+                    "ajusteLista",
+                    "lote",
+                    "caducidad",
+                    "unidades",
+                    "noEsMedicamento",
+                    "ajuste",
+                    "unidadesCierre",
+                    "motivo",
+                    "nota",
+                    "confirmadaPor",
+                    "confirmadaAt",
+                    "estado"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/informe-anual/{anio}/lineas/{id}": {
+      "delete": {
+        "summary": "Quita un lote añadido a mano",
+        "tags": [
+          "informe-anual"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9]\\d{3}$"
+            },
+            "in": "path",
+            "name": "anio",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/informe-anual/{anio}/terminar": {
+      "post": {
+        "summary": "Termina la confirmación de existencias",
+        "tags": [
+          "informe-anual"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9]\\d{3}$"
+            },
+            "in": "path",
+            "name": "anio",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "anio": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "anioTerminado": {
+                      "type": "boolean"
+                    },
+                    "establecimiento": {
+                      "type": "object",
+                      "properties": {
+                        "nombre": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "nif": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 20
+                        },
+                        "direccion": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "poblacion": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "nombre",
+                        "nif",
+                        "direccion",
+                        "poblacion"
+                      ],
+                      "additionalProperties": false,
+                      "nullable": true
+                    },
+                    "calculo": {
+                      "type": "object",
+                      "properties": {
+                        "criterios": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "balance": {
+                          "type": "object",
+                          "properties": {
+                            "iniciales": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "nullable": true
+                            },
+                            "entradas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "salidas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "total": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "iniciales",
+                            "entradas",
+                            "salidas",
+                            "total"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "noConformes": {
+                          "type": "object",
+                          "properties": {
+                            "caducados": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "rotos": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "retiradosMercado": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "devolucionesProveedor": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "errorDispensacion": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "total": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "caducados",
+                            "rotos",
+                            "retiradosMercado",
+                            "devolucionesProveedor",
+                            "errorDispensacion",
+                            "total"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "otrasSalidas": {
+                          "type": "object",
+                          "properties": {
+                            "roboPerdida": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "otros": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "roboPerdida",
+                            "otros"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "revisiones": {
+                          "type": "object",
+                          "properties": {
+                            "entradas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "salidas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "entradas",
+                            "salidas"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "fraccionadas": {
+                          "type": "object",
+                          "properties": {
+                            "entregas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "cajas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "entregas",
+                            "cajas"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "avisos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "codigo": {
+                                "type": "string",
+                                "enum": [
+                                  "REGISTROS_INCOMPLETOS",
+                                  "FRACCIONES_SIN_SERIE",
+                                  "FRACCIONES_CON_RETIRADA",
+                                  "CANTIDADES_EN_TEXTO",
+                                  "MOVIMIENTOS_SIN_CONFIRMAR",
+                                  "MOVIMIENTOS_NO_LEIDOS",
+                                  "DEVOLUCIONES_SIN_DISPENSACION",
+                                  "CIFRA_NEGATIVA",
+                                  "ANIO_ANTERIOR_SIN_CERRAR"
+                                ]
+                              },
+                              "cantidad": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "fecha": {
+                                "type": "string",
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                              }
+                            },
+                            "required": [
+                              "codigo"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "criterios",
+                        "balance",
+                        "noConformes",
+                        "otrasSalidas",
+                        "revisiones",
+                        "fraccionadas",
+                        "avisos"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "iniciales": {
+                      "type": "object",
+                      "properties": {
+                        "valor": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "nullable": true
+                        },
+                        "origen": {
+                          "type": "string",
+                          "enum": [
+                            "primer_informe",
+                            "anio_anterior",
+                            "manual",
+                            "falta"
+                          ]
+                        },
+                        "motivo": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "valor",
+                        "origen",
+                        "motivo"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "confirmacion": {
+                      "type": "object",
+                      "properties": {
+                        "listaEstado": {
+                          "type": "string",
+                          "enum": [
+                            "sin_lista",
+                            "leyendo",
+                            "completa",
+                            "error"
+                          ]
+                        },
+                        "listaAt": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "listaOmitidos": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "confirmadas": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "porRevisar": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "terminadaAt": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "existencias": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "listaEstado",
+                        "listaAt",
+                        "listaOmitidos",
+                        "total",
+                        "confirmadas",
+                        "porRevisar",
+                        "terminadaAt",
+                        "existencias"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "diferencia": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "nullable": true
+                    },
+                    "explicacion": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "explicacionPropuesta": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "movimientosSinConfirmar": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "fecha": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          },
+                          "nombre": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "cn": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "lote": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "unidades": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "fecha",
+                          "nombre",
+                          "cn",
+                          "lote",
+                          "unidades"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "faltaParaDefinitivo": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "ANIO_SIN_TERMINAR",
+                          "ESTABLECIMIENTO",
+                          "INICIALES",
+                          "CONFIRMACION",
+                          "EXPLICACION"
+                        ]
+                      }
+                    },
+                    "huella": {
+                      "type": "string"
+                    },
+                    "versiones": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "version": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "creadoAt": {
+                            "type": "string"
+                          },
+                          "creadoPor": {
+                            "type": "string"
+                          },
+                          "motivoCorreccion": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "version",
+                          "creadoAt",
+                          "creadoPor",
+                          "motivoCorreccion"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "cambiosDesdeDefinitivo": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "cifra": {
+                            "type": "string",
+                            "enum": [
+                              "balance.iniciales",
+                              "balance.entradas",
+                              "balance.salidas",
+                              "balance.total",
+                              "noConformes.caducados",
+                              "noConformes.rotos",
+                              "noConformes.retiradosMercado",
+                              "noConformes.devolucionesProveedor",
+                              "noConformes.errorDispensacion",
+                              "fraccionadas.entregas",
+                              "fraccionadas.cajas"
+                            ]
+                          },
+                          "guardada": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "nullable": true
+                          },
+                          "actual": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "cifra",
+                          "guardada",
+                          "actual"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "nullable": true
+                    },
+                    "siguienteDefinitivo": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "anio",
+                    "anioTerminado",
+                    "establecimiento",
+                    "calculo",
+                    "iniciales",
+                    "confirmacion",
+                    "diferencia",
+                    "explicacion",
+                    "explicacionPropuesta",
+                    "movimientosSinConfirmar",
+                    "faltaParaDefinitivo",
+                    "huella",
+                    "versiones",
+                    "cambiosDesdeDefinitivo",
+                    "siguienteDefinitivo"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/informe-anual/{anio}/reabrir": {
+      "post": {
+        "summary": "Abre otra vez la confirmación, con motivo",
+        "tags": [
+          "informe-anual"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "motivo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9]\\d{3}$"
+            },
+            "in": "path",
+            "name": "anio",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "anio": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "anioTerminado": {
+                      "type": "boolean"
+                    },
+                    "establecimiento": {
+                      "type": "object",
+                      "properties": {
+                        "nombre": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "nif": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 20
+                        },
+                        "direccion": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "poblacion": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "nombre",
+                        "nif",
+                        "direccion",
+                        "poblacion"
+                      ],
+                      "additionalProperties": false,
+                      "nullable": true
+                    },
+                    "calculo": {
+                      "type": "object",
+                      "properties": {
+                        "criterios": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "balance": {
+                          "type": "object",
+                          "properties": {
+                            "iniciales": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "nullable": true
+                            },
+                            "entradas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "salidas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "total": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "iniciales",
+                            "entradas",
+                            "salidas",
+                            "total"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "noConformes": {
+                          "type": "object",
+                          "properties": {
+                            "caducados": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "rotos": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "retiradosMercado": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "devolucionesProveedor": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "errorDispensacion": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "total": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "caducados",
+                            "rotos",
+                            "retiradosMercado",
+                            "devolucionesProveedor",
+                            "errorDispensacion",
+                            "total"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "otrasSalidas": {
+                          "type": "object",
+                          "properties": {
+                            "roboPerdida": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "otros": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "roboPerdida",
+                            "otros"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "revisiones": {
+                          "type": "object",
+                          "properties": {
+                            "entradas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "salidas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "entradas",
+                            "salidas"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "fraccionadas": {
+                          "type": "object",
+                          "properties": {
+                            "entregas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "cajas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "entregas",
+                            "cajas"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "avisos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "codigo": {
+                                "type": "string",
+                                "enum": [
+                                  "REGISTROS_INCOMPLETOS",
+                                  "FRACCIONES_SIN_SERIE",
+                                  "FRACCIONES_CON_RETIRADA",
+                                  "CANTIDADES_EN_TEXTO",
+                                  "MOVIMIENTOS_SIN_CONFIRMAR",
+                                  "MOVIMIENTOS_NO_LEIDOS",
+                                  "DEVOLUCIONES_SIN_DISPENSACION",
+                                  "CIFRA_NEGATIVA",
+                                  "ANIO_ANTERIOR_SIN_CERRAR"
+                                ]
+                              },
+                              "cantidad": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "fecha": {
+                                "type": "string",
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                              }
+                            },
+                            "required": [
+                              "codigo"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "criterios",
+                        "balance",
+                        "noConformes",
+                        "otrasSalidas",
+                        "revisiones",
+                        "fraccionadas",
+                        "avisos"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "iniciales": {
+                      "type": "object",
+                      "properties": {
+                        "valor": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "nullable": true
+                        },
+                        "origen": {
+                          "type": "string",
+                          "enum": [
+                            "primer_informe",
+                            "anio_anterior",
+                            "manual",
+                            "falta"
+                          ]
+                        },
+                        "motivo": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "valor",
+                        "origen",
+                        "motivo"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "confirmacion": {
+                      "type": "object",
+                      "properties": {
+                        "listaEstado": {
+                          "type": "string",
+                          "enum": [
+                            "sin_lista",
+                            "leyendo",
+                            "completa",
+                            "error"
+                          ]
+                        },
+                        "listaAt": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "listaOmitidos": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "confirmadas": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "porRevisar": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "terminadaAt": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "existencias": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "listaEstado",
+                        "listaAt",
+                        "listaOmitidos",
+                        "total",
+                        "confirmadas",
+                        "porRevisar",
+                        "terminadaAt",
+                        "existencias"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "diferencia": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "nullable": true
+                    },
+                    "explicacion": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "explicacionPropuesta": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "movimientosSinConfirmar": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "fecha": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          },
+                          "nombre": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "cn": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "lote": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "unidades": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "fecha",
+                          "nombre",
+                          "cn",
+                          "lote",
+                          "unidades"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "faltaParaDefinitivo": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "ANIO_SIN_TERMINAR",
+                          "ESTABLECIMIENTO",
+                          "INICIALES",
+                          "CONFIRMACION",
+                          "EXPLICACION"
+                        ]
+                      }
+                    },
+                    "huella": {
+                      "type": "string"
+                    },
+                    "versiones": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "version": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "creadoAt": {
+                            "type": "string"
+                          },
+                          "creadoPor": {
+                            "type": "string"
+                          },
+                          "motivoCorreccion": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "version",
+                          "creadoAt",
+                          "creadoPor",
+                          "motivoCorreccion"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "cambiosDesdeDefinitivo": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "cifra": {
+                            "type": "string",
+                            "enum": [
+                              "balance.iniciales",
+                              "balance.entradas",
+                              "balance.salidas",
+                              "balance.total",
+                              "noConformes.caducados",
+                              "noConformes.rotos",
+                              "noConformes.retiradosMercado",
+                              "noConformes.devolucionesProveedor",
+                              "noConformes.errorDispensacion",
+                              "fraccionadas.entregas",
+                              "fraccionadas.cajas"
+                            ]
+                          },
+                          "guardada": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "nullable": true
+                          },
+                          "actual": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "cifra",
+                          "guardada",
+                          "actual"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "nullable": true
+                    },
+                    "siguienteDefinitivo": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "anio",
+                    "anioTerminado",
+                    "establecimiento",
+                    "calculo",
+                    "iniciales",
+                    "confirmacion",
+                    "diferencia",
+                    "explicacion",
+                    "explicacionPropuesta",
+                    "movimientosSinConfirmar",
+                    "faltaParaDefinitivo",
+                    "huella",
+                    "versiones",
+                    "cambiosDesdeDefinitivo",
+                    "siguienteDefinitivo"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/informe-anual/{anio}/definitivo": {
+      "post": {
+        "summary": "Guarda una versión definitiva o una corrección; después no se puede cambiar",
+        "tags": [
+          "informe-anual"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "huella": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "motivoCorreccion": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "huella"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9]\\d{3}$"
+            },
+            "in": "path",
+            "name": "anio",
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "version"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
           }
         }
       }

@@ -32,8 +32,15 @@ export interface SalidaAnalisis {
   prescrito: MedicamentoAnalisis;
   /** Del prescrito, según el catálogo; nulo si no se conoce. */
   antibiotico: boolean | null;
+  lote: string | null;
+  /** Línea de la receta: una entrega en fracción puede ocupar varias filas (specs/031). Nula en las importadas. */
+  lineaId?: string | null;
+  /** Número de serie de la caja; nulo en las importadas. */
+  serie: string | null;
   /** 0 en una fracción; nulo si la cantidad importada es un texto. */
   envases: number | null;
+  /** La cantidad importada, cuando es un texto. */
+  cantidadTexto: string | null;
   fraccion: boolean;
   /** Nulo en las importadas: no lo indican. */
   sustitucion: boolean | null;

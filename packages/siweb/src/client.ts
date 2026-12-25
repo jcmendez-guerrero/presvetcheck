@@ -153,6 +153,7 @@ export class SiwebClient {
     schema: S,
     path: string,
     params: Record<string, string | number | boolean | undefined>,
+    completo = false,
   ): Promise<z.output<S>[]> {
     const out: z.output<S>[] = [];
     for (let page = 1; page <= this.maxPaginas; page++) {
@@ -163,8 +164,9 @@ export class SiwebClient {
       });
       const items = data as z.output<S>[];
       out.push(...items);
-      if (paginas !== null ? page >= paginas : items.length < this.limit) break;
+      if (paginas !== null ? page >= paginas : items.length < this.limit) return out;
     }
+    if (completo) throw new Error(`Siweb360 tiene más de ${this.maxPaginas} páginas en ${path}`);
     return out;
   }
 
@@ -176,8 +178,9 @@ export class SiwebClient {
   product(id: number) {
     return this.get(ProductSchema, `inventory/products/${id}`);
   }
-  variants(f: FiltrosVariantes = {}): Promise<Variant[]> {
-    return this.paginado(VariantSchema, 'inventory/variants', f);
+  /** Con `completo`, falla si hay más páginas de las que se leen en lugar de devolver una lista parcial. */
+  variants(f: FiltrosVariantes = {}, completo = false): Promise<Variant[]> {
+    return this.paginado(VariantSchema, 'inventory/variants', f, completo);
   }
   /** Variante con desglose de stock por almacén/ubicación/lote (`stock_levels[]`). */
   variant(id: number): Promise<Variant> {

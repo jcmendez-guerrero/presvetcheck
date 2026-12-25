@@ -48,6 +48,7 @@ interface LineaForm {
   proveedor: string;
   proveedorTexto: string;
   actualizarStock: boolean;
+  devueltoPorCliente: boolean;
   /** Valores puestos por la app para el lote actual; se quitan al cambiar de lote o de código nacional. */
   auto: { caducidad: string; proveedor: string };
 }
@@ -70,6 +71,7 @@ const nuevaLinea = (): LineaForm => ({
   proveedor: '',
   proveedorTexto: '',
   actualizarStock: true,
+  devueltoPorCliente: false,
   auto: SIN_AUTO,
 });
 
@@ -185,6 +187,7 @@ export function NuevaRetirada() {
           ...(l.nota.trim() ? { nota: l.nota.trim() } : {}),
           proveedor: proveedorBody(l),
           actualizarStock: l.actualizarStock,
+          devueltoPorCliente: l.devueltoPorCliente,
         })),
       });
       setHecho(r);
@@ -409,6 +412,14 @@ export function NuevaRetirada() {
                   onChange={(e) => cambiar(l.clave, { actualizarStock: e.target.checked })}
                 />
                 Actualizar stock en Siweb360
+              </label>
+              <label className="flex items-center gap-2 sm:col-span-2">
+                <input
+                  type="checkbox"
+                  checked={l.devueltoPorCliente}
+                  onChange={(e) => cambiar(l.clave, { devueltoPorCliente: e.target.checked })}
+                />
+                <Etiqueta texto="Lo devolvió un cliente" info={AY.devueltoPorCliente} />
               </label>
             </div>
           </Tarjeta>

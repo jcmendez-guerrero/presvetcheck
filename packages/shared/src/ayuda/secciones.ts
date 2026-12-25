@@ -560,6 +560,45 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
     ],
   },
   {
+    id: 'informe-anual',
+    titulo: 'Informe anual',
+    bloques: [
+      {
+        p: [
+          'Documento de la inspección anual de medicamentos veterinarios, con el modelo del garante. Lo preparan la veterinaria responsable y administración. Las cifras salen de los registros de la app: un movimiento de Siweb360 solo cuenta cuando se confirma aquí.',
+        ],
+      },
+      {
+        lista: [
+          [
+            { b: 'Datos y balance' },
+            ': rellena los datos del establecimiento y revisa las existencias a 1 de enero. Salen del informe definitivo del año anterior; en el primero se parte de 0. Si las cambias, escribe el motivo.',
+          ],
+          [
+            { b: 'Confirmar existencias' },
+            ': trae la lista de Siweb360, solo para comparar, y confirma cada lote con «Coincide» o «Hay otra cantidad», con su motivo. Cuenta solo cajas enteras: las empezadas y los envases devueltos por clientes ya constan como salidas. Puedes dejarlo y seguir otro día.',
+          ],
+          [
+            { b: 'Por revisar' },
+            ': las unidades de Siweb360 han cambiado desde que confirmaste el lote y ningún registro lo explica. Vuelve a contarlo.',
+          ],
+          [
+            { b: 'No conformes' },
+            ': caducados, rotos, retirados del mercado, devoluciones a proveedor y errores de dispensación. Elegir uno de esos motivos en un lote no los suma: regístralos como retirada.',
+          ],
+          [
+            { b: 'Salidas fraccionadas' },
+            ': cuántas veces se entregó parte de una caja y cuántas cajas fueron. Cada caja cuenta entera, una sola vez, en las salidas.',
+          ],
+          [
+            { b: 'Dar por definitivo' },
+            ': cuando el año ha acabado y está todo confirmado. Después no se puede cambiar: una corrección crea otra versión, con su motivo, y la anterior se conserva. Los informes se borran cuando pasan 5 años desde el final de su año.',
+          ],
+        ],
+      },
+    ],
+  },
+  {
     id: 'importar',
     titulo: 'Importar datos anteriores',
     bloques: [

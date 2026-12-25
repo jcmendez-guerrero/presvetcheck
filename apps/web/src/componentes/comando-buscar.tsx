@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import {
   BarChart3,
   BookOpen,
+  ClipboardList,
   Clock,
   FileText,
   Globe,
@@ -124,6 +125,15 @@ export const DESTINOS_COMANDO: DestinoComando[] = [
     ruta: '/trazabilidad',
     icono: Route,
     roles: ['empleado', 'veterinaria_responsable', 'admin'],
+  },
+  {
+    id: 'informe-anual',
+    titulo: 'Informe anual',
+    seccion: 'Registros y Consultas',
+    descripcion: 'Inspección anual de existencias y medicamentos no conformes',
+    ruta: '/informe-anual',
+    icono: ClipboardList,
+    roles: ['veterinaria_responsable', 'admin'],
   },
   {
     id: 'analisis',

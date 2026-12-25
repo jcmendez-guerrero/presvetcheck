@@ -2045,6 +2045,18 @@ describe('importación de entradas y salidas anteriores a la app', () => {
     });
     expect((await E.h.db.select().from(retirada)).length).toBe(antes);
     expect((await subir('/api/importaciones', { tipo: 'retiradas' }, 'ret.csv', csv)).status).toBe(400);
+    // «Lo devolvió un cliente» sin una devolución confirmada: error de la fila (specs/030).
+    const devuelto = await subir(
+      '/api/importaciones/vista-previa',
+      { tipo: 'retiradas' },
+      'dev.csv',
+      CAB_RET.replace('NOTA', 'NOTA;LO DEVOLVIÓ UN CLIENTE') +
+        '06/03/2025;570016;OLD-1;;1;Caducado;;;;Sí\r\n06/03/2025;570016;OLD-1;;1;Caducado;;;;No\r\n',
+    );
+    expect(devuelto.json.validas).toBe(1);
+    expect(devuelto.json.errores).toEqual([
+      { fila: 2, mensajes: [expect.stringMatching(/devolución de cliente/)] },
+    ]);
   });
 
   it('retiradas: 100 filas en menos de 1 minuto, numeradas por (fecha, proveedor), sin stock; anular la importación las anula', async () => {

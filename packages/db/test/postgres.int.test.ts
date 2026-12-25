@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { findUp, loadRules } from '@mmx/shared/node';
 import { MIGRATIONS_DIR, createDb, runMigrations, type DbHandle } from '../src/client';
@@ -253,6 +253,137 @@ describe('PostgreSQL 16', () => {
     expect(movs.map((x) => x.id)).toEqual([81002, 81003, 81004]);
   });
 
+  it('informe anual (specs/030): las versiones son de solo inserción y la preparación se puede editar', async () => {
+    const comoApp = (q: SQL) =>
+      h.db.transaction(async (tx) => {
+        await tx.execute(sql`set local role mmx_app`);
+        return tx.execute(q);
+      });
+    const version = (v: number, motivo: string | null) =>
+      sql`insert into informe_anual (id, anio, version, motivo_correccion, criterios, existencias, datos, creado_por, creado_at)
+        values (gen_random_uuid(), 2025, ${v}::int, ${motivo}::text, 1, 10, '{}'::jsonb, 'e', now())`;
+    await comoApp(version(1, null));
+    // Una corrección exige motivo y no puede repetir versión.
+    await expect(comoApp(version(2, null))).rejects.toThrow();
+    await expect(comoApp(version(1, null))).rejects.toThrow();
+    for (const q of [
+      sql`update informe_anual set existencias = 11 where anio = 2025`,
+      sql`delete from informe_anual where anio = 2025`,
+      sql`truncate informe_anual`,
+    ]) {
+      await expect(comoApp(q)).rejects.toThrow();
+      await expect(h.db.execute(q)).rejects.toThrow();
+    }
+    await comoApp(sql`insert into informe_anual_preparacion (anio) values (2025)`);
+    await comoApp(sql`update informe_anual_preparacion set explicacion = 'x' where anio = 2025`);
+    await comoApp(sql`insert into informe_anual_linea (id, anio, clave, origen, nombre)
+      values (gen_random_uuid(), 2025, 'k', 'manual', 'X')`);
+    await comoApp(sql`update informe_anual_linea set nota = 'x' where anio = 2025`);
+    await comoApp(sql`delete from informe_anual_linea where anio = 2025`);
+    const datos = sql`insert into establecimiento (nombre, nif, direccion, poblacion, actualizado_por)
+      values ('Tienda inventada', 'X0000000T', 'Calle Falsa 1', 'Ninguna', 'e')`;
+    await comoApp(datos);
+    await comoApp(sql`update establecimiento set poblacion = 'Otra'`);
+    await expect(comoApp(datos)).rejects.toThrow();
+  });
+
+  it('retención del informe anual: 5 años desde el fin de su año, con su preparación y sus líneas', async () => {
+    // El último año que acabó hace 5 o más, sea cual sea el día en que se ejecute la prueba.
+    const [r] = (await h.db.execute(
+      sql`select extract(year from now() at time zone 'Europe/Madrid')::int - 6 as anio`,
+    )) as unknown as Array<{ anio: number }>;
+    const viejo = r!.anio;
+    for (const anio of [viejo, viejo + 1]) {
+      await h.db
+        .execute(sql`insert into informe_anual (id, anio, version, criterios, existencias, datos, creado_por, creado_at)
+        values (gen_random_uuid(), ${anio}::int, 1, 1, 0, '{}'::jsonb, 'e', now())`);
+      await h.db.execute(sql`insert into informe_anual_preparacion (anio) values (${anio}::int)`);
+      await h.db.execute(sql`insert into informe_anual_linea (id, anio, clave, origen, nombre)
+        values (gen_random_uuid(), ${anio}::int, 'k', 'manual', 'X')`);
+    }
+    const purgar = (limite: SQL) =>
+      h.db.transaction(async (tx) => {
+        await tx.execute(sql`set local role mmx_app`);
+        const [x] = (await tx.execute(
+          sql`select mmx_purgar_informes_anuales(${limite}) as r`,
+        )) as unknown as Array<{ r: { informes: number; versiones: number } }>;
+        return x!.r;
+      });
+    const finDe = sql`make_date(${viejo + 1}::int, 1, 1)::timestamp at time zone 'Europe/Madrid'`;
+    const quedan = async () =>
+      (
+        (await h.db
+          .execute(sql`select i.anio, (select count(*)::int from informe_anual_linea l where l.anio = i.anio) as lineas,
+          (select count(*)::int from informe_anual_preparacion p where p.anio = i.anio) as preparaciones
+          from informe_anual i where anio in (${viejo}::int, ${viejo + 1}::int) order by anio`)) as unknown as Array<object>
+      ).map((x) => ({ ...x }));
+    // Hasta el último instante del 31 de diciembre se conserva; desde el 1 de enero se borra.
+    expect(await purgar(finDe)).toMatchObject({ informes: 0, versiones: 0 });
+    expect(await quedan()).toHaveLength(2);
+    expect(await purgar(sql`${finDe} + interval '1 second'`)).toMatchObject({ informes: 1, versiones: 1 });
+    // Aunque se pida todo, el año siguiente no ha cumplido 5 años.
+    expect(await purgar(sql`now() + interval '50 years'`)).toMatchObject({ informes: 0 });
+    expect(await quedan()).toEqual([{ anio: viejo + 1, lineas: 1, preparaciones: 1 }]);
+    // Ni el dueño de las tablas, con la marca de purga, borra algo reciente.
+    await expect(
+      h.db.transaction(async (tx) => {
+        await tx.execute(sql`set local mmx.purga_retencion = 'on'`);
+        await tx.execute(sql`delete from informe_anual where anio = ${viejo + 1}`);
+      }),
+    ).rejects.toThrow();
+  });
+
+  it('migrar al informe anual conserva las retiradas y justificaciones que ya había', async () => {
+    await h.db.execute(sql`create database previa`);
+    const uri = new URL(container.getConnectionUri());
+    uri.pathname = '/previa';
+    const previa = await createDb(uri.toString(), { max: 1 });
+    try {
+      const { entries } = JSON.parse(readFileSync(resolve(MIGRATIONS_DIR, 'meta/_journal.json'), 'utf8')) as {
+        entries: Array<{ tag: string }>;
+      };
+      const migrar = async (tags: string[]) => {
+        for (const tag of tags)
+          for (const q of readFileSync(resolve(MIGRATIONS_DIR, `${tag}.sql`), 'utf8').split(
+            '--> statement-breakpoint',
+          ))
+            await previa.db.execute(sql.raw(q));
+      };
+      const tags = entries.map((e) => e.tag);
+      const i = tags.findIndex((t) => t.endsWith('_informe_anual'));
+      expect(i).toBeGreaterThan(0);
+      await migrar(tags.slice(0, i));
+      await previa.db.execute(sql`with r as (
+          insert into retirada (id, anio, secuencia, numero, fecha, creada_por, confirmada_at)
+          values (gen_random_uuid(), 2026, 1, 'RET-2026-0001', '2026-03-01', 'e', now()) returning id)
+        insert into retirada_linea (id, retirada_id, numero, cn, nombre, lote, caducidad, unidades, motivo, origen_datos,
+          actualizar_stock) select gen_random_uuid(), r.id, 1, '570016', 'X', 'L1', '2027-01-31', 2, 'CADUCADO', 'manual',
+          false from r`);
+      await previa.db
+        .execute(sql`insert into siweb_movimiento (id, variant_id, cn, quantity, reason, created_at_siweb, leido_at)
+        values (1, 1, '570016', 1, 'return', now(), now())`);
+      await previa.db
+        .execute(sql`insert into movimiento_justificacion (id, movimiento_id, tipo, motivo, nota, actor, at)
+        values (gen_random_uuid(), 1, 'MOTIVO', 'DEVOLUCION_CLIENTE', 'nota inventada', 'e', now())`);
+      await migrar(tags.slice(i));
+      const [l] = (await previa.db.execute(
+        sql`select unidades, motivo, devuelto_por_cliente from retirada_linea`,
+      )) as unknown as Array<Record<string, unknown>>;
+      expect({ ...l }).toEqual({ unidades: 2, motivo: 'CADUCADO', devuelto_por_cliente: false });
+      const [j] = (await previa.db.execute(
+        sql`select motivo, nota, dispensacion_id, dispensada_el from movimiento_justificacion`,
+      )) as unknown as Array<Record<string, unknown>>;
+      expect({ ...j }).toEqual({
+        motivo: 'DEVOLUCION_CLIENTE',
+        nota: 'nota inventada',
+        dispensacion_id: null,
+        dispensada_el: null,
+      });
+    } finally {
+      await previa.close();
+    }
+  });
+
   it('retiradas: consultas de pendientes con fechas como parámetro (postgres-js)', async () => {
     const filas = (r: unknown) => r as Array<{ id: string }>;
     const ret = filas(
@@ -381,13 +512,13 @@ describe('PostgreSQL 16', () => {
     expect((priv as unknown as { ok: boolean }[])[0]!.ok).toBe(true);
   });
 
-  it('0032: conserva las salidas y `dispensacion` sigue sin admitir cambios, tampoco en `fraccion`', async () => {
+  it('0033: conserva las salidas y `dispensacion` sigue sin admitir cambios, tampoco en `fraccion`', async () => {
     const [d] = (await h.db
       .execute(sql`insert into dispensacion (id, canal, con_receta, cn, nombre_farmaco, lote,
         unidades, metodo_captura, empleado, fecha_venta)
       values (gen_random_uuid(), 'presencial', false, '570016', 'X', 'L-0031', 1, 'manual', 'e', now())
       returning id`)) as unknown as { id: string }[];
-    const migracion = readFileSync(resolve(MIGRATIONS_DIR, '0032_fracciones.sql'), 'utf8').split(
+    const migracion = readFileSync(resolve(MIGRATIONS_DIR, '0033_fracciones.sql'), 'utf8').split(
       '--> statement-breakpoint',
     );
     for (const s of migracion) await h.db.execute(sql.raw(s));

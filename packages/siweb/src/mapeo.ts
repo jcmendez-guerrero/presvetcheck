@@ -43,7 +43,7 @@ export interface FraccionesCn {
   comprobado: boolean;
 }
 
-const atributoDe = (v: Pick<Variant, 'attributes'>): string | null => {
+export const atributoDe = (v: Pick<Variant, 'attributes'>): string | null => {
   const a = v.attributes?.variant;
   return typeof a === 'string' ? a : null;
 };
