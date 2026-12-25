@@ -6,6 +6,7 @@ import {
   ofreceFraccion,
   plantillaAvisoVeterinario,
   puedeDispensarSustitucion,
+  taparDnis,
   textoAnotacionDorso,
   transicionSustitucion,
   type EstadoSustitucionCompleto,
@@ -14,7 +15,7 @@ import {
 } from '@mmx/domain';
 import { DomainError, type ModoSustitucion } from '@mmx/shared';
 import { ahoraDe, hoyDe, type AppDeps } from '../deps';
-import { RecetasService, type ContextoPeticion } from './recetas';
+import { RecetasService, sinDnis, type ContextoPeticion } from './recetas';
 
 /** Reconstruye el estado de la máquina a partir de la fila. */
 export function estadoSustitucion(s: typeof sustitucion.$inferSelect): EstadoSustitucionCompleto {
@@ -126,6 +127,13 @@ export class SustitucionesService {
     const st = estadoSustitucion(s);
     return {
       ...s,
+      // Lo que escribió el personal, sin los DNI que lleve (specs/023).
+      equivalencia: sinDnis(s.equivalencia, taparDnis),
+      consentimientoTutor: sinDnis(s.consentimientoTutor, taparDnis),
+      avisoVeterinario: sinDnis(s.avisoVeterinario, taparDnis),
+      urgencia: sinDnis(s.urgencia, taparDnis),
+      autorizacion: sinDnis(s.autorizacion, taparDnis),
+      rechazo: sinDnis(s.rechazo, taparDnis),
       puedeDispensar: puedeDispensarSustitucion(st),
       prescrito: prescrito ? { cn: prescrito.cn, nombre: prescrito.nombre } : null,
       sustituto: sustituto

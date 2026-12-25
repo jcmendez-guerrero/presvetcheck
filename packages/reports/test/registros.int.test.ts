@@ -58,12 +58,13 @@ async function salida(o: {
   original?: string;
   anula?: string;
   nregistro?: string;
+  dniRetiraEnc?: string;
 }): Promise<string> {
   const res = await h.db.execute(sql`
     insert into dispensacion (id, canal, con_receta, cn, nregistro, nombre_farmaco, lote, unidades,
-      metodo_captura, empleado, fecha_venta, fecha_original, anula_dispensacion_id)
+      metodo_captura, empleado, fecha_venta, fecha_original, anula_dispensacion_id, dni_retira_enc)
     values (gen_random_uuid(), 'presencial', false, '570016', ${o.nregistro ?? null}, 'X', ${o.lote}, 1,
-      'manual', 'e', ${o.venta}::timestamptz, ${o.original ?? null}::date, ${o.anula ?? null}::uuid)
+      'manual', 'e', ${o.venta}::timestamptz, ${o.original ?? null}::date, ${o.anula ?? null}::uuid, ${o.dniRetiraEnc ?? null})
     returning id`);
   return (res as unknown as Array<{ id: string }>)[0]!.id;
 }
@@ -147,6 +148,16 @@ describe('RegistrosService.salidas en PostgreSQL 16', () => {
     const res = await reg.salidas('2026-11-20', '2026-11-20', OPCS);
     expect(res.map((s) => s.lote)).toEqual(['ORDEN-2-MANUAL', 'ORDEN-1-NORMAL', 'ORDEN-3-NORMAL']);
   });
+});
+
+it('un DNI dañado se marca en su salida y no impide leer las demás', async () => {
+  await salida({ lote: 'DANADA', venta: '2026-12-01T10:00:00Z', dniRetiraEnc: 'v1:AAAA' });
+  await salida({ lote: 'SANA', venta: '2026-12-01T11:00:00Z' });
+  const res = await reg.salidas('2026-12-01', '2026-12-01', { incluirPropietario: true, dniCompleto: false });
+  expect(res.map((s) => [s.lote, s.dniRetira, s.tieneDni])).toEqual([
+    ['DANADA', 'no se puede leer', true],
+    ['SANA', null, false],
+  ]);
 });
 
 describe('datos del veterinario en las salidas (specs/027)', () => {

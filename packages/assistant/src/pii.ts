@@ -1,3 +1,5 @@
+import { PATRON_DNI, PATRON_NIE } from '@mmx/domain';
+
 /**
  * Saneado de datos personales de lo que escribe el empleado, antes de enviarlo al modelo y de guardarlo
  * (FR-018 a FR-021a). Elimina DNI/NIE (con o sin letra de control válida: ante la duda, se quita), teléfonos,
@@ -43,8 +45,8 @@ const FIJOS: RegExp[] = [
   // Correo electrónico
   /[\p{L}\d._%+-]+@[\p{L}\d.-]+\.[\p{L}]{2,}/giu,
   // NIE (X/Y/Z + 7 cifras + letra) y DNI (8 cifras + letra), con separadores opcionales
-  /(?<![\p{L}\d])[XYZxyz][\s.-]?\d{7}[\s.-]?[A-Za-z](?![\p{L}\d])/gu,
-  /(?<![\p{L}\d])\d{2}[.\s]?\d{3}[.\s]?\d{3}[\s.-]?[A-Za-z](?![\p{L}\d])/gu,
+  PATRON_NIE,
+  PATRON_DNI,
   // Teléfono español: 9 cifras que empiezan por 6, 7, 8 o 9, con prefijo y separadores opcionales
   /(?<![\d])(?:\+34[\s.-]?|0034[\s.-]?)?[6-9]\d{2}(?:[\s.-]?\d){6}(?![\d])/g,
   // Dirección: tipo de vía + nombre + número

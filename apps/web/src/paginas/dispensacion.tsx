@@ -7,6 +7,7 @@ import {
   type CodigoIncidencia,
   type ConsultaStockRetrospectivoResponse,
   type MetodoCaptura,
+  type TipoDocumento,
 } from '@mmx/shared';
 import { ApiError, get, post } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -29,6 +30,7 @@ import {
   type Cobro,
 } from '../componentes/bandas';
 import { BotonPreguntarLinea } from '../componentes/asistente';
+import { CampoDocumento } from '../componentes/campo-documento';
 import { CampoEscaneo } from '../componentes/escaner';
 import {
   cuerpoFraccion,
@@ -265,6 +267,7 @@ export function Dispensacion() {
   const [entrega, setEntrega] = useState(ENTREGA_VACIA);
   const [pideConfirmar, setPideConfirmar] = useState(false);
   const [dniRetira, setDniRetira] = useState('');
+  const [tipoDocumentoRetira, setTipoDocumentoRetira] = useState<TipoDocumento>('DNI');
   const [dejarPendientes, setDejarPendientes] = useState(false);
   const [contacto, setContacto] = useState('');
   const [modal, setModal] = useState<CodigoIncidencia[] | null>(null);
@@ -396,6 +399,7 @@ export function Dispensacion() {
         notaEntregadaTutor: conf.nota,
         confirmaDosisNoAjustable: conf.dosis,
         dniRetira: evd.psicotropo ? dniRetira.trim() || null : null,
+        tipoDocumentoRetira: evd.psicotropo && dniRetira.trim() ? tipoDocumentoRetira : null,
         pendientes:
           dejarPendientes && pendientes.length
             ? { lineas: pendientes, contactoTutor: contacto || null }
@@ -617,14 +621,17 @@ export function Dispensacion() {
           {evd.psicotropo && (
             <Tarjeta titulo="Psicótropo: identidad de quien lo retira">
               <p>
-                Comprueba el documento de identidad de la persona que retira el medicamento y anota su DNI o
-                NIE.
+                Comprueba el documento de identidad de la persona que retira el medicamento y anota su DNI, su
+                NIE o, si no tiene, otro documento.
               </p>
-              <Campo
-                etiqueta="DNI / NIE de quien retira (obligatorio)"
-                autoComplete="off"
-                value={dniRetira}
-                onChange={(e) => setDniRetira(e.target.value)}
+              <CampoDocumento
+                etiqueta="Documento de quien retira (obligatorio)"
+                tipo={tipoDocumentoRetira}
+                valor={dniRetira}
+                onChange={(tipo, valor) => {
+                  setTipoDocumentoRetira(tipo);
+                  setDniRetira(valor);
+                }}
               />
             </Tarjeta>
           )}

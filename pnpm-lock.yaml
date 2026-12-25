@@ -300,6 +300,9 @@ importers:
       '@electric-sql/pglite':
         specifier: ^0.3.4
         version: 0.3.16
+      '@mmx/domain':
+        specifier: workspace:*
+        version: link:../domain
       '@mmx/shared':
         specifier: workspace:*
         version: link:../shared
@@ -373,6 +376,9 @@ importers:
       '@mmx/db':
         specifier: workspace:*
         version: link:../db
+      '@mmx/domain':
+        specifier: workspace:*
+        version: link:../domain
       '@mmx/shared':
         specifier: workspace:*
         version: link:../shared

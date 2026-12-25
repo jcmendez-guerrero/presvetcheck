@@ -35,7 +35,7 @@ UPDATE/DELETE en las tablas de registro: `GRANT mmx_app TO mmx_app_user;`.
 App registration con *app roles* `empleado`, `veterinaria_responsable` y `admin` (SPEC §9.1; el
 farmacéutico garante no usa la app: sus actuaciones las registra el empleado), *redirect URI*
 `https://<fqdn>/.auth/login/aad/callback` y acceso condicional con MFA para `admin` (aprobación de reglas y
-exportación con DNI completo). La autenticación integrada de Container Apps es obligatoria; la API además
+consulta o exportación justificada del DNI completo, specs/023). La autenticación integrada de Container Apps es obligatoria; la API además
 valida el principal (`AUTH_EASYAUTH=true`) o el Bearer.
 
 ## Jobs (cron en UTC)

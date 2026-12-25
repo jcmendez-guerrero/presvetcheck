@@ -6,6 +6,7 @@ import {
   MetodoCaptura,
   MotivoFraccion,
   PlantillaSalidas,
+  TipoDocumento,
 } from '@mmx/shared';
 
 /** DTOs de la API (validación de entrada con zod; OpenAPI generado a partir de ellos). */
@@ -52,7 +53,13 @@ export const EnvaseDto = z.object({
 });
 
 const texto = z.string().trim().max(300).nullable().default(null);
-export const PropietarioDto = z.object({ nombre: texto, movil: texto, direccion: texto, dni: texto });
+export const PropietarioDto = z.object({
+  nombre: texto,
+  movil: texto,
+  direccion: texto,
+  dni: texto,
+  tipoDocumento: TipoDocumento.nullable().default(null),
+});
 
 export const DispensacionConRecetaDto = z.object({
   conReceta: z.literal(true),
@@ -76,8 +83,10 @@ export const DispensacionConRecetaDto = z.object({
     })
     .nullable()
     .default(null),
-  /** Psicótropos: DNI/NIE de quien retira el medicamento (identidad comprobada por el empleado). */
-  dniRetira: z.string().trim().max(20).nullable().default(null),
+  /** Psicótropos: documento de quien retira el medicamento (identidad comprobada por el empleado). */
+  dniRetira: z.string().trim().max(30).nullable().default(null),
+  /** Sin indicar: DNI o NIE. */
+  tipoDocumentoRetira: TipoDocumento.nullable().default(null),
   propietario: PropietarioDto.nullable().default(null),
   pendientes: z
     .object({
@@ -333,8 +342,6 @@ export const RegistrosQuery = z.object({
   formato: z.enum(['xlsx', 'csv', 'json']).default('json'),
   incluirPropietario: z.enum(['0', '1']).default('0'),
   internas: z.enum(['final', 'hoja', 'ninguna']).default('final'),
-  /** Solo administración con MFA (auditado): DNI sin enmascarar. */
-  dniCompleto: z.enum(['0', '1']).default('0'),
   /** `manual`: solo salidas de recetas de alta manual (specs/011). */
   origen: z.enum(['manual']).optional(),
 });

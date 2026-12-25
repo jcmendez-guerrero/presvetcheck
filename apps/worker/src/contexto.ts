@@ -1,7 +1,7 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { CimavetClient, CimavetRepository } from '@mmx/cimavet';
 import { ColumnCipher, createDb, type Db, type DbHandle } from '@mmx/db';
-import type { Clock } from '@mmx/domain';
+import { taparDnis, type Clock } from '@mmx/domain';
 import {
   AcsMailer,
   AzureBlobStore,
@@ -56,7 +56,7 @@ export const relojSistema: Clock = { now: () => Temporal.Now.instant() };
 
 /** Logs JSON estructurados sin datos personales (SPEC §11). */
 export const logJson: Log = (mensaje, datos) =>
-  console.error(JSON.stringify({ t: new Date().toISOString(), nivel: 'info', mensaje, ...datos }));
+  console.error(taparDnis(JSON.stringify({ t: new Date().toISOString(), nivel: 'info', mensaje, ...datos })));
 
 export async function crearContexto(
   config: AppConfig,
