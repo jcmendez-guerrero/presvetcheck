@@ -1,6 +1,6 @@
 # ADR-22 · La API de la app, abierta con permiso a agentes de IA y servicios
 
-- **Estado:** propuesta (pendiente de aprobación de JC)
+- **Estado:** aceptada (JC, 25/12/2026)
 - **Especificación:** `specs/028-api-first-oauth/`
 - **Amplía:** [ADR-06](./0006-microsoft-entra-id-con-app-roles.md)
 
