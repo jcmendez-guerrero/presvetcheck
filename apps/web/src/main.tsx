@@ -160,8 +160,13 @@ const rInformeAnual = createRoute({
   getParentRoute: () => raiz,
   path: '/informe-anual',
   component: InformeAnual,
-  validateSearch: (s: Record<string, unknown>): { anio?: number } =>
-    /^[1-9]\d{3}$/.test(String(s.anio ?? '')) ? { anio: Number(s.anio) } : {},
+  validateSearch: (s: Record<string, unknown>): { anio?: number; version?: number } =>
+    /^[1-9]\d{3}$/.test(String(s.anio ?? ''))
+      ? {
+          anio: Number(s.anio),
+          ...(/^[1-9]\d{0,3}$/.test(String(s.version ?? '')) ? { version: Number(s.version) } : {}),
+        }
+      : {},
 });
 const rutas = [
   r0,

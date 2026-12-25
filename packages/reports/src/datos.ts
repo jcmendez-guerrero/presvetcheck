@@ -844,6 +844,7 @@ export class RegistrosService {
         fecha: fechaEntrada(e),
         cn: cn6(e.cn),
         lote: e.lote,
+        caducidad: e.caducidad,
         tipo: 'entrada' as const,
         unidades: e.unidades,
       })),

@@ -88,6 +88,23 @@ export const CalculoInformeAnual = z.object({
 });
 export type CalculoInformeAnual = z.infer<typeof CalculoInformeAnual>;
 
+/** Cifras que se comparan con las del informe definitivo (FR-028). */
+export const CIFRAS_INFORME = {
+  'balance.iniciales': 'Existencias a 1 de enero',
+  'balance.entradas': 'Entradas',
+  'balance.salidas': 'Salidas',
+  'balance.total': 'Total de existencias',
+  'noConformes.caducados': 'Caducados',
+  'noConformes.rotos': 'Rotos o deteriorados',
+  'noConformes.retiradosMercado': 'Retirados del mercado',
+  'noConformes.devolucionesProveedor': 'Devoluciones a proveedor',
+  'noConformes.errorDispensacion': 'Error de dispensación',
+  'fraccionadas.entregas': 'Entregas fraccionadas',
+  'fraccionadas.cajas': 'Cajas fraccionadas',
+} as const;
+export type CifraInforme = keyof typeof CIFRAS_INFORME;
+const claves = Object.keys(CIFRAS_INFORME) as [CifraInforme, ...CifraInforme[]];
+
 // ── Cuerpos ──────────────────────────────────────────────────────────────────
 const dato = (max: number) => z.string().trim().min(1, 'Este dato es obligatorio').max(max);
 
@@ -157,6 +174,7 @@ export const DefinitivoInformeBody = z.strictObject({
   huella: z.string().regex(/^[0-9a-f]{64}$/),
   motivoCorreccion: motivoObligatorio.optional(),
 });
+export type DefinitivoInformeBody = z.infer<typeof DefinitivoInformeBody>;
 
 // ── Respuestas ───────────────────────────────────────────────────────────────
 export const LineaInforme = z.object({
@@ -239,7 +257,7 @@ export const InformeAnual = z.object({
     }),
   ),
   cambiosDesdeDefinitivo: z
-    .array(z.object({ cifra: z.string(), guardada: envases.nullable(), actual: envases.nullable() }))
+    .array(z.object({ cifra: z.enum(claves), guardada: envases.nullable(), actual: envases.nullable() }))
     .nullable(),
   siguienteDefinitivo: z.boolean(),
 });

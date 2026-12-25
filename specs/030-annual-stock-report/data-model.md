@@ -16,17 +16,18 @@ Sin fila, el informe queda en borrador. La migración no inserta ningún valor.
 
 ### `informe_anual_preparacion` (una por año, editable)
 
-| Campo                           | Tipo              | Regla                                                           |
-| ------------------------------- | ----------------- | --------------------------------------------------------------- |
-| `anio`                          | integer           | clave                                                           |
-| `lista_estado`                  | text              | `sin_lista`, `leyendo`, `completa`, `error`                     |
-| `lista_iniciada_at`             | timestamptz       | una lectura de más de 15 minutos se da por abandonada           |
-| `lista_at`                      | timestamptz       | momento de la última lista completa                             |
-| `lista_omitidos`                | integer ≥ 0       | productos ilimitados sin relacionar que se dejaron fuera        |
-| `iniciales`, `iniciales_motivo` | integer ≥ 0, text | nulos = valor propuesto (R10); si hay valor, motivo obligatorio |
-| `explicacion`                   | text              | explicación de las diferencias, hasta 2.000 caracteres          |
-| `terminada_at`, `terminada_por` | timestamptz, text | nulos mientras la confirmación está abierta                     |
-| `created_at`, `updated_at`      | timestamptz       |                                                                 |
+| Campo                           | Tipo              | Regla                                                             |
+| ------------------------------- | ----------------- | ----------------------------------------------------------------- |
+| `anio`                          | integer           | clave                                                             |
+| `lista_estado`                  | text              | `sin_lista`, `leyendo`, `completa`, `error`                       |
+| `lista_iniciada_at`             | timestamptz       | una lectura de más de 15 minutos se da por abandonada             |
+| `lista_at`                      | timestamptz       | momento de la última lista completa                               |
+| `lista_omitidos`                | integer ≥ 0       | productos ilimitados sin relacionar que se dejaron fuera          |
+| `iniciales`, `iniciales_motivo` | integer ≥ 0, text | nulos = valor propuesto (R10); si hay valor, motivo obligatorio   |
+| `explicacion`                   | text              | explicación de las diferencias, hasta 2.000 caracteres            |
+| `explicacion_diferencia`        | integer           | diferencia que explica; si cambia, hay que revisar la explicación |
+| `terminada_at`, `terminada_por` | timestamptz, text | nulos mientras la confirmación está abierta                       |
+| `created_at`, `updated_at`      | timestamptz       |                                                                   |
 
 ### `informe_anual_linea` (confirmación por lote, editable)
 

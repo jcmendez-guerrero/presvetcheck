@@ -211,4 +211,11 @@ test.describe('Diálogos: el foco no sale y vuelve a quien los abrió (specs/023
     const abrir = page.getByRole('button', { name: 'Cámara' });
     await comprobar(page, 'Escanear con la cámara', abrir, 'Cerrar', true);
   });
+
+  test('Informe anual: Escape cierra el lote que se añade (specs/030)', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('mmx.devUser', 'dev-veterinaria'));
+    await page.goto('/informe-anual?anio=2022');
+    const abrir = page.getByRole('button', { name: 'Añadir un lote que falta' });
+    await comprobar(page, 'Añadir un lote que falta', abrir, 'Cancelar', true);
+  });
 });

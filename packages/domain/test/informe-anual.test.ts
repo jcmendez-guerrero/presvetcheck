@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { ajusteCierre, calcularInformeAnual, saldoLote, type MovimientoInforme } from '../src/informe-anual';
+import {
+  ajusteCierre,
+  calcularInformeAnual,
+  estadoLinea,
+  exigeMotivo,
+  existenciasConfirmadas,
+  explicacionPropuesta,
+  saldoLote,
+  type MovimientoInforme,
+} from '../src/informe-anual';
 
 const mov = (o: Partial<MovimientoInforme>): MovimientoInforme => ({
   fecha: '2026-06-15',
@@ -220,5 +229,100 @@ describe('saldo y ajuste de un lote', () => {
       0,
     );
     expect(ajusteCierre(2026, [])).toBe(0);
+  });
+});
+
+describe('confirmación de existencias (specs/030)', () => {
+  const linea = {
+    origen: 'siweb' as const,
+    loteSiweb: 'L1' as string | null,
+    caducidadSiweb: '2027-01-31' as string | null,
+    unidadesSiweb: 10 as number | null,
+    ajusteLista: 0,
+    lote: 'l1 ',
+    caducidad: '2027-01-31',
+    unidades: 10,
+    ajuste: 0,
+  };
+  it.each([
+    ['coincide', {}, false],
+    ['otra cantidad', { unidades: 9 }, true],
+    ['lote añadido', { origen: 'manual' as const }, true],
+    ['lote corregido', { lote: 'L2' }, true],
+    ['caducidad corregida', { caducidad: '2027-02-28' }, true],
+    ['lote y caducidad que Siweb360 no tiene', { loteSiweb: null, caducidadSiweb: null }, false],
+    ['stock ilimitado', { unidadesSiweb: null }, true],
+    ['una venta desde que se trajo la lista', { unidades: 9, ajuste: 1 }, false],
+    ['la venta ya estaba en la lista', { unidadesSiweb: 8, ajusteLista: 2, unidades: 8, ajuste: 2 }, false],
+    ['falta una además de la venta', { unidades: 8, ajuste: 1 }, true],
+  ])('motivo obligatorio: %s → %s', (_, cambios, esperado) => {
+    expect(exigeMotivo({ ...linea, ...cambios })).toBe(esperado);
+  });
+
+  it('8 contadas en enero tras 2 ventas son 10 a 31 de diciembre', () => {
+    const ajuste = ajusteCierre(2026, [
+      mov({ unidades: 10 }),
+      mov({ tipo: 'salida', unidades: 2, fecha: '2027-01-02' }),
+    ]);
+    expect(8 + ajuste).toBe(10);
+  });
+
+  it.each([
+    ['sin confirmar', { confirmadaAt: null }, 'sin_confirmar'],
+    ['igual', {}, 'confirmada'],
+    ['venta de enero registrada', { unidadesSiweb: 9, ajusteLista: 1 }, 'confirmada'],
+    ['bajada sin registro', { unidadesSiweb: 9 }, 'por_revisar'],
+    ['ya no es ilimitado', { referenciaConfirmada: null }, 'por_revisar'],
+    ['sigue ilimitado', { unidadesSiweb: null, referenciaConfirmada: null }, 'confirmada'],
+    ['no es un medicamento', { unidadesSiweb: 3, noEsMedicamento: true }, 'confirmada'],
+  ])('estado: %s → %s', (_, cambios, esperado) => {
+    const l = {
+      unidadesSiweb: 10,
+      ajusteLista: 0,
+      confirmadaAt: '2027-01-03T10:00:00Z',
+      referenciaConfirmada: 10,
+      noEsMedicamento: false,
+    };
+    expect(estadoLinea({ ...l, ...cambios })).toBe(esperado);
+  });
+
+  const propuesta = {
+    nombre: 'MED A',
+    lote: 'L1',
+    motivo: 'ROBO_PERDIDA' as const,
+    nota: null,
+    noEsMedicamento: false,
+    unidadesCierre: 3,
+    unidadesSiweb: 5,
+    ajusteLista: 0,
+  };
+  it('lo que no es un medicamento no suma', () => {
+    expect(
+      existenciasConfirmadas([
+        propuesta,
+        { ...propuesta, noEsMedicamento: true },
+        { ...propuesta, unidadesCierre: 10 },
+      ]),
+    ).toBe(13);
+  });
+
+  it('propone la explicación con los motivos de cada lote', () => {
+    expect(explicacionPropuesta(0, [propuesta])).toBeNull();
+    expect(explicacionPropuesta(null, [propuesta])).toBeNull();
+    expect(explicacionPropuesta(-2, [propuesta, { ...propuesta, motivo: null }])).toBe(
+      'Faltan 2 unidades.\nMED A, lote L1: 2 menos que en Siweb360 (Robo o pérdida).',
+    );
+    expect(
+      explicacionPropuesta(2, [
+        { ...propuesta, unidadesCierre: 7, motivo: 'OTRO' as const, nota: 'Caja traspapelada' },
+      ]),
+    ).toBe('Sobran 2 unidades.\nMED A, lote L1: 2 más que en Siweb360 (Caja traspapelada).');
+    expect(explicacionPropuesta(-1, [])).toBe('Falta 1 unidad.');
+    const larga = explicacionPropuesta(
+      -2,
+      Array.from({ length: 100 }, () => propuesta),
+    )!;
+    expect(larga.length).toBeLessThanOrEqual(2000);
+    expect(larga).toMatch(/Y \d+ lotes más\.$/);
   });
 });

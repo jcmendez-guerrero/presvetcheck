@@ -1,7 +1,9 @@
 import {
+  TEXTO_MOTIVO,
   claveLote,
   type AvisoInforme,
   type CalculoInformeAnual,
+  type LineaInforme,
   type MotivoJustificacion,
 } from '@mmx/shared';
 
@@ -17,6 +19,8 @@ export interface MovimientoInforme {
   /** Código nacional de seis cifras. */
   cn: string | null;
   lote: string | null;
+  /** De una entrada: se propone al confirmar un lote que no está en Siweb360. */
+  caducidad?: string | null;
   tipo: 'entrada' | 'salida' | 'baja' | 'anulacion_baja' | 'alta' | 'anulacion_alta';
   /** Envases. */
   unidades: number;
@@ -173,4 +177,76 @@ export function ajusteCierre(anio: number, movimientos: MovimientoInforme[]): nu
       .filter((c) => anioDe(c.m.fecha) > anio)
       .map((c) => c.salidas - c.entradas),
   );
+}
+
+// ── Confirmación de existencias ─────────────────────────────────────────────
+
+/** Unidades de Siweb360 a 31 de diciembre. Nulas si su stock no es un número (ilimitado). */
+export const referenciaCierre = (l: Pick<LineaInforme, 'unidadesSiweb' | 'ajusteLista'>) =>
+  l.unidadesSiweb === null ? null : l.unidadesSiweb + l.ajusteLista;
+
+/** Una venta de enero baja el stock y sube el ajuste: la referencia no cambia y no hay que revisar (FR-022). */
+export function estadoLinea(
+  l: Pick<LineaInforme, 'unidadesSiweb' | 'ajusteLista' | 'confirmadaAt' | 'noEsMedicamento'> & {
+    referenciaConfirmada: number | null;
+  },
+): LineaInforme['estado'] {
+  if (!l.confirmadaAt) return 'sin_confirmar';
+  return l.noEsMedicamento || referenciaCierre(l) === l.referenciaConfirmada ? 'confirmada' : 'por_revisar';
+}
+
+/** FR-018: hay que justificar los lotes añadidos y lo que no coincide con lo leído en Siweb360. */
+export function exigeMotivo(
+  l: Pick<LineaInforme, 'origen' | 'loteSiweb' | 'caducidadSiweb' | 'unidadesSiweb' | 'ajusteLista'> & {
+    lote: string;
+    caducidad: string;
+    unidades: number;
+    ajuste: number;
+  },
+): boolean {
+  return (
+    l.origen === 'manual' ||
+    l.unidades + l.ajuste !== referenciaCierre(l) ||
+    (l.loteSiweb !== null && claveLote(l.loteSiweb) !== claveLote(l.lote)) ||
+    (l.caducidadSiweb !== null && l.caducidadSiweb !== l.caducidad)
+  );
+}
+
+export const existenciasConfirmadas = (ls: Pick<LineaInforme, 'noEsMedicamento' | 'unidadesCierre'>[]) =>
+  suma(ls.map((l) => (l.noEsMedicamento ? 0 : (l.unidadesCierre ?? 0))));
+
+const MAX_EXPLICACION = 2000;
+
+/** Explicación de las diferencias a partir de los motivos por lote (FR-024). Nula si no hay diferencias. */
+export function explicacionPropuesta(
+  diferencia: number | null,
+  lineas: Pick<
+    LineaInforme,
+    | 'nombre'
+    | 'lote'
+    | 'motivo'
+    | 'nota'
+    | 'noEsMedicamento'
+    | 'unidadesCierre'
+    | 'unidadesSiweb'
+    | 'ajusteLista'
+  >[],
+): string | null {
+  if (!diferencia) return null;
+  const n = Math.abs(diferencia);
+  const frases = lineas.flatMap((l) => {
+    const d = (l.unidadesCierre ?? 0) - (referenciaCierre(l) ?? 0);
+    if (!l.motivo || l.noEsMedicamento || !d) return [];
+    const motivo = l.motivo === 'OTRO' && l.nota ? l.nota : TEXTO_MOTIVO[l.motivo];
+    return [
+      `${l.nombre}, lote ${l.lote}: ${Math.abs(d)} ${d < 0 ? 'menos' : 'más'} que en Siweb360 (${motivo}).`,
+    ];
+  });
+  let texto = `${diferencia < 0 ? (n === 1 ? 'Falta' : 'Faltan') : n === 1 ? 'Sobra' : 'Sobran'} ${n} ${n === 1 ? 'unidad' : 'unidades'}.`;
+  for (const [i, f] of frases.entries()) {
+    const resto = `\nY ${frases.length - i} lotes más.`;
+    if (texto.length + f.length + 1 + resto.length > MAX_EXPLICACION) return texto + resto;
+    texto += `\n${f}`;
+  }
+  return texto;
 }

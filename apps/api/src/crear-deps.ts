@@ -29,6 +29,7 @@ import {
   TicketsSalesMovementsSource,
   VariantResolver,
   crearCatalogWriter,
+  leerInventario,
   resolverAlmacen,
   ultimaPruebaContactos,
   ultimaPruebaEscritura,
@@ -92,6 +93,7 @@ export async function crearDeps(
       : undefined);
   let siweb: AppDeps['siweb'] = null;
   let stock: AppDeps['stock'];
+  let inventario: AppDeps['inventario'];
   let ventas: AppDeps['ventas'] = new NotConfiguredSalesMovementsSource();
   const deps0 = { config, rules: { bundle: rules.bundle, files: rules.files } };
   if (tokenSiweb) {
@@ -138,6 +140,7 @@ export async function crearDeps(
       ),
     };
     stock = new SiwebStockPort(resolver, new StockService(sc, almacenId), () => politica(deps0));
+    inventario = () => leerInventario({ db, client: sc, almacenId, patronCn: config.SIWEB_SKU_CN_REGEX });
     // TODO(decision D-02b): validar con tickets reales que las líneas llevan el CN en el nombre.
     if (config.SIWEB_SALES_SOURCE === 'tickets')
       ventas = new TicketsSalesMovementsSource(sc, config.SIWEB_TICKET_CN_REGEX);
@@ -145,7 +148,9 @@ export async function crearDeps(
     if (prod) throw new Error('Falta el token de Siweb360 en producción');
     const demo = findUp('fixtures/siweb/demo-stock.json', process.cwd());
     if (!demo) throw new Error('Sin token de Siweb360 y sin stock de demostración');
-    stock = new DemoStockPort(demo);
+    const demoStock = new DemoStockPort(demo);
+    stock = demoStock;
+    inventario = () => demoStock.inventario();
     ventas = new DemoSalesMovementsSource(db);
     log('Siweb360 sin token: se usa el stock SINTÉTICO de fixtures/siweb/demo-stock.json');
   }
@@ -169,6 +174,7 @@ export async function crearDeps(
     verificarEnVivo: (nregistro, limite) =>
       verificarEnVivo({ client, repo: cimavet }, nregistro, config.CIMAVET_LIVE_CHECK_MAX_AGE_H, limite),
     stock,
+    inventario,
     siweb,
     ventas,
     extractor: await crearExtractor(config, { fixturesDir: fixturesRecetas, hoy: () => hoy(clock) }),

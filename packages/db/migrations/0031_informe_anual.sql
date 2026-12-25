@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS "informe_anual_preparacion" (
   "iniciales" integer,
   "iniciales_motivo" text,
   "explicacion" text,
+  "explicacion_diferencia" integer,
   "terminada_at" timestamp with time zone,
   "terminada_por" text,
   "created_at" timestamp with time zone DEFAULT now() NOT NULL,

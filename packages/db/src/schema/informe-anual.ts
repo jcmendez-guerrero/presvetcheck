@@ -25,6 +25,8 @@ export const informeAnualPreparacion = pgTable('informe_anual_preparacion', {
   iniciales: integer(),
   inicialesMotivo: text(),
   explicacion: text(),
+  /** Diferencia que explica: si cambia, hay que revisar la explicación. */
+  explicacionDiferencia: integer(),
   terminadaAt: timestamp({ withTimezone: true }),
   terminadaPor: text(),
   ...timestamps,

@@ -31,8 +31,8 @@ no, el actual.
 - Con motivo caducado, rotura, alerta sanitaria o devolución a proveedor: «Esto no cuenta como no conforme hasta que se registre». Si el
   año no ha acabado, enlaza a «Nueva retirada»; si ha acabado, explica que una retirada nueva contará en el año en curso y enlaza a la
   importación de retiradas anteriores.
-- Los movimientos de Siweb360 sin confirmar salen junto a su lote y pueden confirmarse ahí mismo, con el mismo apartado que «Pendientes».
-  Los dos roles pueden hacerlo.
+- Los movimientos de Siweb360 sin confirmar salen junto a su lote, con un enlace al apartado para confirmarlos, que está en la misma
+  página y es el de «Pendientes». Los dos roles pueden hacerlo.
 - «Terminar la confirmación» indica cuántas líneas faltan y lleva a ellas.
 
 ### Dar por definitivo

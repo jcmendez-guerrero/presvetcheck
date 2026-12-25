@@ -156,6 +156,7 @@ export async function entorno(
     config?: Record<string, string>;
     stock?: Record<string, Partial<LoteStock>[]>;
     asistente?: AssistantModel | null;
+    inventario?: AppDeps['inventario'];
   } = {},
 ): Promise<Entorno> {
   const h = await bd();
@@ -193,6 +194,7 @@ export async function entorno(
     cimavet: new CimavetRepository(h.db),
     verificarEnVivo: null,
     stock,
+    inventario: o.inventario ?? (async () => ({ lineas: [], omitidos: 0 })),
     siweb: null,
     // Tickets simulados (como la demo): POST /api/demo/tpv.
     ventas: new DemoSalesMovementsSource(h.db),

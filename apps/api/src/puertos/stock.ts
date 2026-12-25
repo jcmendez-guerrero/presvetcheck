@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { LoteStock } from '@mmx/domain';
 import { incidencia, type Incidencia, type PoliticaSeveridad } from '@mmx/domain';
-import type { StockService, VariantResolver } from '@mmx/siweb';
+import type { Inventario, StockService, VariantResolver } from '@mmx/siweb';
 
 /** Stock de un CN en el almacén Farmacia (SPEC §5.2.3). */
 export interface StockCnResultado {
@@ -53,5 +53,20 @@ export class DemoStockPort implements StockPort {
     const l = this.datos[cn];
     if (!Array.isArray(l)) return { estado: 'OK', lotes: [], avisos: [] };
     return { estado: 'OK', lotes: l.map((x, i) => ({ ...x, variantId: 900000 + i })), avisos: [] };
+  }
+  async inventario(): Promise<Inventario> {
+    const lineas = Object.entries(this.datos)
+      .filter(([, l]) => Array.isArray(l))
+      .flatMap(([cn, l]) =>
+        l.map((x, i) => ({
+          variantId: 900000 + i,
+          cn,
+          nombre: null,
+          lote: x.lote,
+          caducidad: x.caducidad,
+          unidades: x.disponible,
+        })),
+      );
+    return { lineas, omitidos: 0 };
   }
 }

@@ -91,22 +91,22 @@ proveedor), el documento muestra 0, 150, 50, 100 y 11 no conformes (quickstart 1
 
 ### Tests for User Story 2
 
-- [ ] T028 [P] [US2] Escribir pruebas que fallen en un nuevo `packages/siweb/test/inventario.test.ts`, con MSW y respuestas derivadas de `fixtures/siweb/`: usa `on_hand`; suma ubicaciones del mismo lote; ignora otros almacenes; líneas sin relacionar, sin lote, sin caducidad, negativas e ilimitadas; los ilimitados sin relacionar se dejan fuera y se devuelve cuántos son; varias páginas; con 5xx, tiempo agotado o respuesta no válida falla entera y no devuelve una lista parcial
-- [ ] T029 [P] [US2] Escribir pruebas que fallen en `packages/domain/test/informe-anual.test.ts` para las líneas: motivo obligatorio en los casos de data-model.md; ajuste de 8 a 10; una venta de enero no obliga a revisar y una bajada sin registro sí; diferencia 0, −2 y +2; explicación propuesta a partir de los motivos
-- [ ] T030 [P] [US2] Escribir pruebas que fallen en `apps/api/test/informe-anual.test.ts`: la lista responde 202 y no se duplica; un fallo conserva la lista y lo confirmado; una lectura de más de 15 minutos se da por abandonada; actualizar no toca lo confirmado; lote con saldo que no está en Siweb360 → línea con 0; lote manual que aparece después → una sola línea; «no es medicamento» no suma; terminar se rechaza con el año abierto, con la lista anterior al 1 de enero, y con líneas pendientes o por revisar; terminada no admite cambios hasta reabrir; auditoría; ni los registros ni la cola de envíos a Siweb360 cambian (FR-032)
-- [ ] T031 [P] [US2] Ampliar `apps/web/e2e/informe-anual.spec.ts`: traer la lista, confirmar, justificar, añadir un lote, salir y volver sin perder nada, ver el aviso de no contar cajas empezadas ni envases devueltos, confirmar un movimiento de Siweb360 con el rol de administración, y ver «EXISTEN» y «NO EXISTEN DIFERENCIAS»
+- [X] T028 [P] [US2] Escribir pruebas que fallen en un nuevo `packages/siweb/test/inventario.test.ts`, con MSW y respuestas derivadas de `fixtures/siweb/`: usa `on_hand`; suma ubicaciones del mismo lote; ignora otros almacenes; líneas sin relacionar, sin lote, sin caducidad, negativas e ilimitadas; los ilimitados sin relacionar se dejan fuera y se devuelve cuántos son; varias páginas; con 5xx, tiempo agotado o respuesta no válida falla entera y no devuelve una lista parcial
+- [X] T029 [P] [US2] Escribir pruebas que fallen en `packages/domain/test/informe-anual.test.ts` para las líneas: motivo obligatorio en los casos de data-model.md; ajuste de 8 a 10; una venta de enero no obliga a revisar y una bajada sin registro sí; diferencia 0, −2 y +2; explicación propuesta a partir de los motivos
+- [X] T030 [P] [US2] Escribir pruebas que fallen en `apps/api/test/informe-anual.test.ts`: la lista responde 202 y no se duplica; un fallo conserva la lista y lo confirmado; una lectura de más de 15 minutos se da por abandonada; actualizar no toca lo confirmado; lote con saldo que no está en Siweb360 → línea con 0; lote manual que aparece después → una sola línea; «no es medicamento» no suma; terminar se rechaza con el año abierto, con la lista anterior al 1 de enero, y con líneas pendientes o por revisar; terminada no admite cambios hasta reabrir; auditoría; ni los registros ni la cola de envíos a Siweb360 cambian (FR-032)
+- [X] T031 [P] [US2] Ampliar `apps/web/e2e/informe-anual.spec.ts`: traer la lista, confirmar, justificar, añadir un lote, salir y volver sin perder nada, ver el aviso de no contar cajas empezadas ni envases devueltos, confirmar un movimiento de Siweb360 con el rol de administración, y ver «EXISTEN» y «NO EXISTEN DIFERENCIAS»
 
 ### Implementation for User Story 2
 
-- [ ] T032 [US2] Implementar `leerInventario()` en `packages/siweb/src/inventario.ts`, solo lectura, y exportarlo en `packages/siweb/src/index.ts`; T028 pasa (FR-015, R6)
-- [ ] T033 [US2] Añadir la lectura del inventario a `apps/api/src/deps.ts` y `apps/api/src/crear-deps.ts`: real con Siweb360 y de demostración con `fixtures/siweb/demo-stock.json`, imposible en producción; adaptar `apps/api/test/entorno.ts`
-- [ ] T034 [US2] Implementar en `packages/domain/src/informe-anual.ts` el estado de cada línea, la exigencia de motivo, la diferencia y la explicación propuesta; T029 pasa (FR-018, FR-021 a FR-024, R8)
-- [ ] T035 [US2] Implementar en `apps/api/src/servicios/informe-anual.ts` la lectura en segundo plano, guardada en una sola transacción, con saldos y ajuste por lote (FR-016, FR-020, R7)
-- [ ] T036 [US2] Implementar en `apps/api/src/servicios/informe-anual.ts` confirmar, añadir y quitar líneas, terminar, reabrir y guardar la explicación, con auditoría; añadir confirmación y diferencia a la lectura del informe (FR-017 a FR-024, FR-029)
-- [ ] T037 [US2] Añadir a `apps/api/src/rutas/informe-anual.ts` los endpoints de lista, líneas, terminar y reabrir; T030 pasa
-- [ ] T038 [US2] Crear `apps/web/src/componentes/confirmar-existencias.tsx` con la tabla, los filtros y las acciones de contracts/ui.md: sin botón para confirmar todas, con la explicación del ajuste, el aviso de no contar cajas empezadas ni envases devueltos, el número de productos ilimitados omitidos, los movimientos sin confirmar junto a su lote con `apps/web/src/componentes/movimientos-siweb.tsx` para los dos roles, el aviso de no conformes con su enlace y «No escribas nombres ni datos de clientes» (FR-017, FR-019, FR-024)
-- [ ] T039 [US2] Integrar en `apps/web/src/paginas/informe-anual.tsx` los pasos 2 y 3 y en `apps/web/src/componentes/documento-informe-anual.tsx` el resultado y la explicación, o «Existencias sin confirmar»; T031 pasa
-- [ ] T040 [US2] Regenerar `apps/api/openapi.json` con `pnpm --filter @mmx/api openapi`, actualizar en `SPEC.md` los apartados 6 a 9 y añadir «Informe anual» a la ayuda en `packages/shared/src/ayuda/`
+- [X] T032 [US2] Implementar `leerInventario()` en `packages/siweb/src/inventario.ts`, solo lectura, y exportarlo en `packages/siweb/src/index.ts`; T028 pasa (FR-015, R6)
+- [X] T033 [US2] Añadir la lectura del inventario a `apps/api/src/deps.ts` y `apps/api/src/crear-deps.ts`: real con Siweb360 y de demostración con `fixtures/siweb/demo-stock.json`, imposible en producción; adaptar `apps/api/test/entorno.ts`
+- [X] T034 [US2] Implementar en `packages/domain/src/informe-anual.ts` el estado de cada línea, la exigencia de motivo, la diferencia y la explicación propuesta; T029 pasa (FR-018, FR-021 a FR-024, R8)
+- [X] T035 [US2] Implementar en `apps/api/src/servicios/informe-anual.ts` la lectura en segundo plano, guardada en una sola transacción, con saldos y ajuste por lote (FR-016, FR-020, R7)
+- [X] T036 [US2] Implementar en `apps/api/src/servicios/informe-anual.ts` confirmar, añadir y quitar líneas, terminar, reabrir y guardar la explicación, con auditoría; añadir confirmación y diferencia a la lectura del informe (FR-017 a FR-024, FR-029)
+- [X] T037 [US2] Añadir a `apps/api/src/rutas/informe-anual.ts` los endpoints de lista, líneas, terminar y reabrir; T030 pasa
+- [X] T038 [US2] Crear `apps/web/src/componentes/confirmar-existencias.tsx` con la tabla, los filtros y las acciones de contracts/ui.md: sin botón para confirmar todas, con la explicación del ajuste, el aviso de no contar cajas empezadas ni envases devueltos, el número de productos ilimitados omitidos, los movimientos sin confirmar junto a su lote con `apps/web/src/componentes/movimientos-siweb.tsx` para los dos roles, el aviso de no conformes con su enlace y «No escribas nombres ni datos de clientes» (FR-017, FR-019, FR-024)
+- [X] T039 [US2] Integrar en `apps/web/src/paginas/informe-anual.tsx` los pasos 2 y 3 y en `apps/web/src/componentes/documento-informe-anual.tsx` el resultado y la explicación, o «Existencias sin confirmar»; T031 pasa
+- [X] T040 [US2] Regenerar `apps/api/openapi.json` con `pnpm --filter @mmx/api openapi`, actualizar en `SPEC.md` los apartados 6 a 9 y añadir «Informe anual» a la ayuda en `packages/shared/src/ayuda/`
 
 **Checkpoint**: borrador completo con diferencias. `pnpm lint && pnpm typecheck && pnpm test && pnpm test:int` en verde. **Primer PR.**
 
@@ -121,17 +121,17 @@ propone las existencias confirmadas (quickstart 8).
 
 ### Tests for User Story 3
 
-- [ ] T041 [P] [US3] Escribir pruebas que fallen en `apps/api/test/informe-anual.test.ts`: se rechaza si falta cualquiera de los datos de FR-026 o si la huella ha cambiado; dos peticiones a la vez crean una sola versión 1; un movimiento posterior no cambia la versión y aparece en `cambiosDesdeDefinitivo`; corregir exige motivo, crea la versión 2 y conserva la 1; existencias iniciales desde la última versión del año anterior; `falta` si hay un hueco; avisos de año anterior sin cerrar y de año siguiente definitivo; no se compara desde el 1 de enero del quinto año siguiente
-- [ ] T042 [P] [US3] Ampliar `apps/web/e2e/informe-anual.spec.ts`: dar por definitivo, documento sin «BORRADOR», abrir una versión anterior y corregir con motivo
-- [ ] T043 [P] [US3] Escribir en `apps/worker/test/jobs.test.ts` la prueba que falle de que `retention-sweep` borra los informes de años terminados hace más de 5, con su preparación y sus líneas, y conserva los demás y los datos del establecimiento (FR-030)
+- [X] T041 [P] [US3] Escribir pruebas que fallen en `apps/api/test/informe-anual.test.ts`: se rechaza si falta cualquiera de los datos de FR-026 o si la huella ha cambiado; dos peticiones a la vez crean una sola versión 1; un movimiento posterior no cambia la versión y aparece en `cambiosDesdeDefinitivo`; corregir exige motivo, crea la versión 2 y conserva la 1; existencias iniciales desde la última versión del año anterior; `falta` si hay un hueco; avisos de año anterior sin cerrar y de año siguiente definitivo; no se compara desde el 1 de enero del quinto año siguiente
+- [X] T042 [P] [US3] Ampliar `apps/web/e2e/informe-anual.spec.ts`: dar por definitivo, documento sin «BORRADOR», abrir una versión anterior y corregir con motivo
+- [X] T043 [P] [US3] Escribir en `apps/worker/test/jobs.test.ts` la prueba que falle de que `retention-sweep` borra los informes de años terminados hace más de 5, con su preparación y sus líneas, y conserva los demás y los datos del establecimiento (FR-030)
 
 ### Implementation for User Story 3
 
-- [ ] T044 [US3] Implementar en `apps/api/src/servicios/informe-anual.ts` lo que falta para el definitivo, la huella, el guardado con bloqueo por año, las correcciones, la lectura de versiones y la comparación con los registros actuales (FR-026 a FR-029)
-- [ ] T045 [US3] Implementar en `apps/api/src/servicios/informe-anual.ts` las existencias iniciales del año anterior y sus avisos (FR-006, R10)
-- [ ] T046 [US3] Añadir `POST /:anio/definitivo` y `GET /:anio/versiones/:version` a `apps/api/src/rutas/informe-anual.ts`; T041 pasa
-- [ ] T047 [US3] Añadir a `apps/web/src/paginas/informe-anual.tsx` el diálogo de definitivo, las versiones, la corrección y los avisos de cambios, y a `apps/web/src/componentes/documento-informe-anual.tsx` los datos de la versión; una versión guardada se muestra solo con su copia; T042 pasa (SC-004)
-- [ ] T048 [P] [US3] Llamar a `mmx_purgar_informes_anuales` desde `apps/worker/src/jobs/retencion.ts` y añadir los informes al resultado y al comentario del trabajo; T043 pasa (FR-030)
+- [X] T044 [US3] Implementar en `apps/api/src/servicios/informe-anual.ts` lo que falta para el definitivo, la huella, el guardado con bloqueo por año, las correcciones, la lectura de versiones y la comparación con los registros actuales (FR-026 a FR-029)
+- [X] T045 [US3] Implementar en `apps/api/src/servicios/informe-anual.ts` las existencias iniciales del año anterior y sus avisos (FR-006, R10)
+- [X] T046 [US3] Añadir `POST /:anio/definitivo` y `GET /:anio/versiones/:version` a `apps/api/src/rutas/informe-anual.ts`; T041 pasa
+- [X] T047 [US3] Añadir a `apps/web/src/paginas/informe-anual.tsx` el diálogo de definitivo, las versiones, la corrección y los avisos de cambios, y a `apps/web/src/componentes/documento-informe-anual.tsx` los datos de la versión; una versión guardada se muestra solo con su copia; T042 pasa (SC-004)
+- [X] T048 [P] [US3] Llamar a `mmx_purgar_informes_anuales` desde `apps/worker/src/jobs/retencion.ts` y añadir los informes al resultado y al comentario del trabajo; T043 pasa (FR-030)
 
 **Checkpoint**: las tres historias funcionan.
 
@@ -139,10 +139,10 @@ propone las existencias confirmadas (quickstart 8).
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T049 [P] Medir en `packages/reports/test/registros.int.test.ts` la lectura y el cálculo de un año con 50.000 movimientos en menos de 3 s
-- [ ] T050 [P] Añadir la página a las pruebas de contraste y foco de `apps/web/e2e/contraste-wcag.spec.ts` y `apps/web/e2e/foco-visible.spec.ts`
-- [ ] T051 Regenerar `apps/api/openapi.json` y completar `SPEC.md` y la ayuda en `packages/shared/src/ayuda/` con las versiones definitivas y su borrado a los 5 años (`SPEC.md` §9.2)
-- [ ] T052 Buscar en todo el cambio (`git diff origin/main`, incluidos `fixtures/` y las capturas) datos reales del establecimiento, NIF y datos personales, y comprobar que no llegan a logs: el repositorio es público
+- [X] T049 [P] Medir en `packages/reports/test/registros.int.test.ts` la lectura y el cálculo de un año con 50.000 movimientos en menos de 3 s
+- [X] T050 [P] Añadir la página a las pruebas de contraste y foco de `apps/web/e2e/contraste-wcag.spec.ts` y `apps/web/e2e/foco-visible.spec.ts`
+- [X] T051 Regenerar `apps/api/openapi.json` y completar `SPEC.md` y la ayuda en `packages/shared/src/ayuda/` con las versiones definitivas y su borrado a los 5 años (`SPEC.md` §9.2)
+- [X] T052 Buscar en todo el cambio (`git diff origin/main`, incluidos `fixtures/` y las capturas) datos reales del establecimiento, NIF y datos personales, y comprobar que no llegan a logs: el repositorio es público
 - [ ] T053 Ejecutar `pnpm lint && pnpm typecheck && pnpm test && pnpm test:int` y las pruebas de `apps/web/e2e/`, y recorrer `specs/030-annual-stock-report/quickstart.md`, incluida la impresión en Chrome y Safari. **Segundo PR**
 - [ ] T054 Con una persona: enseñar un borrador al garante y, con Siweb360 real y solo lectura, medir la lista y comparar 5 lotes; medir que, con las existencias confirmadas, el informe queda listo para firmar en menos de 5 minutos (SC-001); anotar el resultado, sin datos reales, en `specs/030-annual-stock-report/quickstart.md`
 
@@ -183,3 +183,9 @@ Polish:       T049 y T050
 - Una tarea termina cuando pasan sus pruebas y `pnpm lint && pnpm typecheck && pnpm test`.
 - Commits en formato Conventional Commits, por ejemplo `feat(030): …`.
 - Ninguna tarea escribe en Siweb360 ni modifica registros existentes.
+
+## Phase 7: Convergence
+
+- [X] T055 Pedir que se revise la explicación si la diferencia ha cambiado desde que se guardó: en `apps/api/src/servicios/informe-anual.ts` una explicación escrita para otra diferencia no vale para dar por definitivo (`EXPLICACION` en `faltaParaDefinitivo`), y en `apps/web/src/paginas/informe-anual.tsx` se avisa y se ofrece la propuesta nueva sin borrar lo escrito; con prueba en `apps/api/test/informe-anual.test.ts` (guardar con −2, reabrir, terminar con −5 → falta la explicación) per FR-024, US2/AC7 (partial)
+- [X] T056 Mostrar en cada línea confirmada de `apps/web/src/componentes/confirmar-existencias.tsx` quién la confirmó y cuándo (`confirmadaPor` y `confirmadaAt`, que la API ya devuelve), y comprobarlo en `apps/web/e2e/informe-anual.spec.ts` per FR-020 (partial)
+- [X] T057 Enlazar el aviso `MOVIMIENTOS_SIN_CONFIRMAR` de `apps/web/src/paginas/informe-anual.tsx` con el apartado `#movimientos-sin-confirmar` de la misma página per contracts/ui.md: «Avisos» (partial)

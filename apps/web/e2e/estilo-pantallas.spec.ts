@@ -21,6 +21,7 @@ const RUTAS: [string, string?][] = [
   ['/movil'],
   ['/recetas/manual/nueva', 'dev-veterinaria'],
   ['/analisis', 'dev-veterinaria'],
+  ['/informe-anual', 'dev-veterinaria'],
   ['/contactos', 'dev-admin'],
   ['/admin', 'dev-admin'],
 ];
