@@ -319,7 +319,7 @@ Condiciones (todas, calculadas en `packages/domain` con los datos normalizados d
 2. Misma **forma farmacéutica** y misma **vía de administración**; autorizado para la **especie** de la receta.
 3. **Concentración por unidad ≤ prescrita** para cada principio activo (mg/comprimido, mg/ml, %…). Mayor → descartado (`CONCENTRACION_SUPERIOR`).
 4. **Cantidad total de principio activo dispensada ≤ prescrita** (`unidades_por_envase × concentración × nº envases`). Superior → descartado (`CANTIDAD_SUPERIOR`). La app propone el número de envases que más se acerca sin pasarse.
-   El máximo **suma las entregas vigentes de todos los tamaños**: con 1 envase de 140 recetado y 3 de 14 entregados, caben 7 más de 14 y ninguno de 140. Si la receta indica menos unidades que las de sus envases, para otro tamaño cuentan esas unidades.
+  El máximo **suma las entregas vigentes de todos los tamaños**: con 1 envase de 140 recetado y 3 de 14 entregados, caben 7 más de 14 y ninguno de 140. Si la receta indica menos unidades que las de sus envases, para otro tamaño cuentan esas unidades.
 5. Si la concentración es **menor**, la dosis prescrita debe poder alcanzarse con unidades enteras (500 → 2 × 250 sí; 500 → 200 no): si no es múltiplo exacto → AVISO "La dosis no se puede ajustar con comprimidos enteros" y confirmación expresa. Para formas líquidas o semisólidas se calcula el volumen equivalente.
 6. Cantidades no normalizables → no se propone automáticamente.
 
