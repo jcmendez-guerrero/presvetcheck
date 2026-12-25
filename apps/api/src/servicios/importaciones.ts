@@ -7,6 +7,7 @@ import {
   retirada,
   retiradaAnulacion,
   salidaImportada,
+  uuidv7,
 } from '@mmx/db';
 import {
   agruparRetiradas,
@@ -14,6 +15,7 @@ import {
   analizarRetiradas,
   analizarSalidas,
   leerHoja,
+  marcarOpuestos,
   sha256,
   textoSinDni,
   type RetiradaImportada,
@@ -360,14 +362,26 @@ export class ImportacionesService {
       if (sal) {
         const filas = sal.filas.map(({ propietario, ...resto }) => ({
           ...resto,
+          id: uuidv7(),
           importacionId: impId,
           propietarioNombreEnc: cf.encrypt(propietario?.nombre ?? null),
           propietarioMovilEnc: cf.encrypt(propietario?.movil ?? null),
           propietarioDniEnc: cf.encrypt(propietario?.dni ?? null),
           propietarioDireccionEnc: cf.encrypt(propietario?.direccion ?? null),
         }));
-        for (let i = 0; i < filas.length; i += lote)
+        for (let i = 0; i < filas.length; i += lote) {
           await tx.insert(salidaImportada).values(filas.slice(i, i + lote));
+          await marcarOpuestos(
+            tx,
+            cf,
+            sal.filas.slice(i, i + lote).map(({ propietario: p }, j) => ({
+              id: filas[i + j]!.id,
+              nombre: p?.nombre ?? null,
+              telefono: p?.movil ?? null,
+              dni: p?.dni ?? null,
+            })),
+          );
+        }
       }
       await appendAudit(tx, {
         actor: c.usuario.id,

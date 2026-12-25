@@ -223,7 +223,14 @@
       "idx": 31,
       "version": "7",
       "when": 1795500000000,
-      "tag": "0031_informe_anual",
+      "tag": "0031_oposicion_estadisticas",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1795600000000,
+      "tag": "0032_informe_anual",
       "breakpoints": true
     }
   ]

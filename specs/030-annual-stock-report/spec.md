@@ -221,7 +221,8 @@ el informe guardado no cambia y que el siguiente propone las existencias confirm
   confirmadas en la app con un motivo, salvo las revisiones de FR-010 y las devoluciones de clientes (FR-014).
 - **FR-008**: Las **salidas** MUST ser las dispensaciones vigentes, con y sin receta, presenciales y online, más las
   retiradas registradas en la app y las salidas de Siweb360 confirmadas en la app con un motivo, salvo las revisiones de
-  FR-010. Cada unidad MUST contarse una sola vez.
+  FR-010. Cada unidad MUST contarse una sola vez. Las entregas de un cliente que se opone a las estadísticas (specs/026,
+  FR-033) MUST contarse también: es un registro oficial.
 - **FR-009**: El **total de existencias** MUST ser existencias iniciales + entradas − salidas.
 - **FR-010**: Un movimiento de Siweb360 sin confirmar en la app MUST NOT sumar en ninguna cifra. Los confirmados como
   revisión de inventario, de lote o de caducidad MUST NOT sumar en entradas ni salidas, y MUST mostrarse aparte.

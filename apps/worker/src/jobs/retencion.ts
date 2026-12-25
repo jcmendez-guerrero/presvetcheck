@@ -12,6 +12,7 @@ import {
   filas,
   importacion,
   salidaImportada,
+  oposicionDato,
   outbox,
   OPERACION_CONTACTO,
   pedidoPendiente,
@@ -39,7 +40,7 @@ import type { Contexto } from '../contexto';
  * 5 años sin consultar un DNI. Las conversaciones del asistente de consultas se eliminan al año (FR-023a), antes y por
  * separado.
  * El borrado en las tablas de solo inserción solo lo admite la base de datos con la marca de
- * purga de la sesión y para filas de más de 5 años (migraciones 0004, 0027 y 0031). El rastro de auditoría no contiene
+ * purga de la sesión y para filas de más de 5 años (migraciones 0004, 0027 y 0032). El rastro de auditoría no contiene
  * datos personales y se conserva. Nunca se borra con menos de 5 años, aunque se pida.
  */
 export async function retentionSweep(ctx: Contexto, args: Record<string, string>) {
@@ -207,6 +208,12 @@ export async function retentionSweep(ctx: Contexto, args: Record<string, string>
       .delete(salidaImportada)
       .where(lt(salidaImportada.fecha, dia))
       .returning({ id: salidaImportada.id });
+    // 4c. Marcas de oposición (specs/026) de datos ya borrados; la oposición en sí se conserva.
+    await tx.delete(oposicionDato).where(
+      sql`not exists (select 1 from propietario p where p.id = ${oposicionDato.datoId})
+        and not exists (select 1 from receta r where r.id = ${oposicionDato.datoId})
+        and not exists (select 1 from salida_importada s where s.id = ${oposicionDato.datoId})`,
+    );
     const conFilas = sql`exists (select 1 from entrada_importada e where e.importacion_id = ${importacion.id}) or exists (select 1 from salida_importada s where s.importacion_id = ${importacion.id}) or exists (select 1 from retirada r where r.importacion_id = ${importacion.id})`;
     await tx.delete(importacion).where(and(lt(importacion.createdAt, limite), sql`not (${conFilas})`));
 

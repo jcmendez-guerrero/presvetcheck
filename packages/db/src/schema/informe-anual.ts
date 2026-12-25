@@ -70,7 +70,7 @@ export const informeAnualLinea = pgTable(
   (t) => [unique().on(t.anio, t.clave)],
 );
 
-/** Versiones definitivas: copia completa, de solo inserción (trigger, migración 0031, ADR-23). */
+/** Versiones definitivas: copia completa, de solo inserción (trigger, migración 0032, ADR-23). */
 export const informeAnual = pgTable(
   'informe_anual',
   {

@@ -531,3 +531,42 @@ test('con la API de verdad: carga y descarga una tabla', async ({ page }) => {
     /^analisis-resumen-actividad-\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}\.xlsx$/,
   );
 });
+
+test('registra y retira la oposición de un cliente (FR-033)', async ({ page }) => {
+  const { pedidas } = await simular(page);
+  const enviados: unknown[] = [];
+  let entregas = 0;
+  await page.route('**/api/analisis/oposiciones**', (route) => {
+    enviados.push([new URL(route.request().url()).pathname.split('/').pop(), route.request().postDataJSON()]);
+    return route.request().url().endsWith('/retirar')
+      ? route.fulfill({ status: 204 })
+      : route.fulfill({ json: { entregas } });
+  });
+  await page.goto('/analisis');
+  await expect(page.getByText('Caducado')).toBeVisible();
+  const caja = bloque(page, 'Clientes que no quieren estar en las estadísticas');
+  const nombre = caja.getByLabel('Nombre y apellidos del cliente');
+  await nombre.fill('Cliente Inventado');
+  await caja.getByLabel('Teléfono del cliente').fill('600000000');
+  // Sin entregas se avisa y se dejan los datos para corregirlos.
+  await caja.getByRole('button', { name: 'Registrar oposición' }).click();
+  await expect(caja.getByText(/no hay ninguna entrega con esos datos/)).toBeVisible();
+  await expect(nombre).toHaveValue('Cliente Inventado');
+  entregas = 3;
+  const antes = pedidas.length;
+  await caja.getByRole('button', { name: 'Registrar oposición' }).click();
+  await expect(caja.getByText('Entregas que dejan de contar: 3.')).toBeVisible();
+  await expect(nombre).toHaveValue('');
+  // Las cifras se piden de nuevo.
+  await expect.poll(() => pedidas.length).toBeGreaterThan(antes);
+  await nombre.fill('Cliente Inventado');
+  await caja.getByLabel('Teléfono del cliente').fill('600000000');
+  await caja.getByRole('button', { name: 'Retirar oposición' }).click();
+  await expect(caja.getByText('Oposición retirada.')).toBeVisible();
+  const datos = { nombre: 'Cliente Inventado', telefono: '600000000', dni: null };
+  expect(enviados).toEqual([
+    ['oposiciones', datos],
+    ['oposiciones', datos],
+    ['retirar', datos],
+  ]);
+});

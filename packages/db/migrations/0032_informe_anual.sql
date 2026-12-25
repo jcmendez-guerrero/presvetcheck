@@ -1,4 +1,4 @@
--- Migración 0031: informe anual de existencias (specs/030, ADR-23). La preparación y sus líneas admiten cambios; las
+-- Migración 0032: informe anual de existencias (specs/030, ADR-23). La preparación y sus líneas admiten cambios; las
 -- versiones definitivas (informe_anual) son de solo inserción. No inserta datos del establecimiento.
 CREATE TABLE IF NOT EXISTS "establecimiento" (
   "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,

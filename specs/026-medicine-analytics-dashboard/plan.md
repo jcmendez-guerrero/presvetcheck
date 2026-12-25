@@ -6,7 +6,7 @@
 
 ## Summary
 
-Página nueva `/analisis`, de solo lectura, para la veterinaria responsable y administración. La API lee las filas de los
+Página nueva `/analisis`, de solo lectura salvo el registro de oposiciones (FR-033), para la veterinaria responsable y administración. La API lee las filas de los
 registros con pocas columnas, las agrega con funciones puras y devuelve solo cifras. Hay tres consultas independientes:
 
 - **actividad**: cifras principales, evolución, medicamentos y especies;
@@ -14,7 +14,7 @@ registros con pocas columnas, las agrega con funciones puras y devuelve solo cif
 - **localidades**: de clientes y de centros. Descifra datos del titular, siempre dentro del servidor; **actividad** también lo
   hace, solo con filtro de localidad.
 
-No hay migraciones, dependencias ni llamadas externas nuevas. Hay una variable nueva, `ANALYTICS_DASHBOARD`, desactivada
+No hay dependencias ni llamadas externas nuevas. La única migración es la 0031, para las oposiciones (FR-033). Hay una variable nueva, `ANALYTICS_DASHBOARD`, desactivada
 por defecto, y un fichero de datos nuevo con los municipios del INE.
 
 ## Technical Context
@@ -24,7 +24,8 @@ por defecto, y un fichero de datos nuevo con los municipios del INE.
 **Primary Dependencies**: Fastify + zod, Drizzle, ExcelJS (API); React 19, TanStack Query y Router, Tailwind, lucide-react
 (web). Nada nuevo: los gráficos son barras en HTML y un SVG pequeño.
 
-**Storage**: PostgreSQL 16, solo lectura de tablas existentes, más un `audit_event` por descarga. Sin migraciones.
+**Storage**: PostgreSQL 16, solo lectura de tablas existentes, más un `audit_event` por descarga. La migración 0031 añade
+`oposicion_estadisticas` y `oposicion_dato`: son las únicas tablas en las que escribe el panel (FR-033).
 
 **Testing**: Vitest (funciones puras y API con `apps/api/test/entorno`), Testcontainers (fechas y rendimiento) y Playwright.
 
@@ -37,7 +38,7 @@ movimientos al año (SC-005).
 
 **Constraints**: ningún dato del titular ni del profesional sale del servidor; mínimo de 5 titulares, veterinarios y centros en cada mes con datos; Europe/Madrid; AA.
 
-**Scale/Scope**: 1 pantalla, 4 endpoints, 4 cifras y 11 bloques, 2 roles.
+**Scale/Scope**: 1 pantalla, 6 endpoints (4 de lectura y 2 para registrar y retirar oposiciones), 4 cifras y 11 bloques, 2 roles.
 
 ## Constitution Check
 
@@ -48,8 +49,8 @@ _GATE: Must pass before Phase 0 research. Re-check after Phase 1 design._
 | I. Calidad            | ✅     | Esquemas zod en `packages/shared` y tipos inferidos. Agregación pura, con la fecha de hoy inyectada. Sin importes ni decisiones de dispensación.                                                                                                                                                                       |
 | II. Pruebas           | ✅     | Tablas de casos para recuentos, agrupación, periodos y localidad; API por rol y por ausencia de datos personales; integración con PostgreSQL real. Sin servicios reales.                                                                                                                                               |
 | III. Datos personales | ✅     | Solo `localidades` y el filtro de localidad descifran, en memoria, y devuelven únicamente municipios oficiales y totales con un mínimo de personas detrás. Los esquemas de respuesta no tienen campos del titular ni del profesional. Rol e interruptor comprobados en la API. No se registra ningún valor descifrado. |
-| III. Solo inserción   | ✅     | Solo lectura; la descarga añade un `audit_event`.                                                                                                                                                                                                                                                                      |
-| IV. Mantenibilidad    | ✅     | Variable en `.env.example` y `AGENTS.md`; glosario, ayuda, SPEC y `openapi.json` al día. Decisión legal pendiente como configuración con su `TODO(decision D-16)`.                                                                                                                                                     |
+| III. Solo inserción   | ✅     | Los registros solo se leen; descargas y oposiciones añaden un `audit_event`. Las oposiciones se pueden retirar: no son registros.                                                                                                                                                                                      |
+| IV. Mantenibilidad    | ✅     | Variable en `.env.example` y `AGENTS.md`; glosario, ayuda, SPEC y `openapi.json` al día. Decisión legal D-16, ya cerrada, como configuración.                                                                                                                                                                          |
 | V. Idioma             | ✅     | Interfaz en castellano claro.                                                                                                                                                                                                                                                                                          |
 | Trazabilidad          | ✅     | Mismas filas y fechas que el registro oficial, comprobado con una prueba de cuadre.                                                                                                                                                                                                                                    |
 
@@ -107,7 +108,7 @@ apps/web/
 ├── src/componentes/sidebar.tsx   # + «Análisis», según rol e interruptor
 └── e2e/analisis.spec.ts          # nuevo
 
-infra/np/main.bicep                # + ANALYTICS_DASHBOARD, desactivada
+infra/np/main.bicep                # + ANALYTICS_DASHBOARD, activada desde el cierre de D-16; sin aplicar hasta cumplir «Condiciones externas»
 .env.example, AGENTS.md, SPEC.md (§7, §8, §9.2, §13), docs/glosario.md, docs/dudas.md
 ```
 
@@ -133,7 +134,7 @@ veterinario que cambió de clínica cuentan en la localidad de su centro actual 
 
 **Condiciones externas**
 
-- Para activar en producción: confirmación de protección de datos y actualización del RAT (D-16).
+- Para activar en producción: política de privacidad publicada y clientes informados. D-16 se confirmó el 2026-12-25.
 - Antes de activar: medir en el entorno de pruebas (SC-005), probar con un lector de pantalla (SC-007) y hacer la sesión con
   personas (SC-001 y SC-006).
 - La relación de municipios del INE está incluida con su fuente y fecha; su licencia está comprobada (research R6).

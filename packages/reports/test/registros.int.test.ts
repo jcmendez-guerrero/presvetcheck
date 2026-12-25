@@ -37,6 +37,7 @@ import {
   fechaEntrada,
   mesesCompletos,
   periodoAnterior,
+  registrarOposicion,
 } from '../src';
 
 /**
@@ -728,6 +729,37 @@ describe('consultas del panel de análisis', () => {
     console.warn(`Informe anual con ${informe.balance.salidas} salidas: ${Math.round(msInforme)} ms`);
     expect(informe.balance.salidas).toBeGreaterThan(49_000);
     expect(msInforme).toBeLessThan(3000);
+    // Con alguien opuesto sus entregas no cuentan en ninguna de las tres (FR-033).
+    const t0 = performance.now();
+    const { entregas } = await h.db.transaction((tx) =>
+      registrarOposicion(tx, cipher, { dni: 'dni-7', nombre: 'Otra', telefono: null }),
+    );
+    console.warn(`Registrar una oposición: ${Math.round(performance.now() - t0)} ms, ${entregas} entregas`);
+    const conOposicion: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      const t0 = performance.now();
+      const [b, c, lo] = await vista();
+      conOposicion.push(performance.now() - t0);
+      if (i) continue;
+      expect(b.cifras.envasesDispensados.actual).toBeLessThan(a.cifras.envasesDispensados.actual);
+      expect(c.porMedicamento.reduce((n, x) => n + x.dispensados, 0)).toBe(
+        b.cifras.envasesDispensados.actual,
+      );
+      expect(lo.clientes.filas).toHaveLength(3);
+    }
+    conOposicion.sort((x, y) => x - y);
+    console.warn(
+      `SC-005, con oposición: mediana ${Math.round(conOposicion[9]!)} ms, p95 ${Math.round(conOposicion[18]!)} ms`,
+    );
+    expect(conOposicion[18]!).toBeLessThan(3000);
+    // El informe anual es un registro oficial: cuenta también las entregas de quien se opone.
+    expect(
+      calcularInformeAnual({
+        anio: 2018,
+        iniciales: 0,
+        movimientos: await reg.movimientosInformeAnual(ANIO.desde, ANIO.hasta),
+      }).balance,
+    ).toEqual(informe.balance);
     // Con filtro de localidad, las salidas necesitan también los titulares.
     const filtradas: number[] = [];
     for (let i = 0; i < 5; i++) {

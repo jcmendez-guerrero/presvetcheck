@@ -140,7 +140,7 @@ export const envSchema = z
     RETROSPECTIVE_MAX_AGE_DAYS: num(90),
     /** Alta manual de recetas sin imagen, con dispensación en su fecha original (specs/011-manual-prescription-entry). */
     MANUAL_PRESCRIPTION_ENTRY: z.enum(['enabled', 'disabled']).default('disabled'),
-    /** Panel de análisis (specs/026). TODO(decision D-16): apagado hasta que protección de datos lo confirme. */
+    /** Panel de análisis (specs/026). Se activa en cada entorno (D-16). */
     ANALYTICS_DASHBOARD: z.enum(['enabled', 'disabled']).default('disabled'),
 
     AUTH_MODE: z.enum(['entra', 'dev']).default('entra'),

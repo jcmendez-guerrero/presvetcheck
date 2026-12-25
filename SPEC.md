@@ -790,6 +790,7 @@ Todas bajo `/api`, JSON, autenticación Entra, autorización por rol (sección 9
 | `POST /informe-anual/:anio/{lista,lineas,terminar,reabrir}`, `GET /informe-anual/:anio/lineas`      | veterinaria resp. / admin     | Confirmación de existencias por lote (specs/030)         |
 | `POST /informe-anual/:anio/lineas/:id/confirmar`, `DELETE /informe-anual/:anio/lineas/:id`          | veterinaria resp. / admin     | Confirmar un lote o quitar uno añadido (specs/030)       |
 | `POST /informe-anual/:anio/definitivo`, `GET /informe-anual/:anio/versiones/:version`               | veterinaria resp. / admin     | Versiones definitivas y correcciones (specs/030)         |
+| `POST /analisis/oposiciones`, `POST /analisis/oposiciones/retirar`                                  | veterinaria resp. / admin     | Oposición de un cliente a las estadísticas (specs/026)   |
 | `POST /importaciones/vista-previa`, `POST /importaciones` (`tipo` entradas \| salidas \| retiradas) | veterinaria responsable       | Importación de registros anteriores                      |
 | `GET /veterinarios/conocido`, `GET /contactos/buscar`, `GET /contactos/:id/datos`                   | empleado                      | Datos para rellenar una receta (specs/027)               |
 | `GET /contactos/pendientes`                                                                         | empleado / admin              | Veterinarios y clínicas por revisar, y diferencias       |
@@ -853,8 +854,9 @@ Requisitos transversales: textos en español y comprensibles para personal no t�
   Los informes anuales, con su confirmación por lote, se eliminan cuando pasan 5 años desde el final de su año; los datos del establecimiento se conservan.
 - Encargados: Microsoft (Azure, incluidos Document Intelligence y el despliegue de chat de Azure OpenAI / Foundry del asistente de consultas, en la UE y sin uso de los datos para entrenamiento). Actualizar el Registro de Actividades de Tratamiento (RAT) con este tratamiento.
 - No enviar datos personales a ningún servicio fuera de los declarados; no registrar datos personales en logs (redacción automática en el logger: DNI, teléfono, nombre de propietario).
-- **Panel de análisis** (specs/026): finalidad de gestión, distinta de la custodia legal; está desactivado hasta confirmar la base jurídica y actualizar el RAT (D-16). Solo devuelve totales. La localidad se deduce de la dirección al consultar, no se guarda y solo cuentan meses completos.
+- **Panel de análisis** (specs/026): finalidad de gestión, distinta de la custodia legal; su base jurídica es el interés legítimo (D-16). Solo devuelve totales. La localidad se deduce de la dirección al consultar, no se guarda y solo cuentan meses completos.
   No muestra profesionales ni centros. Nombrar o filtrar una localidad, del cliente o del centro, exige 5 titulares, 5 veterinarios y 5 centros distintos en cada mes con datos. Los registros oficiales no cambian.
+  Un cliente puede oponerse: sus entregas dejan de contar en el panel. De él solo se guardan huellas (HMAC) del DNI y de nombre y teléfono, en `oposicion_estadisticas`.
 
 ### 9.3 Uso de IA
 
@@ -999,7 +1001,7 @@ Script `apps/worker/src/spikes/siweb-write-check.ts`. Como solo existe el almac�
 | D-11b | ~~Ticket multi-receta (1:N)~~ **RESUELTA:** asociación explícita de un ticket de Siweb360 a múltiples recetas (`ticket_receta`), con validación consolidada bloqueante por exceso dispensado (`conciliarTicketMultiReceta`, specs/004)               | —                                 | JC                                    |
 | D-14b | ~~Modo retrospectivo (formación)~~ **RESUELTA:** configurable con `RETROSPECTIVE_DISPENSATION_MODE=enabled`, valida salidas históricas (`sale_shipment`) de Siweb360 y registra evidencia en `evidencia_stock_retrospectiva` (specs/004)             | —                                 | JC                                    |
 | D-15  | ~~Coste de compra del proveedor~~ **RESUELTA (2026-11-19):** se envía a Siweb360 `precio_coste` (con recargo de equivalencia); configurable con `coste_proveedor_base` en `config/rules/precios.v2.yaml` (specs/016)                                 | `precio_coste`                    | JC                                    |
-| D-16  | Base jurídica del panel de análisis (localidades de clientes y centros, solo en cifras agregadas) y alta en el RAT; `ANALYTICS_DASHBOARD` no se activa en producción hasta resolverla (specs/026, DUDA-31)                                           | `disabled`                        | Protección de datos                   |
+| D-16  | ~~Base jurídica del panel de análisis~~ **RESUELTA (2026-12-25):** interés legítimo, con alta en el RAT, aviso a los clientes y derecho de oposición (specs/026, FR-033). `ANALYTICS_DASHBOARD` se activa en cada entorno                            | `disabled`                        | Protección de datos                   |
 | D-19a | Cambiar el IVA de un producto por la API de Siweb360 (hoy solo se puede leer), por el outbox cuando exista (specs/019)                                                                                                                               | Tarea manual                      | JC                                    |
 
 ---

@@ -227,8 +227,8 @@ var envBase = [
   { name: 'ASSISTANT_MONTHLY_TOKEN_LIMIT', value: string(asistenteLimiteTokens) }
   { name: 'RETROSPECTIVE_DISPENSATION_MODE', value: 'enabled' }
   { name: 'MANUAL_PRESCRIPTION_ENTRY', value: 'enabled' }
-  // Panel de análisis (specs/026): no se activa con datos reales hasta resolver D-16.
-  { name: 'ANALYTICS_DASHBOARD', value: 'disabled' }
+  // Panel de análisis (specs/026): D-16 resuelta el 2026-12-25.
+  { name: 'ANALYTICS_DASHBOARD', value: 'enabled' }
   { name: 'SIWEB_STOCK_WRITE_MODE', value: escrituraStock }
   { name: 'SIWEB_CONTACTS_WRITE', value: escrituraContactos ? 'true' : 'false' }
   { name: 'SUBSTITUTION_APPROVAL_MODE', value: 'POST' }
