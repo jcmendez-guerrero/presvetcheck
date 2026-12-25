@@ -250,10 +250,21 @@ describe('informe anual (specs/030)', () => {
       explicacion: 'Faltan dos',
       iniciales: { valor: 0, origen: 'primer_informe' },
     });
+    // Un DNI escrito por error se tapa antes de guardarlo (specs/023, FR-012).
+    const dni = await pedir('PATCH', '2022', {
+      iniciales: 5,
+      inicialesMotivo: 'Lo dijo 12345678Z',
+      explicacion: 'Lo tiene 12345678Z',
+      explicacionDiferencia: -2,
+    });
+    expect(dni.json).toMatchObject({ explicacion: 'Lo tiene ****', iniciales: { motivo: 'Lo dijo ****' } });
+    await pedir('PATCH', '2022', { iniciales: null, inicialesMotivo: null });
     // 2022 está empezado y no es definitivo: 2023 lo avisa.
     expect((await ver(2023)).calculo.avisos).toContainEqual({ codigo: 'ANIO_ANTERIOR_SIN_CERRAR' });
     const a = await auditoria('informe_anual_iniciales');
     expect(a.map((x) => [x.entidadId, x.antes, x.despues])).toEqual([
+      ['2022', { iniciales: 5 }, { iniciales: null, motivo: null }],
+      ['2022', { iniciales: null }, { iniciales: 5, motivo: 'Lo dijo ****' }],
       ['2022', { iniciales: 5 }, { iniciales: null, motivo: null }],
       ['2022', { iniciales: null }, { iniciales: 5, motivo: 'Recuento anterior' }],
     ]);
@@ -394,6 +405,8 @@ describe('confirmación de existencias (specs/030, historia 2)', () => {
     expect((await confirmar(2025, a!, { cn: '570017' })).status).toBe(400);
     // Un código de barras leído en el campo de las unidades.
     expect((await confirmar(2025, a!, { unidades: 8413000065504, motivo: 'CADUCADO' })).status).toBe(400);
+    const conDni = await confirmar(2025, a!, { unidades: 3, motivo: 'OTRO', nota: 'La tiene 12345678Z' });
+    expect(conDni.json.nota).toBe('La tiene ****');
     const r = await confirmar(2025, a!, { unidades: 3, motivo: 'CADUCADO' });
     expect(r.json).toMatchObject({
       unidadesCierre: 3,
@@ -473,11 +486,13 @@ describe('confirmación de existencias (specs/030, historia 2)', () => {
       caducidad: '2027-03-31',
       unidades: 2,
       motivo: 'REVISION_INVENTARIO',
+      nota: 'Lo contó 12345678Z',
     };
     expect((await pedir('POST', '2025/lineas', { ...nuevo, cn: '000000' })).status).toBe(400);
     const r = await pedir('POST', '2025/lineas', nuevo);
     expect(r.status).toBe(201);
     expect(r.json).toMatchObject({ origen: 'manual', estado: 'confirmada', unidadesCierre: 2 });
+    expect(r.json.nota).toBe('Lo contó ****');
     expect((await pedir('POST', '2025/lineas', { ...nuevo, lote: ' m ' })).status).toBe(409);
     await traer(2025, [
       A,
@@ -702,18 +717,18 @@ describe('confirmación de existencias (specs/030, historia 2)', () => {
     await pedir('PATCH', '2022', { explicacion: 'Lote sin registrar', explicacionDiferencia: i.diferencia });
     i = await ver(2022);
     expect(codigo(await definitivo({ huella: i.huella }))).toBe('INFORME_MOTIVO_CORRECCION');
-    const r2 = await definitivo({ huella: i.huella, motivoCorreccion: 'Faltaba una venta' });
+    const r2 = await definitivo({ huella: i.huella, motivoCorreccion: 'Faltaba la de 12345678Z' });
     expect([r2.status, r2.json]).toEqual([201, { version: 2 }]);
     i = await ver(2022);
     expect(i.versiones.map((v) => [v.version, v.motivoCorreccion])).toEqual([
-      [2, 'Faltaba una venta'],
+      [2, 'Faltaba la de ****'],
       [1, null],
     ]);
     expect(i.cambiosDesdeDefinitivo).toEqual([]);
     expect((await pedir('GET', '2022/versiones/1')).json).toEqual(v1);
     const a = await auditoria('informe_anual_definitivo');
     expect(a.map((x) => x.despues)).toEqual([
-      expect.objectContaining({ version: 2, motivoCorreccion: 'Faltaba una venta' }),
+      expect.objectContaining({ version: 2, motivoCorreccion: 'Faltaba la de ****' }),
       expect.objectContaining({ version: 1, motivoCorreccion: null }),
     ]);
     expect(JSON.stringify(a)).not.toMatch(/1111111T|Inventad|Falsa/);

@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, gte, inArray, lt, or, sql } from 'drizzle-orm';
 import {
+  auditEvent,
   discrepancia,
   dispensacion,
   enviosPorRevisar,
@@ -12,7 +13,8 @@ import {
   type ColumnCipher,
   type Db,
 } from '@mmx/db';
-import { RegistrosService, fechaEntradaRecepcion, rangoMadrid } from './datos';
+import { ACCIONES_DNI } from '@mmx/shared';
+import { RegistrosService, fechaEntradaRecepcion, rangoMadrid, textoSinDni } from './datos';
 import { aCsv, aXlsx, fechaEs, type Tabla } from './formato';
 import { tablaBajas, tablaEntradas, tablaPsicotropos } from './entradas';
 import { tablasSalidas } from './salidas';
@@ -136,9 +138,9 @@ export async function generarReporteSemanal(
         s.cnPropuesto,
         s.modo,
         s.estado,
-        previa ? `${previa.garante} / ${previa.medio} / ${previa.empleado}` : '',
+        previa ? textoSinDni(`${previa.garante} / ${previa.medio} / ${previa.empleado}`) : '',
         horas,
-        firma ? `${firma.garante} / ${firma.empleado}` : '',
+        firma ? textoSinDni(`${firma.garante} / ${firma.empleado}`) : '',
         s.procedimientoVersion ?? '',
       ];
     }),
@@ -188,7 +190,7 @@ export async function generarReporteSemanal(
     d.cn,
     d.lote,
     (d.defectosForzados ?? []).join(', '),
-    d.motivoForzado ?? '',
+    textoSinDni(d.motivoForzado) ?? '',
     d.empleado,
   ];
   const COL_F = ['ID DISPENSACIÓN', 'FECHA', 'MEDICAMENTO', 'CN', 'LOTE', 'DEFECTOS', 'MOTIVO', 'EMPLEADO'];
@@ -402,11 +404,37 @@ export async function generarReporteSemanal(
       m.numero ?? '',
       fechaEs(m.createdAt),
       m.creadaPor,
-      m.motivo ?? '',
-      m.custodia ?? '',
+      textoSinDni(m.motivo) ?? '',
+      textoSinDni(m.custodia) ?? '',
       m.entregas,
       m.avisos ?? '',
     ]),
+  });
+
+  // 9. Consultas de DNI completo (specs/023): solo recuentos; el detalle se ve en Registros.
+  const accesos = await ctx.db
+    .select({ accion: auditEvent.accion, n: sql<number>`count(*)::int` })
+    .from(auditEvent)
+    .where(
+      and(
+        inArray(auditEvent.accion, Object.values(ACCIONES_DNI)),
+        gte(auditEvent.at, ini),
+        lt(auditEvent.at, fin),
+      ),
+    )
+    .groupBy(auditEvent.accion);
+  const veces = (...acciones: string[]) =>
+    accesos.filter((a) => acciones.includes(a.accion)).reduce((n, a) => n + a.n, 0);
+  tablas.push({
+    nombre: '9 Consultas de DNI',
+    columnas: ['CONSULTAS', 'EXPORTACIONES', 'INTENTOS DENEGADOS'],
+    filas: [
+      [
+        veces(ACCIONES_DNI.consulta),
+        veces(ACCIONES_DNI.exportacion, ACCIONES_DNI.exportacionAntigua),
+        veces(ACCIONES_DNI.denegado),
+      ],
+    ],
   });
   return tablas;
 }

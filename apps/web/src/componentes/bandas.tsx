@@ -59,8 +59,8 @@ export function BandaPsicotropo() {
       <p className="flex items-center gap-2 text-sm amplia:text-lg">
         <Pill aria-hidden className="h-6 w-6 shrink-0" />
         <span>
-          PSICÓTROPO — un único envase por receta. Comprueba la identidad de quien lo retira y anota su DNI.
-          La receta queda apartada.
+          PSICÓTROPO — un único envase por receta. Comprueba la identidad de quien lo retira y anota su
+          documento. La receta queda apartada.
         </span>
       </p>
     </div>

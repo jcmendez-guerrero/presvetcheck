@@ -5,6 +5,7 @@ import { ApiError, descargar, get, post } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import type { Tabla } from '../lib/registros-tabla';
 import { hoyIso } from '../lib/textos';
+import { TarjetaDni } from '../componentes/consulta-dni';
 import { Pagina } from '../componentes/layout';
 import { TablaRegistro } from '../componentes/tabla-registro';
 import { Boton, Campo, Etiqueta, Mensaje, Tarjeta, claseBoton } from '../componentes/ui';
@@ -179,6 +180,7 @@ export function Registros() {
           onOcultas={(o) => setOcultas({ ...ocultas, [vista.tabla.nombre]: o })}
         />
       )}
+      <TarjetaDni desde={f.desde} hasta={f.hasta} />
       <ImportarAnteriores />
     </Pagina>
   );

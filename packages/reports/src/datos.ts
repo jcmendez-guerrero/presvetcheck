@@ -26,7 +26,7 @@ import {
   veterinario,
 } from '@mmx/db';
 import type { ColumnCipher, Db } from '@mmx/db';
-import type { MovimientoInforme } from '@mmx/domain';
+import { ocultarConocidos, taparDnis, type MovimientoInforme } from '@mmx/domain';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import {
   fechaEntrada,
@@ -38,6 +38,7 @@ import {
 import type { EnvasesDispensados, SalidaAnalisis } from './analisis';
 import type { EntregaTitular } from './localidades';
 import {
+  DomainError,
   TEXTO_MOTIVO,
   TEXTO_MOTIVO_RETIRADA,
   diaMadrid,
@@ -70,23 +71,63 @@ const ESTADOS_CON_ENTRADA = ['FINALIZADA', 'SINCRONIZADA', 'ERROR_SINCRONIZACION
 // Se mantiene la exportación desde @mmx/reports (la usan el worker y la API).
 export { rangoMadrid };
 
-/** Consultas de los registros de entradas y salidas (API y reportes semanales). */
+/** Datos del titular tal como están guardados en la receta (cifrados), sin descifrarlos. */
+function titularCifrado(conf: unknown) {
+  const c = conf as { _cifrado?: boolean; titular?: Record<string, string | null> } | null;
+  return c?._cifrado ? (c.titular ?? null) : null;
+}
+
+/** Lo que se enseña en lugar de un dato cifrado dañado: uno solo no puede impedir ver el resto del registro. */
+export const ILEGIBLE = 'no se puede leer';
+
+/** Texto que escribe el personal (motivos, notas): en registros y reportes va sin los DNI que lleve (specs/023). */
+export const textoSinDni = (t: string | null) => t && taparDnis(t);
+
+function lector(c: ColumnCipher, dniCompleto: boolean) {
+  const leer = (enc: string | null | undefined) => {
+    try {
+      return c.decrypt(enc);
+    } catch {
+      return ILEGIBLE;
+    }
+  };
+  const leerDni = (enc: string | null | undefined) => {
+    const dni = leer(enc);
+    return dniCompleto || dni === ILEGIBLE ? dni : maskDni(dni);
+  };
+  /** Datos del propietario; `retiraEnc` es el otro documento de la salida. Sin DNI completo, tampoco en los textos. */
+  const propietario = (
+    enc: Record<'nombre' | 'movil' | 'dni' | 'direccion', string | null | undefined>,
+    retiraEnc?: string | null,
+  ): Salida['propietario'] => {
+    const conocidos = dniCompleto ? [] : [leer(enc.dni), leer(retiraEnc)].filter((d) => d !== ILEGIBLE);
+    const texto = (e: string | null | undefined) => {
+      const t = leer(e);
+      return dniCompleto || !t ? t : ocultarConocidos(t, conocidos);
+    };
+    const out = {
+      nombre: texto(enc.nombre),
+      movil: texto(enc.movil),
+      dni: leerDni(enc.dni),
+      direccion: texto(enc.direccion),
+    };
+    return Object.values(out).some(Boolean) ? out : null;
+  };
+  return { leerDni, propietario };
+}
+
 /**
  * Titular de la receta (cifrado en la confirmación) para las salidas con receta: se lee al exportar, así que
  * incluye lo transcrito después de dispensar (dispensación ágil).
  */
-function titularDeReceta(conf: unknown, c: ColumnCipher, dniCompleto: boolean): Salida['propietario'] {
-  const t = (conf as { _cifrado?: boolean; titular?: Record<string, string | null> } | null)?.titular;
-  if (!t || !(conf as { _cifrado?: boolean })._cifrado) return null;
-  const d = (k: string) => c.decrypt(t[k] ?? null);
-  const dni = d('dni');
-  const out = {
-    nombre: d('nombre'),
-    movil: d('telefono'),
-    dni: dniCompleto ? dni : maskDni(dni),
-    direccion: d('direccion'),
-  };
-  return Object.values(out).some(Boolean) ? out : null;
+function titularDeReceta(
+  conf: unknown,
+  { propietario }: ReturnType<typeof lector>,
+  retiraEnc: string | null,
+): Salida['propietario'] {
+  const t = titularCifrado(conf);
+  if (!t) return null;
+  return propietario({ nombre: t.nombre, movil: t.telefono, dni: t.dni, direccion: t.direccion }, retiraEnc);
 }
 
 /**
@@ -193,6 +234,7 @@ const envasesImportados = sql<number | null>`case
   when ${salidaImportada.unidadesTexto} is null or ${salidaImportada.unidadesTexto} ~ '^ *[0-9]+ *$'
   then ${salidaImportada.unidades} end`;
 
+/** Consultas de los registros de entradas y salidas (API y reportes semanales). */
 export class RegistrosService {
   constructor(private readonly d: { db: Db; cipher: ColumnCipher }) {}
 
@@ -300,9 +342,8 @@ export class RegistrosService {
         .map((x) => (x.datos as { dispensacionId?: string | null }).dispensacionId)
         .filter(Boolean),
     );
-    const c = this.d.cipher;
+    const lee = lector(this.d.cipher, opts.dniCompleto);
     const propias: Salida[] = filas.map(({ d, r, v, p, pl, s, cc }) => {
-      const dni = p ? c.decrypt(p.dniEnc) : null;
       const datosVet = veterinarioDeReceta(r?.confirmacion, v);
       const firma = (s?.autorizacion as { firma?: { garante?: string } } | null)?.firma?.garante ?? null;
       return {
@@ -327,13 +368,13 @@ export class RegistrosService {
         propietario: !opts.incluirPropietario
           ? null
           : p
-            ? {
-                nombre: c.decrypt(p.nombreEnc),
-                movil: c.decrypt(p.movilEnc),
-                dni: opts.dniCompleto ? dni : maskDni(dni),
-                direccion: c.decrypt(p.direccionEnc),
-              }
-            : titularDeReceta(r?.confirmacion, c, opts.dniCompleto),
+            ? lee.propietario(
+                { nombre: p.nombreEnc, movil: p.movilEnc, dni: p.dniEnc, direccion: p.direccionEnc },
+                d.dniRetiraEnc,
+              )
+            : titularDeReceta(r?.confirmacion, lee, d.dniRetiraEnc),
+        dniRetira: opts.incluirPropietario ? lee.leerDni(d.dniRetiraEnc) : null,
+        tieneDni: !!(d.dniRetiraEnc || (p ? p.dniEnc : titularCifrado(r?.confirmacion)?.dni)),
         tipoReceta: r?.tipo ?? null,
         plataforma: pl?.nombre ?? null,
         esSustitucion: d.esSustitucion,
@@ -341,7 +382,11 @@ export class RegistrosService {
         altaManual: r?.origen === 'manual',
         altaManualDetalle:
           r?.origen === 'manual'
-            ? { fecha: r.createdAt, motivo: r.motivoAlta, custodia: r.custodiaPapel }
+            ? {
+                fecha: r.createdAt,
+                motivo: textoSinDni(r.motivoAlta),
+                custodia: textoSinDni(r.custodiaPapel),
+              }
             : null,
         defectosForzados: d.defectosForzados ?? [],
         medicamentoPrescrito: d.nombrePrescrito ?? d.cnPrescrito,
@@ -366,6 +411,45 @@ export class RegistrosService {
     );
   }
 
+  /**
+   * DNI completos de una salida del registro, propia o importada (specs/023). `null` si no existe. Quien llama
+   * comprueba antes el permiso y la justificación, y guarda el apunte antes de entregarlos.
+   */
+  async dniDeSalida(id: string): Promise<{ propietario: string | null; retira: string | null } | null> {
+    const [propia] = await this.d.db
+      .select({
+        retira: dispensacion.dniRetiraEnc,
+        propietarioId: propietario.id,
+        dni: propietario.dniEnc,
+        conf: receta.confirmacion,
+      })
+      .from(dispensacion)
+      .leftJoin(receta, eq(receta.id, dispensacion.recetaId))
+      .leftJoin(propietario, eq(propietario.id, dispensacion.propietarioId))
+      .where(and(eq(dispensacion.id, id), sql`${dispensacion.anulaDispensacionId} is null`));
+    const [importada] = propia
+      ? []
+      : await this.d.db
+          .select({ dni: salidaImportada.propietarioDniEnc })
+          .from(salidaImportada)
+          .innerJoin(importacion, eq(importacion.id, salidaImportada.importacionId))
+          .where(and(eq(salidaImportada.id, id), sql`${importacion.anuladaAt} is null`));
+    if (!propia && !importada) return null;
+    const enc = propia
+      ? propia.propietarioId
+        ? propia.dni
+        : titularCifrado(propia.conf)?.dni
+      : importada!.dni;
+    try {
+      return {
+        propietario: this.d.cipher.decrypt(enc),
+        retira: this.d.cipher.decrypt(propia?.retira),
+      };
+    } catch {
+      throw new DomainError('DNI_ILEGIBLE');
+    }
+  }
+
   /** Salidas anteriores a la app importadas de Excel (sin las importaciones anuladas). */
   private async salidasImportadas(
     desde: string,
@@ -385,15 +469,8 @@ export class RegistrosService {
         ),
       )
       .orderBy(asc(salidaImportada.fecha), asc(salidaImportada.fila));
-    const c = this.d.cipher;
+    const lee = lector(this.d.cipher, opts.dniCompleto);
     return filas.map(({ s, i }) => {
-      const dni = c.decrypt(s.propietarioDniEnc);
-      const prop = {
-        nombre: c.decrypt(s.propietarioNombreEnc),
-        movil: c.decrypt(s.propietarioMovilEnc),
-        dni: opts.dniCompleto ? dni : maskDni(dni),
-        direccion: c.decrypt(s.propietarioDireccionEnc),
-      };
       return {
         id: s.id,
         canal: s.plantilla === 'C' ? 'online' : 'presencial',
@@ -414,7 +491,16 @@ export class RegistrosService {
         numColegiado: s.numColegiado,
         clinica: s.clinica,
         direccionVeterinario: s.direccionVeterinario,
-        propietario: opts.incluirPropietario && Object.values(prop).some(Boolean) ? prop : null,
+        propietario: opts.incluirPropietario
+          ? lee.propietario({
+              nombre: s.propietarioNombreEnc,
+              movil: s.propietarioMovilEnc,
+              dni: s.propietarioDniEnc,
+              direccion: s.propietarioDireccionEnc,
+            })
+          : null,
+        dniRetira: null,
+        tieneDni: !!s.propietarioDniEnc,
         altaManual: false,
         tipoReceta: null,
         plataforma: null,
@@ -565,8 +651,9 @@ export class RegistrosService {
         codigoMotivo: l.motivo as MotivoRetirada,
         devueltoPorCliente: l.devueltoPorCliente,
         proveedor: dist ?? l.proveedorTexto,
-        nota:
+        nota: textoSinDni(
           [l.referenciaAlerta && `Alerta ${l.referenciaAlerta}`, l.nota].filter(Boolean).join(' · ') || null,
+        ),
         referencia: r.numero,
         orden: l.numero,
         origen: r.importacionId ? 'importado' : 'app',
@@ -651,7 +738,7 @@ export class RegistrosService {
         motivo: TEXTO_MOTIVO[j.motivo as MotivoJustificacion] ?? j.motivo ?? '',
         codigoMotivo: j.motivo as MotivoJustificacion,
         dispensacion: dispensada ? { fecha: dispensada, anulada: !vigente } : null,
-        nota: j.nota,
+        nota: textoSinDni(j.nota),
         referencia: j.id,
         orden: orden(j.id),
         empleado: j.actor,
@@ -1010,13 +1097,13 @@ export class RegistrosService {
     const vet = new Map(veterinarios.map((v) => [v.id, v]));
     const conFicha = new Map(titulares.map((t) => [t.id, abrir(t)]));
     const deReceta = (confirmacion: unknown): Titular => {
-      const t = titularDeReceta(confirmacion, c, true);
-      return {
+      const t = titularCifrado(confirmacion);
+      return abrir({
         dni: t?.dni ?? null,
         nombre: t?.nombre ?? null,
-        telefono: t?.movil ?? null,
+        movil: t?.telefono ?? null,
         direccion: t?.direccion ?? null,
-      };
+      });
     };
     return [
       ...propias.map((d) => {

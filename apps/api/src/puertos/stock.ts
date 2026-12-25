@@ -13,7 +13,10 @@ export interface StockCnResultado {
 
 export interface StockPort {
   readonly tipo: 'siweb' | 'demo';
-  lotes(cn: string, medicamento: { nombre: string; labtitular: string | null } | null): Promise<StockCnResultado>;
+  lotes(
+    cn: string,
+    medicamento: { nombre: string; labtitular: string | null } | null,
+  ): Promise<StockCnResultado>;
 }
 
 /** Adaptador real: resolución CN → variante(s) + lectura de lotes. */
@@ -25,7 +28,10 @@ export class SiwebStockPort implements StockPort {
     private readonly politica: () => PoliticaSeveridad,
   ) {}
 
-  async lotes(cn: string, medicamento: { nombre: string; labtitular: string | null } | null): Promise<StockCnResultado> {
+  async lotes(
+    cn: string,
+    medicamento: { nombre: string; labtitular: string | null } | null,
+  ): Promise<StockCnResultado> {
     let r;
     try {
       r = await this.resolver.resolver(cn, medicamento);
@@ -33,8 +39,15 @@ export class SiwebStockPort implements StockPort {
       return { estado: 'NO_DISPONIBLE', lotes: [], avisos: [] };
     }
     if (r.estado !== 'MAPEADO') return { estado: 'SIN_MAPEO', lotes: [], avisos: [] };
-    const s = await this.stock.lotesDeVariantes(cn, r.variantes.map((v) => v.variantId));
-    const avisos = s.ilimitadas.map((v) => incidencia('STOCK_ILIMITADO_CONFIGURACION', this.politica(), { params: { sku: v.sku ?? String(v.variantId) } }));
+    const s = await this.stock.lotesDeVariantes(
+      cn,
+      r.variantes.map((v) => v.variantId),
+    );
+    const avisos = s.ilimitadas.map((v) =>
+      incidencia('STOCK_ILIMITADO_CONFIGURACION', this.politica(), {
+        params: { sku: v.sku ?? String(v.variantId) },
+      }),
+    );
     return { estado: s.estado, lotes: s.lotes, avisos };
   }
 }

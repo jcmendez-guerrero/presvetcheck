@@ -24,6 +24,8 @@ import {
   recepcion,
   recepcionLinea,
   reportRun,
+  appendAudit,
+  usuario,
   retirada,
   retiradaAnulacion,
   retiradaLinea,
@@ -161,6 +163,7 @@ describe('worker', () => {
       '6b Movimientos sin justificar',
       '7 Precios de coste',
       '8 Altas manuales',
+      '9 Consultas de DNI',
     ]);
     // Sin fecha de corte, la hoja de movimientos lo indica en lugar de quedar vacía sin explicación.
     expect(r.hojas.find((x) => x.nombre === '6b Movimientos sin justificar')?.filas).toBe(1);
@@ -171,11 +174,29 @@ describe('worker', () => {
     const x = await blob.get('reportes', 'semanal/2026-10-12_2026-10-18/reporte-semanal.xlsx');
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(Buffer.from(x!.bytes) as never);
-    expect(wb.worksheets).toHaveLength(16);
+    expect(wb.worksheets).toHaveLength(17);
     expect(await blob.get('reportes', 'semanal/2026-10-12_2026-10-18/2b-salidas-b.csv')).not.toBeNull();
     expect(mailer.enviados[0]).toMatchObject({ para: ['garante@example.org', 'jc@example.org'] });
     expect(mailer.enviados[0]!.adjuntos![0]!.nombre).toMatch(/\.xlsx$/);
     expect(await h.db.select().from(reportRun)).toHaveLength(1);
+  });
+
+  it('la hoja de consultas de DNI cuenta las de la semana y sale también a cero (specs/023)', async () => {
+    const { appendAudit } = await import('@mmx/db');
+    const { generarReporteSemanal } = await import('@mmx/reports');
+    const apunte = (accion: string, at: string) =>
+      h.db.transaction((tx) => appendAudit(tx, { actor: 'x', accion, entidad: 'salida', at: new Date(at) }));
+    await apunte('dni_consulta', '2026-09-08T10:00:00Z');
+    await apunte('dni_consulta', '2026-09-09T10:00:00Z');
+    await apunte('dni_exportacion', '2026-09-09T11:00:00Z');
+    await apunte('dni_denegado', '2026-09-10T10:00:00Z');
+    const reporte = { db: ctx.db, cipher: ctx.cipher, lotesProximos: null, producto_no_valido: [] };
+    const hoja = async (desde: string, hasta: string) =>
+      (await generarReporteSemanal(reporte, { desde, hasta }, '2026-09-21')).find(
+        (t) => t.nombre === '9 Consultas de DNI',
+      )?.filas;
+    expect(await hoja('2026-09-07', '2026-09-13')).toEqual([[2, 1, 1]]);
+    expect(await hoja('2026-09-14', '2026-09-20')).toEqual([[0, 0, 0]]);
   });
 
   it('weekly-reports avisa en el correo si la cadena de auditoría está rota', async () => {
@@ -438,6 +459,28 @@ describe('worker', () => {
     for (const t of [informeAnual, informeAnualPreparacion, informeAnualLinea])
       expect((await h.db.select({ anio: t.anio }).from(t)).map((x) => x.anio).sort()).toEqual([2021, 2025]);
     expect(await h.db.select().from(establecimiento)).toHaveLength(1);
+  });
+
+  it('retention-sweep borra los nombres del personal sin actividad en 5 años, no sus apuntes', async () => {
+    const at = new Date('2020-01-01T00:00:00Z');
+    await h.db.insert(usuario).values([
+      { entraOid: 'oid-antiguo', nombre: 'Persona antigua', createdAt: at, updatedAt: at },
+      // Alta antigua con actividad reciente: se conserva.
+      { entraOid: 'oid-activo', nombre: 'Persona activa', createdAt: at, updatedAt: new Date('2026-01-01') },
+    ]);
+    await h.db.transaction((tx) =>
+      appendAudit(tx, { actor: 'oid-antiguo', accion: 'dni_consulta', entidad: 'salida', at }),
+    );
+    const apuntes = () => h.db.select().from(auditEvent).orderBy(auditEvent.seq);
+    const antes = await apuntes();
+    expect(await JOBS['retention-sweep']!(ctx, {})).toMatchObject({ nombresPersonal: 1 });
+    const ids = (await h.db.select().from(usuario)).map((u) => u.entraOid);
+    expect(ids).toContain('oid-activo');
+    expect(ids).not.toContain('oid-antiguo');
+    // Los apuntes quedan idénticos, hashes incluidos; solo se añade el de la propia purga.
+    const despues = await apuntes();
+    expect(despues.slice(0, -1)).toEqual(antes);
+    expect(despues.at(-1)!.accion).toBe('retencion_eliminar');
   });
 
   it('con la marca de purga, la base de datos sigue impidiendo borrar filas de menos de 5 años', async () => {

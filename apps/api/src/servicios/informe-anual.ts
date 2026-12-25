@@ -20,9 +20,10 @@ import {
   hoy,
   referenciaCierre,
   saldoLote,
+  taparDnis,
   type MovimientoInforme,
 } from '@mmx/domain';
-import { RegistrosService } from '@mmx/reports';
+import { RegistrosService, textoSinDni } from '@mmx/reports';
 import {
   CIFRAS_INFORME,
   DomainError,
@@ -114,7 +115,8 @@ const cifra = (c: CalculoInformeAnual, clave: CifraInforme): number | null => {
 
 /**
  * Informe anual de existencias (specs/030). Las cifras se calculan al abrirlo; leerlo no guarda nada. Nada de aquí
- * escribe en los registros ni en Siweb360 (FR-032).
+ * escribe en los registros ni en Siweb360 (FR-032). Los DNI de los textos libres se tapan antes de guardarlos: la
+ * versión definitiva no se puede corregir (specs/023, FR-012).
  */
 export class InformeAnualService {
   private readonly reg: RegistrosService;
@@ -632,7 +634,7 @@ export class InformeAnualService {
         unidadesCierre: b.unidades + ajuste,
         referenciaConfirmada: referenciaCierre({ unidadesSiweb: fila.unidadesSiweb, ajusteLista }),
         motivo: justificar ? b.motivo! : null,
-        nota: justificar ? b.nota || null : null,
+        nota: justificar ? textoSinDni(b.nota || null) : null,
       });
     });
   }
@@ -674,7 +676,7 @@ export class InformeAnualService {
           unidadesCierre: b.unidades + ajuste,
           referenciaConfirmada: ajuste,
           motivo: b.motivo,
-          nota: b.nota || null,
+          nota: textoSinDni(b.nota || null),
           confirmadaPor: c.usuario.id,
           confirmadaAt: ahora,
         })
@@ -749,7 +751,7 @@ export class InformeAnualService {
       if (i.huella !== b.huella) throw new DomainError('INFORME_CIFRAS_CAMBIADAS');
       const version = (i.versiones[0]?.version ?? 0) + 1;
       if (version > 1 && !b.motivoCorreccion) throw new DomainError('INFORME_MOTIVO_CORRECCION');
-      const motivoCorreccion = version > 1 ? b.motivoCorreccion! : null;
+      const motivoCorreccion = version > 1 ? taparDnis(b.motivoCorreccion!) : null;
       const existencias = i.confirmacion.existencias!;
       await tx.insert(informeAnual).values({
         anio,
@@ -802,7 +804,14 @@ export class InformeAnualService {
   async preparar(anio: number, b: PrepararInformeBody, c: ContextoPeticion): Promise<InformeAnual> {
     await this.d.db.transaction(async (tx) => {
       const antes = await this.bloquear(tx, anio);
-      await tx.update(informeAnualPreparacion).set(b).where(eq(informeAnualPreparacion.anio, anio));
+      await tx
+        .update(informeAnualPreparacion)
+        .set({
+          ...b,
+          ...(b.explicacion ? { explicacion: taparDnis(b.explicacion) } : {}),
+          ...(b.inicialesMotivo ? { inicialesMotivo: taparDnis(b.inicialesMotivo) } : {}),
+        })
+        .where(eq(informeAnualPreparacion.anio, anio));
       if (b.iniciales !== undefined)
         await this.auditar(
           tx,

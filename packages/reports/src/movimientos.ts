@@ -1,6 +1,6 @@
 import { fechaEntrada, type Entrada } from './entradas';
 import { fechaEs, type Tabla } from './formato';
-import { COLUMNAS_PROPIETARIO, plantillaDe, type Salida } from './salidas';
+import { COLUMNAS_PROPIETARIO, plantillaDe, salidasConDni, type Salida } from './salidas';
 
 /**
  * Informes de conjunto (además de los registros por plantilla): todas las salidas en una sola tabla y todos
@@ -36,7 +36,11 @@ export const COLUMNAS_TODAS_SALIDAS = [
 
 const ordenFecha = (a: Date | string, b: Date | string) => new Date(a).getTime() - new Date(b).getTime();
 
-export function tablaTodasSalidas(salidas: Salida[], o: { incluirPropietario?: boolean } = {}): Tabla {
+/** `dniRetira`: columna final con el DNI de quien retiró un psicótropo; solo en la exportación justificada (specs/023). */
+export function tablaTodasSalidas(
+  salidas: Salida[],
+  o: { incluirPropietario?: boolean; dniRetira?: boolean } = {},
+): Tabla {
   const prop = (x: Salida) =>
     o.incluirPropietario
       ? [
@@ -46,35 +50,40 @@ export function tablaTodasSalidas(salidas: Salida[], o: { incluirPropietario?: b
           x.propietario?.direccion ?? '',
         ]
       : [];
+  const ordenadas = [...salidas].sort((a, b) => ordenFecha(a.fechaVenta, b.fechaVenta));
   return {
     nombre: 'Todas las salidas',
-    columnas: [...COLUMNAS_TODAS_SALIDAS, ...(o.incluirPropietario ? COLUMNAS_PROPIETARIO : [])],
-    filas: [...salidas]
-      .sort((a, b) => ordenFecha(a.fechaVenta, b.fechaVenta))
-      .map((s) => [
-        fechaEs(s.fechaVenta),
-        TIPO_SALIDA[plantillaDe(s)],
-        s.nombreFarmaco,
-        s.principioActivo ?? '',
-        s.forma ?? '',
-        s.especie ?? '',
-        s.cn,
-        s.lote,
-        fechaEs(s.caducidad),
-        s.unidadesTexto ?? s.unidades,
-        s.numeroReceta ?? '',
-        fechaEs(s.fechaReceta),
-        s.veterinario ?? '',
-        s.numColegiado ?? '',
-        s.clinica ?? '',
-        s.direccionVeterinario ?? '',
-        sn(s.esSustitucion),
-        sn(s.anulada),
-        s.empleado,
-        s.registro ?? '',
-        s.conciliacion ?? '',
-        ...prop(s),
-      ]),
+    columnas: [
+      ...COLUMNAS_TODAS_SALIDAS,
+      ...(o.incluirPropietario ? COLUMNAS_PROPIETARIO : []),
+      ...(o.dniRetira ? ['DNI DE QUIEN RETIRA'] : []),
+    ],
+    filas: ordenadas.map((s) => [
+      fechaEs(s.fechaVenta),
+      TIPO_SALIDA[plantillaDe(s)],
+      s.nombreFarmaco,
+      s.principioActivo ?? '',
+      s.forma ?? '',
+      s.especie ?? '',
+      s.cn,
+      s.lote,
+      fechaEs(s.caducidad),
+      s.unidadesTexto ?? s.unidades,
+      s.numeroReceta ?? '',
+      fechaEs(s.fechaReceta),
+      s.veterinario ?? '',
+      s.numColegiado ?? '',
+      s.clinica ?? '',
+      s.direccionVeterinario ?? '',
+      sn(s.esSustitucion),
+      sn(s.anulada),
+      s.empleado,
+      s.registro ?? '',
+      s.conciliacion ?? '',
+      ...prop(s),
+      ...(o.dniRetira ? [s.dniRetira ?? ''] : []),
+    ]),
+    salidasConDni: salidasConDni(ordenadas),
   };
 }
 

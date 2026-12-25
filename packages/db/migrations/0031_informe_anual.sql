@@ -52,12 +52,12 @@ CREATE TABLE IF NOT EXISTS "informe_anual_linea" (
   "unidades_siweb" integer,
   "aviso" text,
   "saldo_registro" integer,
-  "saldo_incompleto" boolean DEFAULT false NOT NULL,
+  "saldo_incompleto" boolean DEFAULT FALSE NOT NULL,
   "ajuste_lista" integer DEFAULT 0 NOT NULL,
   "lote" text,
   "caducidad" date,
   "unidades" integer,
-  "no_es_medicamento" boolean DEFAULT false NOT NULL,
+  "no_es_medicamento" boolean DEFAULT FALSE NOT NULL,
   "ajuste" integer,
   "unidades_cierre" integer,
   "referencia_confirmada" integer,
@@ -106,7 +106,7 @@ ALTER TABLE "movimiento_justificacion" ADD CONSTRAINT "movimiento_justificacion_
   OR ("tipo" = 'MOTIVO' AND "motivo" = 'DEVOLUCION_CLIENTE' AND "dispensacion_id" IS NULL)
 );
 --> statement-breakpoint
-ALTER TABLE "retirada_linea" ADD COLUMN IF NOT EXISTS "devuelto_por_cliente" boolean DEFAULT false NOT NULL;
+ALTER TABLE "retirada_linea" ADD COLUMN IF NOT EXISTS "devuelto_por_cliente" boolean DEFAULT FALSE NOT NULL;
 --> statement-breakpoint
 -- La de 0027 más informe_anual: conserva las reglas de las demás tablas.
 CREATE OR REPLACE FUNCTION mmx_append_only() RETURNS trigger AS $$

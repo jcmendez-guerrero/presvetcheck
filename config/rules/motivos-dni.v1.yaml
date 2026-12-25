@@ -1,0 +1,10 @@
+# Motivos legales para ver o exportar un DNI completo (specs/023).
+# PENDIENTE de validar por quien lleva la protección de datos antes de usarlo en producción.
+# Un cambio en la lista es una versión nueva del fichero: cada consulta guarda la versión con la que se hizo.
+version: motivos-dni.v1
+motivos:
+  - { codigo: INSPECCION_SANITARIA, texto: Requerimiento de la inspección o autoridad sanitaria }
+  - { codigo: JUDICIAL_POLICIAL, texto: Requerimiento judicial o policial }
+  - { codigo: ACCESO_TITULAR, texto: Solicitud de acceso o rectificación de la propia persona titular del dato }
+  - { codigo: ALERTA_SANITARIA, texto: Alerta sanitaria o retirada urgente de un lote }
+  - { codigo: OTRA_OBLIGACION, texto: Otra obligación legal, exige_explicacion: true }

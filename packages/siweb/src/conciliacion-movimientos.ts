@@ -24,6 +24,7 @@ import {
   conciliarMovimientos,
   exigirMotivoCompatible,
   type MovimientoSiweb,
+  taparDnis,
 } from '@mmx/domain';
 import {
   DomainError,
@@ -318,6 +319,8 @@ export async function listarMovimientos(
     db,
     filas.map((f) => f.m.id),
   );
+  // La nota la escribe el personal: sale sin los DNI que lleve (specs/023).
+  const sinDni = (j: Justificacion | undefined) => (j ? { ...j, nota: j.nota && taparDnis(j.nota) } : null);
   return filas
     .filter((f) => (o.estado === 'sin_justificar') === !vigentes.has(f.m.id))
     .map(({ m, nombre }) => ({
@@ -330,7 +333,7 @@ export async function listarMovimientos(
       unidades: m.quantity,
       motivoSiweb: m.reason,
       referencia: m.referenceNumber ?? m.referenceId,
-      justificacion: vigentes.get(m.id) ?? null,
+      justificacion: sinDni(vigentes.get(m.id)),
     }));
 }
 

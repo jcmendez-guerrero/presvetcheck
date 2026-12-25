@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import multipart from '@fastify/multipart';
+import { taparDnis } from '@mmx/domain';
 import { MAX_PAGINAS_DOCUMENTO } from '@mmx/shared';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
@@ -17,6 +18,7 @@ import { registrarAuth, type OpcionesAuth } from './plugins/auth';
 import { registrarErrores } from './plugins/errores';
 import { rutasAdmin } from './rutas/admin';
 import { rutasAsistente } from './rutas/asistente';
+import { rutasConsultaDni } from './rutas/consulta-dni';
 import { rutasContactos } from './rutas/contactos';
 import { rutasMedicamentos } from './rutas/medicamentos';
 import { rutasMovil } from './rutas/movil';
@@ -54,20 +56,32 @@ export const REDACCION = [
   '*.propietario',
   '*.titular',
   '*.contactoTutor',
+  '*.retira',
+  '*.referencia',
+  '*.destinatario',
+  '*.explicacion',
 ];
+
+/** Opciones del log. Además de las claves redactadas, ninguna línea sale con un DNI o NIE (tampoco en la dirección). */
+const opcionesLog = (level: string) => ({
+  level,
+  redact: { paths: REDACCION, censor: '[redactado]' },
+  hooks: { streamWrite: taparDnis },
+});
 
 export interface BuildAppOptions {
   deps: AppDeps;
   auth?: Pick<OpcionesAuth, 'verificar'>;
-  logger?: boolean;
+  /** `false` lo apaga; un destino lo enciende también en pruebas. */
+  logger?: false | { write(linea: string): void };
 }
 
 export async function buildApp({ deps, auth, logger }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
     logger:
-      logger === false || deps.config.NODE_ENV === 'test'
+      logger === false || (!logger && deps.config.NODE_ENV === 'test')
         ? false
-        : { level: deps.config.LOG_LEVEL, redact: { paths: REDACCION, censor: '[redactado]' } },
+        : { ...opcionesLog(deps.config.LOG_LEVEL), ...(logger && { stream: logger }) },
     genReqId: () => crypto.randomUUID(),
     requestIdHeader: 'x-request-id',
     bodyLimit: 2 * 1024 * 1024,
@@ -104,6 +118,7 @@ export async function buildApp({ deps, auth, logger }: BuildAppOptions): Promise
   await rutasMedicamentos(app, deps);
   await rutasOperativa(app, deps);
   await rutasRegistros(app, deps);
+  await rutasConsultaDni(app, deps);
   await rutasRetiradas(app, deps);
   await rutasContactos(app, deps);
   await rutasTrazabilidad(app, deps);
