@@ -19,13 +19,13 @@ import {
   siwebVariantMap,
   type DbHandle,
 } from '@mmx/db';
-import { createTestDb } from '@mmx/db/testing';
+import { conRolApp, createTestDb } from '@mmx/db/testing';
 import { SiwebClient } from '../src/client';
 import { OutboxService } from '../src/outbox';
 import {
   conciliarMovimientosDia,
   dispensacionesDevolucion,
-  justificarMovimiento,
+  justificarMovimiento as justificar,
   listarMovimientos,
 } from '../src/conciliacion-movimientos';
 
@@ -37,6 +37,8 @@ const AHORA = new Date('2026-11-04T20:00:00Z');
 const CORTE = '2026-11-01';
 
 let h: DbHandle;
+/** Siempre con los permisos de producción (specs/029). */
+const justificarMovimiento: typeof justificar = (...a) => conRolApp(h, () => justificar(...a));
 let lineaId = '';
 let dispId = '';
 let clave = '';

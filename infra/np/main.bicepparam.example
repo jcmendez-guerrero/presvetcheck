@@ -21,6 +21,8 @@ param escrituraContactos = bool(readEnvironmentVariable('ESCRITURA_CONTACTOS', '
 param importFixApply = bool(readEnvironmentVariable('IMPORT_FIX_APPLY', 'false'))
 
 param sufijo = '<proyecto>-<entorno>'
+// Dominios propios ya enlazados a la app; [] solo si aún no hay ninguno (con [] se borran los que tenga).
+param dominios = [{ nombre: '<app>.<dominio>', certificado: '<certificado-gestionado-del-entorno>' }]
 param identidadAppNombre = '<identidad-app>'
 param identidadMigrNombre = '<identidad-migraciones>'
 param docIntelNombre = '<document-intelligence>'

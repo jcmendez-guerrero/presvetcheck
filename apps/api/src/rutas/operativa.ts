@@ -44,6 +44,8 @@ import {
   ListarRecepcionesQuery,
 } from '../schemas';
 import { ConciliacionService } from '../servicios/conciliacion';
+import { asegurarPedido } from '../servicios/pedidos';
+import { PendientesService } from '../servicios/pendientes';
 import { DispensacionesService } from '../servicios/dispensaciones';
 import { RecetasService } from '../servicios/recetas';
 import { RecepcionesService } from '../servicios/recepciones';
@@ -374,6 +376,11 @@ export async function rutasOperativa(app: App, d: AppDeps) {
     { preHandler: pre, schema: { tags: ['pedidos'], body: PedidoDto } },
     async (req, reply) => {
       const c = ctx(req);
+      const { recetaLineaId, ...pedido } = req.body;
+      if (recetaLineaId) {
+        const r = await d.db.transaction((tx) => asegurarPedido(tx, d, recetaLineaId, pedido, c));
+        return reply.status(r.creado ? 201 : 200).send(r);
+      }
       const row = await d.db.transaction(async (tx) => {
         const [p] = await tx
           .insert(pedidoPendiente)
@@ -382,7 +389,6 @@ export async function rutasOperativa(app: App, d: AppDeps) {
             nregistro: req.body.nregistro,
             unidades: req.body.unidades,
             motivo: req.body.motivo,
-            recetaLineaId: req.body.recetaLineaId,
             contactoTutorEnc: d.cipher.encrypt(req.body.contactoTutor),
             creadoPor: c.usuario.id,
           })
@@ -426,6 +432,19 @@ export async function rutasOperativa(app: App, d: AppDeps) {
       );
       return { id: p.id, estado: p.estado };
     },
+  );
+
+  app.post(
+    '/api/recetas/:id/lineas/:orden/dejar-de-esperar',
+    {
+      preHandler: pre,
+      schema: {
+        tags: ['pedidos'],
+        summary: 'El medicamento ya no se espera: sale de la lista y se cancela su pedido',
+        params: z.object({ id: z.uuid(), orden: z.coerce.number().int().positive() }),
+      },
+    },
+    async (req) => new PendientesService(d).dejarDeEsperar(req.params.id, req.params.orden, ctx(req)),
   );
 
   // ── Envíos a Siweb360 en revisión (specs/011): cualquier usuario puede cerrarlos ────────────

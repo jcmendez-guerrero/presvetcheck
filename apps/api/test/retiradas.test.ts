@@ -19,6 +19,7 @@ import {
 import { RegistrosService, generarReporteSemanal, tablaPsicotropos } from '@mmx/reports';
 import { RetiradasService } from '../src/servicios/retiradas';
 import { OutboxService, SiwebClient, conciliarMovimientosDia } from '@mmx/siweb';
+import { conRolApp } from '@mmx/db/testing';
 import { api, entorno, type Entorno } from './entorno';
 
 /** Retiradas con albarán (specs/018): rutas, roles, validación, numeración, anulación y escritura en Siweb360. */
@@ -849,10 +850,12 @@ describe('retiradas: un movimiento para varias líneas y vuelta al stock en part
       });
     const justificar = async (id: number, body: Record<string, unknown>) =>
       (
-        await api(e.app, 'dev-empleado', 'POST', `/api/movimientos-siweb/${id}/justificar`, {
-          nota: 'Comprobado en Siweb360',
-          ...body,
-        })
+        await conRolApp(e.h, () =>
+          api(e.app, 'dev-empleado', 'POST', `/api/movimientos-siweb/${id}/justificar`, {
+            nota: 'Comprobado en Siweb360',
+            ...body,
+          }),
+        )
       ).status;
     const vincular = (id: number, ids: string[]) =>
       justificar(id, { tipo: 'VINCULO_RETIRADA', retiradaLineaIds: ids });
