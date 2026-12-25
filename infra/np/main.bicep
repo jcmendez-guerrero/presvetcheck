@@ -17,6 +17,8 @@ param inicioPresupuesto string
 param correosAlertas array
 @description('Sufijo de los recursos nuevos: azu-<tipo>-<sufijo>-01.')
 param sufijo string
+@description('Dominios propios de la app: [{ nombre, certificado }], con el nombre del certificado gestionado del entorno. Sin valor por defecto a propósito: omitirlos los borra de la app.')
+param dominios array
 
 // Existentes (sin valores por defecto: se pasan desde main.bicepparam)
 param identidadAppNombre string
@@ -280,7 +282,13 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = if (crearApps) {
     workloadProfileName: 'Consumption'
     configuration: {
       activeRevisionsMode: 'Single'
-      ingress: { external: true, targetPort: 8080, transport: 'auto', allowInsecure: false }
+      ingress: {
+        external: true
+        targetPort: 8080
+        transport: 'auto'
+        allowInsecure: false
+        customDomains: [for d in dominios: { name: d.nombre, bindingType: 'SniEnabled', certificateId: '${cae.id}/managedCertificates/${d.certificado}' }]
+      }
       registries: [{ server: acrServidor, identity: idApp.id }]
       secrets: [{ name: 'entra-client-secret', keyVaultUrl: '${kvUri}secrets/${nombreSecretoEntra}', identity: idApp.id }]
     }

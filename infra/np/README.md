@@ -34,6 +34,10 @@ CREAR_APPS=true IMAGEN=<servidor-acr>/mmx-recetas:<sha> ENTRA_CLIENT_ID=<appId> 
   az deployment group create -g <grupo> -n presvetcheck-apps -f infra/np/main.bicep -p infra/np/main.bicepparam
 ```
 
+Al repetir la fase 2 (por ejemplo, para crear un job nuevo), la plantilla sustituye la configuración de la app: pasa los
+valores que ya están activos (`ESCRITURA_STOCK`, `FECHA_CORTE_ENTRADAS`, `ESCRITURA_CONTACTOS`, `dominios`…), porque los
+que falten vuelven a su valor por defecto. Revisa antes el resultado de `az deployment group what-if` con los mismos argumentos.
+
 ## Despliegue continuo (CI, job `dev`)
 
 Cada push a `main` importa la imagen de GHCR al ACR como `mmx-recetas:<sha>`, lanza `azu-caj-db-migrate-np`, espera
