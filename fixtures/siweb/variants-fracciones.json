@@ -1,73 +1,73 @@
 {
- "success": true,
- "data": [
-  {
-   "id": 9101,
-   "product_id": 5001,
-   "sku": "PRUEBA-0101-CN599970.06",
-   "name": "FRACCIOVET 15 MG CN599970.06",
-   "attributes": {},
-   "product_name": "FRACCIOVET 15 MG 30 COMPRIMIDOS CN599970.06",
-   "product_code": "FRACCIOVET-15"
-  },
-  {
-   "id": 9102,
-   "product_id": 5001,
-   "sku": "PRUEBA-0101-CN599970.06-V1",
-   "name": "FRACCIOVET 15 MG CN599970.06 - Fraccionada Comprimido",
-   "attributes": {
-    "variant": "Fraccionada Comprimido"
-   },
-   "product_name": "FRACCIOVET 15 MG 30 COMPRIMIDOS CN599970.06",
-   "product_code": "FRACCIOVET-15"
-  },
-  {
-   "id": 9103,
-   "product_id": 5001,
-   "sku": "PRUEBA-0101-CN599970.06-V2",
-   "name": "FRACCIOVET 15 MG CN599970.06 - Fraccionada Blister 10 comprimidos",
-   "attributes": {
-    "variant": "Fraccionada Blister 10 comprimidos"
-   },
-   "product_name": "FRACCIOVET 15 MG 30 COMPRIMIDOS CN599970.06",
-   "product_code": "FRACCIOVET-15"
-  },
-  {
-   "id": 9111,
-   "product_id": 5002,
-   "sku": "PRUEBA-0102-CN599979.9",
-   "name": "FRACCIOVET 6 MG 30 COMPRIMIDOS CN599979.9",
-   "attributes": {},
-   "product_name": "FRACCIOVET 6 MG 30 COMPRIMIDOS CN599979.9",
-   "product_code": "FRACCIOVET-6"
-  },
-  {
-   "id": 9112,
-   "product_id": 5002,
-   "sku": "PRUEBA-0102-CN599979.9-V1",
-   "name": "FRACCIOVET 6 MG CN599979.9 suelto",
-   "attributes": {
-    "variant": "Suelto"
-   },
-   "product_name": "FRACCIOVET 6 MG 30 COMPRIMIDOS CN599979.9",
-   "product_code": "FRACCIOVET-6"
-  },
-  {
-   "id": 9113,
-   "product_id": 5002,
-   "sku": "PRUEBA-0102-CN599979.9-V2",
-   "name": "FRACCIOVET 6 MG 30 COMPRIMIDOS CN599979.9 - Fraccionada 1 blister 10 comprimdos",
-   "attributes": {
-    "variant": "Fraccionada 1 blister 10 comprimdos"
-   },
-   "product_name": "FRACCIOVET 6 MG 30 COMPRIMIDOS CN599979.9",
-   "product_code": "FRACCIOVET-6"
+  "success": true,
+  "data": [
+    {
+      "id": 9101,
+      "product_id": 5001,
+      "sku": "PRUEBA-0101-CN599970.06",
+      "name": "FRACCIOVET 15 MG CN599970.06",
+      "attributes": {},
+      "product_name": "FRACCIOVET 15 MG 30 COMPRIMIDOS CN599970.06",
+      "product_code": "FRACCIOVET-15"
+    },
+    {
+      "id": 9102,
+      "product_id": 5001,
+      "sku": "PRUEBA-0101-CN599970.06-V1",
+      "name": "FRACCIOVET 15 MG CN599970.06 - Fraccionada Comprimido",
+      "attributes": {
+        "variant": "Fraccionada Comprimido"
+      },
+      "product_name": "FRACCIOVET 15 MG 30 COMPRIMIDOS CN599970.06",
+      "product_code": "FRACCIOVET-15"
+    },
+    {
+      "id": 9103,
+      "product_id": 5001,
+      "sku": "PRUEBA-0101-CN599970.06-V2",
+      "name": "FRACCIOVET 15 MG CN599970.06 - Fraccionada Blister 10 comprimidos",
+      "attributes": {
+        "variant": "Fraccionada Blister 10 comprimidos"
+      },
+      "product_name": "FRACCIOVET 15 MG 30 COMPRIMIDOS CN599970.06",
+      "product_code": "FRACCIOVET-15"
+    },
+    {
+      "id": 9111,
+      "product_id": 5002,
+      "sku": "PRUEBA-0102-CN599979.9",
+      "name": "FRACCIOVET 6 MG 30 COMPRIMIDOS CN599979.9",
+      "attributes": {},
+      "product_name": "FRACCIOVET 6 MG 30 COMPRIMIDOS CN599979.9",
+      "product_code": "FRACCIOVET-6"
+    },
+    {
+      "id": 9112,
+      "product_id": 5002,
+      "sku": "PRUEBA-0102-CN599979.9-V1",
+      "name": "FRACCIOVET 6 MG CN599979.9 suelto",
+      "attributes": {
+        "variant": "Suelto"
+      },
+      "product_name": "FRACCIOVET 6 MG 30 COMPRIMIDOS CN599979.9",
+      "product_code": "FRACCIOVET-6"
+    },
+    {
+      "id": 9113,
+      "product_id": 5002,
+      "sku": "PRUEBA-0102-CN599979.9-V2",
+      "name": "FRACCIOVET 6 MG 30 COMPRIMIDOS CN599979.9 - Fraccionada 1 blister 10 comprimdos",
+      "attributes": {
+        "variant": "Fraccionada 1 blister 10 comprimdos"
+      },
+      "product_name": "FRACCIOVET 6 MG 30 COMPRIMIDOS CN599979.9",
+      "product_code": "FRACCIOVET-6"
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 200,
+    "total": 6,
+    "pages": 1
   }
- ],
- "pagination": {
-  "page": 1,
-  "limit": 200,
-  "total": 6,
-  "pages": 1
- }
 }
