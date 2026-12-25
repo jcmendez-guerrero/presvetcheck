@@ -15,6 +15,7 @@ import {
   distribuidor,
   maskDni,
   plataformaRecetaElectronica,
+  oposicionDato,
   propietario,
   receta,
   recepcion,
@@ -71,7 +72,7 @@ const ESTADOS_CON_ENTRADA = ['FINALIZADA', 'SINCRONIZADA', 'ERROR_SINCRONIZACION
 export { rangoMadrid };
 
 /** Datos del titular tal como están guardados en la receta (cifrados), sin descifrarlos. */
-function titularCifrado(conf: unknown) {
+export function titularCifrado(conf: unknown) {
   const c = conf as { _cifrado?: boolean; titular?: Record<string, string | null> } | null;
   return c?._cifrado ? (c.titular ?? null) : null;
 }
@@ -202,6 +203,13 @@ const MOVIMIENTOS_CONSERVADOS = sql`
   from siweb_movimiento m left join cimavet_presentacion p on p.cn = m.cn
   where m.cn is not null and m.quantity <> 0 and exists (
     select 1 from movimiento_justificacion j where j.movimiento_id = m.id and j.tipo = 'MOTIVO')`;
+
+/** Alguno de esos datos es de quien se opone a las estadísticas (specs/026, FR-033). Solo para el panel, nunca en registros. */
+export const opuesta = (datos: AnyPgColumn[], personaId?: string) => sql<boolean>`exists (
+  select 1 from ${oposicionDato} where ${oposicionDato.datoId} in (${sql.join(datos, sql`, `)})
+    ${personaId ? sql`and ${oposicionDato.personaId} = ${personaId}` : sql``})`;
+const propiaNoOpuesta = sql`not ${opuesta([dispensacion.propietarioId, dispensacion.recetaId])}`;
+const importadaNoOpuesta = sql`not ${opuesta([salidaImportada.id])}`;
 
 /** El 7.º dígito es de control: el medicamento lo identifican los seis primeros. */
 const cn6 = (columna: AnyPgColumn) => sql<string>`left(trim(${columna}), 6)`;
@@ -778,6 +786,7 @@ export class RegistrosService {
             gte(fechaRegistro, ini.toISOString()),
             lt(fechaRegistro, fin.toISOString()),
             dispensacionVigente,
+            propiaNoOpuesta,
           ),
         ),
       this.d.db
@@ -800,6 +809,7 @@ export class RegistrosService {
             gte(salidaImportada.fecha, desde),
             lte(salidaImportada.fecha, hasta),
             sql`${importacion.anuladaAt} is null`,
+            importadaNoOpuesta,
           ),
         ),
       this.d.db
@@ -876,6 +886,7 @@ export class RegistrosService {
             gte(fechaRegistro, ini.toISOString()),
             lt(fechaRegistro, fin.toISOString()),
             dispensacionVigente,
+            propiaNoOpuesta,
           ),
         )
         .groupBy(dispensacion.cn, dispensacion.nombreFarmaco),
@@ -893,6 +904,7 @@ export class RegistrosService {
             gte(salidaImportada.fecha, desde),
             lte(salidaImportada.fecha, hasta),
             sql`${importacion.anuladaAt} is null`,
+            importadaNoOpuesta,
           ),
         )
         .groupBy(salidaImportada.cn, salidaImportada.nombreFarmaco),
@@ -914,6 +926,7 @@ export class RegistrosService {
       gte(fechaRegistro, ini.toISOString()),
       lt(fechaRegistro, fin.toISOString()),
       dispensacionVigente,
+      propiaNoOpuesta,
     );
     const [propias, titulares, importadas, veterinarios] = await Promise.all([
       this.d.db
@@ -970,6 +983,7 @@ export class RegistrosService {
             gte(salidaImportada.fecha, desde),
             lte(salidaImportada.fecha, hasta),
             sql`${importacion.anuladaAt} is null`,
+            importadaNoOpuesta,
           ),
         ),
       // Se repiten en casi todas las salidas: se leen una vez y se enlazan aquí, no con un join por fila (SC-005).

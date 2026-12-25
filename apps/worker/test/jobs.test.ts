@@ -13,6 +13,7 @@ import {
   distribuidor,
   entradaImportada,
   importacion,
+  oposicionDato,
   propietario,
   receta,
   recetaImagen,
@@ -412,6 +413,10 @@ describe('worker', () => {
     // Sin la marca de purga la base de datos no deja borrar ni lo antiguo.
     await expect(h.db.delete(dispensacion).where(eq(dispensacion.id, dv!.id))).rejects.toThrow();
 
+    // Marcas de oposición a las estadísticas (specs/026): se van con el dato que marcan.
+    const [reciente] = await h.db.insert(propietario).values({}).returning();
+    const personaId = p!.id;
+    await h.db.insert(oposicionDato).values([p!, r!, reciente!].map((x) => ({ datoId: x.id, personaId })));
     const res = (await JOBS['retention-sweep']!(ctx, { anios: '1' })) as Record<string, unknown>;
     expect(res).toMatchObject({
       dispensaciones: 1,
@@ -424,6 +429,7 @@ describe('worker', () => {
     expect((await h.db.select().from(entradaImportada)).map((x) => x.fecha)).toEqual(['2026-06-01']);
     expect(await h.db.select().from(receta).where(eq(receta.id, r!.id))).toEqual([]);
     expect(await h.db.select().from(propietario).where(eq(propietario.id, p!.id))).toEqual([]);
+    expect(await h.db.select().from(oposicionDato)).toEqual([{ datoId: reciente!.id, personaId }]);
     expect(await h.db.select().from(dispensacion).where(eq(dispensacion.id, o!.id))).toHaveLength(1);
     expect(await blob.get('recetas', `${r!.id}/pagina-1.png`)).toBeNull();
     // Lo reciente sigue (las dispensaciones de 2026 del beforeAll) y la auditoría registra la purga.

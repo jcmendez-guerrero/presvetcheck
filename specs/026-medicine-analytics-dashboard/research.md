@@ -117,6 +117,16 @@ No queda ningún NEEDS CLARIFICATION. La licencia del fichero del INE está comp
   API responde 404 y el menú no aparece.
 - **Rationale**: la base jurídica está pendiente de confirmar; permite desplegar sin activar el tratamiento.
 
+## R12. Oposición de un cliente (FR-033)
+
+- **Decision**: `oposicion_estadisticas` guarda huellas (HMAC) del DNI y de nombre y teléfono, comparados como en R7. `oposicion_dato` marca los
+  `propietario`, `receta` y `salida_importada` que coinciden: al registrar la oposición y, después, en la transacción que guarda cada dato nuevo.
+- **Rationale**: cada venta crea su propio `propietario`, así que una marca en esa ficha se perdería en la siguiente compra. Descifrar a los
+  titulares en cada consulta llevaba el panel a 3,5 s; con las marcas basta un filtro en la base de datos.
+- **Límites conocidos**: si el cliente usa otro teléfono y no se tiene su DNI, hay que registrarlo también así. No hay lista de personas opuestas,
+  porque no se guarda su nombre. Solo cubre a clientes: de los veterinarios no se muestra nada.
+- **Alternatives considered**: campo en la ficha del cliente (no hay una ficha única); lista con nombres cifrados (guarda más datos).
+
 ## R11. Periodos
 
 - **Decision**: la web calcula los periodos predefinidos y envía `desde` y `hasta`. «Últimos 3 meses» son los dos meses

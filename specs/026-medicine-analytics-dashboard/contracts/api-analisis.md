@@ -66,6 +66,12 @@ Cada `bloque` sale de una sola consulta y admite exactamente sus filtros.
 }
 ```
 
+## Oposición de un cliente (FR-033)
+
+`POST /api/analisis/oposiciones` y `POST /api/analisis/oposiciones/retirar`, con los datos en el cuerpo, nunca en la dirección:
+`{ "nombre": "…", "telefono": "…", "dni": "…" | null }`. La primera responde `{ "entregas": 3 }`, las que dejan de contar; la segunda, 204, o 404 si
+no había oposición. Auditoría: `registrar_oposicion_estadisticas` y `retirar_oposicion_estadisticas`, sin datos de la persona.
+
 ## Errores
 
 | Caso                                                 | Resultado                                         |

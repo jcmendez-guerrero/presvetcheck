@@ -1,15 +1,17 @@
-import { appendAudit } from '@mmx/db';
+import { appendAudit, type DbOrTx } from '@mmx/db';
 import { ahoraIso, hoy } from '@mmx/domain';
 import {
   Actividad,
   ActividadQuery,
   BLOQUES_ANALISIS,
+  ClienteOposicion,
   DescargaAnalisisQuery,
   DomainError,
   Localidades,
   LocalidadesQuery,
   MovimientosAnalisis,
   MovimientosAnalisisQuery,
+  OposicionRegistrada,
   diaMadrid,
   type FiltrosAnalisis,
   type PeriodoAnalisis,
@@ -24,6 +26,8 @@ import {
   fechaEntrada,
   mesesCompletos,
   periodoAnterior,
+  registrarOposicion,
+  retirarOposicion,
   tablaActividad,
   tablaLocalidades,
   tablaMovimientosAnalisis,
@@ -34,7 +38,7 @@ import { enviarFichero, type App } from './comun';
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
-/** Panel de análisis (specs/026): solo totales, sin datos del titular ni de quién receta. TODO(decision D-16) */
+/** Panel de análisis (specs/026): solo totales, sin datos del titular ni de quién receta. */
 export async function rutasAnalisis(app: App, d: AppDeps) {
   const reg = new RegistrosService(d);
   const preHandler = [
@@ -49,6 +53,10 @@ export async function rutasAnalisis(app: App, d: AppDeps) {
       throw new DomainError('VALIDACION', 'La fecha final no puede ser posterior a hoy');
     return [periodoAnterior(q).desde, q.hasta];
   };
+
+  /** Sin datos de la persona: solo su identificador interno. */
+  const auditar = (tx: DbOrTx, actor: string, accion: string, entidadId: string) =>
+    appendAudit(tx, { actor, accion, entidad: 'oposicion_estadisticas', entidadId });
 
   /** Para lo que descifra titulares. Sin la causa si falla: hay datos del titular y no deben llegar a las trazas (FR-019). */
   const conTitulares = async <T>(calcular: () => Promise<T>): Promise<T> => {
@@ -209,6 +217,46 @@ export async function rutasAnalisis(app: App, d: AppDeps) {
         }),
       );
       return enviarFichero(reply, `analisis-${bloque}-${desde}_${hasta}.xlsx`, XLSX, fichero);
+    },
+  );
+
+  app.post(
+    '/api/analisis/oposiciones',
+    {
+      preHandler,
+      schema: {
+        tags: ['analisis'],
+        summary: 'Deja fuera del panel las entregas de un cliente que se opone. Los registros no cambian',
+        body: ClienteOposicion,
+        response: { 200: OposicionRegistrada },
+      },
+    },
+    async (req) =>
+      d.db.transaction(async (tx) => {
+        const { personaId, entregas } = await registrarOposicion(tx, d.cipher, req.body);
+        await auditar(tx, usuario(req).id, 'registrar_oposicion_estadisticas', personaId);
+        return { entregas };
+      }),
+  );
+
+  app.post(
+    '/api/analisis/oposiciones/retirar',
+    {
+      preHandler,
+      schema: {
+        tags: ['analisis'],
+        summary: 'Retira la oposición de un cliente: sus entregas vuelven a contar en el panel',
+        body: ClienteOposicion,
+      },
+    },
+    async (req, reply) => {
+      await d.db.transaction(async (tx) => {
+        const personaId = await retirarOposicion(tx, d.cipher, req.body);
+        if (!personaId)
+          throw new DomainError('NO_ENCONTRADO', 'No hay ninguna oposición registrada con esos datos.');
+        await auditar(tx, usuario(req).id, 'retirar_oposicion_estadisticas', personaId);
+      });
+      return reply.status(204).send();
     },
   );
 }
