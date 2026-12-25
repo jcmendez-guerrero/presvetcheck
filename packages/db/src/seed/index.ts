@@ -5,7 +5,6 @@ import type { Db } from '../client';
 import {
   distribuidor,
   especieIdIndividual,
-  plataformaRecetaElectronica,
   procedimientoAprobado,
   reglaVersion,
   sustitucionExclusion,
@@ -14,17 +13,6 @@ import {
 import { importarMaestras } from './maestras';
 
 export { importarMaestras, DICCIONARIOS } from './maestras';
-
-/**
- * Plataformas de receta electrónica (D-14). `reconocida_mapa = null` (sin verificar) hasta que
- * administración lo contraste con el listado del MAPA. "Prescrivet": verificar grafía exacta.
- */
-export const PLATAFORMAS_SEMILLA = [
-  { id: 'generarecetas', nombre: 'GeneraRecetas', patrones: ['generarecetas'] },
-  { id: 'recetas-vet', nombre: 'recetas.vet', patrones: ['recetas.vet'] },
-  { id: 'prescrivet', nombre: 'Prescrivet', patrones: ['prescrivet', 'prescrivet.es'] },
-  { id: 'recevet', nombre: 'Recevet', patrones: ['recevet'] },
-];
 
 export interface SeedOptions {
   fixturesDir: string;
@@ -42,18 +30,6 @@ export async function seed(db: Db, opts: SeedOptions) {
       opts.rules.bundle.recetaCampos.especies_id_individual.map((especieId) => ({
         especieId,
         obligatorio: true,
-      })),
-    )
-    .onConflictDoNothing();
-
-  await db
-    .insert(plataformaRecetaElectronica)
-    .values(
-      PLATAFORMAS_SEMILLA.map((p) => ({
-        id: p.id,
-        nombre: p.nombre,
-        reconocidaMapa: null,
-        patronesDeteccion: p.patrones,
       })),
     )
     .onConflictDoNothing();
