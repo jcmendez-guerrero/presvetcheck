@@ -510,6 +510,10 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
             { b: 'Descargar' },
             ': cada bloque se guarda en Excel con las mismas cifras. Queda registrado quién lo descarga.',
           ],
+          [
+            { b: 'Clientes que no quieren estar en las estadísticas' },
+            ': si un cliente lo pide, escribe su nombre y teléfono, y su DNI si lo tienes, y pulsa «Registrar oposición». Sus entregas dejan de contar en esta página, también las futuras. Sus recetas y los registros no cambian. Con los mismos datos puedes retirarla.',
+          ],
         ],
       },
     ],

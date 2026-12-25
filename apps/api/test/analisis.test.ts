@@ -6,6 +6,8 @@ import {
   dispensacion,
   distribuidor,
   importacion,
+  oposicionDato,
+  oposicionEstadisticas,
   propietario,
   receta,
   recepcion,
@@ -21,7 +23,7 @@ import {
   type BloqueAnalisis,
 } from '@mmx/shared';
 import { claveLocalidad } from '@mmx/reports';
-import { api, entorno, type Entorno } from './entorno';
+import { api, confirmar, crearReceta, entorno, multipart, recetaCorrecta, type Entorno } from './entorno';
 
 /** Panel de análisis (specs/026). Periodos propios para no mezclarse con la demostración. Todo es inventado. */
 const P = 'desde=2025-06-01&hasta=2025-06-30';
@@ -435,5 +437,150 @@ describe('privacidad (FR-019, SC-003)', () => {
     sinPrivados(f.res.body + JSON.stringify(trazas));
     // Sin él, las salidas no necesitan datos del titular.
     expect((await ver('actividad', ROTO)).status).toBe(200);
+  });
+});
+
+describe('oposición de un cliente (FR-033)', () => {
+  const cliente = (i: number, extra = {}) => ({
+    nombre: `${PRIVADO.nombre} ${i}`,
+    telefono: PRIVADO.movil,
+    ...extra,
+  });
+  const enviar = (cuerpo: object, ruta = '', u: Parameters<typeof api>[1] = 'dev-veterinaria') =>
+    api(E.app, u, 'POST', `/api/analisis/oposiciones${ruta}`, cuerpo);
+  const recetas = async (q = P) => Actividad.parse((await ver('actividad', q)).json).cifras.recetas.actual;
+  const dispensados = async () =>
+    MovimientosAnalisis.parse((await ver('movimientos', P)).json).porMedicamento.reduce(
+      (n, m) => n + m.dispensados,
+      0,
+    );
+
+  it('solo los roles del panel, y con datos que identifiquen', async () => {
+    expect((await enviar(cliente(1), '', null)).status).toBe(401);
+    for (const ruta of ['', '/retirar'])
+      expect((await enviar(cliente(1), ruta, 'dev-empleado')).status).toBe(403);
+    for (const mal of [{ nombre: '--' }, { telefono: '123' }, { nombre: '' }])
+      expect((await enviar(cliente(1, mal))).status).toBe(400);
+    expect((await enviar(cliente(1), '/retirar')).status).toBe(404);
+  });
+
+  it.each([
+    [
+      'con ficha, por nombre y teléfono',
+      cliente(1, { nombre: ` zztitular  1`, telefono: '+34 699 88 77 66' }),
+      2,
+    ],
+    [
+      'con ficha, por DNI',
+      { nombre: 'Otro Nombre', telefono: '600000000', dni: `${PRIVADO.dni}2`.toLowerCase() },
+      2,
+    ],
+    ['solo en la receta', cliente(5), 2],
+    ['importada', cliente(6), 0],
+  ])('%s: deja de contar en todo el panel y vuelve al retirarla', async (_n, datos, envases) => {
+    const [antes, sacados] = [await recetas(), await dispensados()];
+    const registro = (
+      await api(E.app, 'dev-veterinaria', 'GET', '/api/registros/salidas?desde=2025-06-01&hasta=2025-06-30')
+    ).res.body;
+    const r = await enviar(datos);
+    expect(r.json).toEqual({ entregas: 1 });
+    expect(await recetas()).toBe(antes - 1);
+    expect(await dispensados()).toBe(sacados - envases);
+    // Los registros oficiales no cambian.
+    expect(
+      (await api(E.app, 'dev-veterinaria', 'GET', '/api/registros/salidas?desde=2025-06-01&hasta=2025-06-30'))
+        .res.body,
+    ).toBe(registro);
+    expect((await enviar(datos, '/retirar')).status).toBe(204);
+    expect(await recetas()).toBe(antes);
+    expect(await dispensados()).toBe(sacados);
+    expect(await E.deps.db.select().from(oposicionDato)).toEqual([]);
+  });
+
+  it('también cuenta para el mínimo de las localidades', async () => {
+    await enviar(cliente(11));
+    const l = Localidades.parse((await ver('localidades', GRANDE)).json);
+    expect(l.opciones).toEqual({ clientes: [], centros: [] });
+    await enviar(cliente(11), '/retirar');
+    expect(Localidades.parse((await ver('localidades', GRANDE)).json).opciones.clientes).toHaveLength(1);
+  });
+
+  it('lo que se guarda después tampoco cuenta: venta, receta corregida, registro completado e importación', async () => {
+    const nuevo = { nombre: 'Persona Futura', telefono: '611222333', dni: '12345678Z' };
+    const { nombre, telefono, dni } = nuevo;
+    const { db } = E.deps;
+    const marcas = async () => (await db.select().from(oposicionDato)).map((o) => o.datoId).sort();
+    expect((await enviar(nuevo)).json).toEqual({ entregas: 0 });
+
+    const venta = await api(E.app, 'dev-empleado', 'POST', '/api/dispensaciones', {
+      conReceta: false,
+      canal: 'online',
+      cn: '570025',
+      envases: [
+        {
+          lote: 'ADQ-1',
+          caducidad: '2027-03-31',
+          unidades: 1,
+          metodoCaptura: 'camara',
+          cnEscaneado: '570025',
+        },
+      ],
+      propietario: { nombre, movil: telefono, direccion: 'Calle 1', dni },
+      referenciaPedido: 'WEB-OPO',
+      especie: 'Perro',
+    });
+    expect(venta.status).toBe(201);
+    const [d] = await db.select().from(dispensacion).where(eq(dispensacion.id, venta.json.dispensaciones[0]));
+    expect(await marcas()).toEqual([d!.propietarioId]);
+
+    // Al corregir el titular, la receta entra o sale.
+    const id = await crearReceta(E.app);
+    const titular = { nombre, telefono, direccion: null, dni: null };
+    const otro = { ...titular, nombre: 'Otra Persona' };
+    const correcta = recetaCorrecta();
+    await confirmar(E.app, id, (r) => ({ ...correcta(r), titular }));
+    expect(await marcas()).toEqual([d!.propietarioId, id].sort());
+    const datos = await confirmar(E.app, id, (r) => ({ ...correcta(r), titular: otro })).then(
+      async () => (await api(E.app, 'dev-empleado', 'GET', `/api/recetas/${id}`)).json.confirmacion,
+    );
+    expect(await marcas()).toEqual([d!.propietarioId]);
+    const completada = await api(E.app, 'dev-empleado', 'PUT', `/api/recetas/${id}/registro`, {
+      ...datos,
+      titular,
+    });
+    expect(completada.status).toBe(200);
+    expect(await marcas()).toEqual([d!.propietarioId, id].sort());
+
+    const csv =
+      'FECHA;TIPO DE SALIDA;NOMBRE DEL FÁRMACO;CÓDIGO NACIONAL;LOTE;UNIDADES DISPENSADAS;PROPIETARIO;MOVIL;DNI\r\n' +
+      `05/02/2025;Con receta;CLAVUBAY 400 MG/100 MG;570016;OPO-1;1;Otra Persona;${telefono};\r\n` +
+      `05/02/2025;Con receta;CLAVUBAY 400 MG/100 MG;570016;OPO-2;1;${nombre};${telefono};\r\n`;
+    const m = multipart({ tipo: 'salidas' }, [
+      { nombre: 'oposicion.csv', mime: 'text/csv', bytes: Buffer.from(csv) },
+    ]);
+    const imp = await E.app.inject({
+      method: 'POST',
+      url: '/api/importaciones',
+      headers: { ...m.headers, 'x-dev-user': 'dev-veterinaria' },
+      payload: m.payload,
+    });
+    expect(imp.statusCode, imp.body).toBeLessThan(300);
+    const [fila] = await db.select().from(salidaImportada).where(eq(salidaImportada.lote, 'OPO-2'));
+    expect(await marcas()).toEqual([d!.propietarioId, id, fila!.id].sort());
+    await enviar(nuevo, '/retirar');
+    expect(await marcas()).toEqual([]);
+  });
+
+  it('no guarda ni registra datos legibles', async () => {
+    const r = await enviar(cliente(1, { dni: `${PRIVADO.dni}1` }));
+    sinPrivados(r.res.body);
+    sinPrivados(JSON.stringify(await E.deps.db.select().from(oposicionEstadisticas)));
+    const eventos = await E.deps.db
+      .select()
+      .from(auditEvent)
+      .where(eq(auditEvent.entidad, 'oposicion_estadisticas'));
+    expect(eventos.length).toBeGreaterThan(0);
+    sinPrivados(JSON.stringify(eventos));
+    await enviar(cliente(1), '/retirar');
   });
 });

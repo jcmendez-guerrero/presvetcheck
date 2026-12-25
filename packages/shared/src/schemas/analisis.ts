@@ -214,3 +214,19 @@ export const Localidades = z.strictObject({
   opciones: z.strictObject({ clientes: z.array(opcion), centros: z.array(opcion) }),
 });
 export type Localidades = z.infer<typeof Localidades>;
+
+/** Cliente que se opone a las estadísticas, o que retira su oposición (FR-033). */
+export const ClienteOposicion = z.strictObject({
+  nombre: z.string().trim().regex(/\p{L}/u, 'Escribe el nombre').max(200),
+  telefono: z
+    .string()
+    .max(30)
+    .refine((t) => t.replace(/\D/g, '').length >= 9, 'Escribe un teléfono de 9 cifras'),
+  dni: z.string().trim().max(20).nullable().default(null),
+});
+export type ClienteOposicion = z.infer<typeof ClienteOposicion>;
+export const OposicionRegistrada = z.strictObject({
+  /** Entregas de esa persona que dejan de contar. */
+  entregas: entero,
+});
+export type OposicionRegistrada = z.infer<typeof OposicionRegistrada>;

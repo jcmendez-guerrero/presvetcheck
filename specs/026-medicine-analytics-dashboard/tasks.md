@@ -214,7 +214,7 @@ Validación:           T075, T076 y T077 a la vez; T074 no depende de ellas
 1. **MVP**: fases 1–3. Validar el cuadre con el registro (T011) antes de seguir: si no cuadra, nada de lo demás sirve.
 2. **Ampliar**: US3 y US5; cada una es entregable.
 3. **Localidades** al final, US4 y después US2, con su prueba de privacidad (T044) escrita antes que la consulta.
-4. Desplegar siempre con el interruptor apagado hasta resolver D-16.
+4. Desplegar siempre con el interruptor apagado hasta resolver D-16 (resuelta el 2026-12-25).
 
 ## Phase 9: Convergence
 
@@ -274,7 +274,7 @@ localidad, 0,8 s como máximo); 138 de navegador.
 Sin código. `ANALYTICS_DASHBOARD` sigue en `disabled` hasta terminarlas. Anotar cada resultado en
 specs/026-medicine-analytics-dashboard/quickstart.md, sin datos personales ni nombres internos.
 
-- [ ] T074 Obtener de la persona responsable de protección de datos la confirmación de D-16: base jurídica, alta en el RAT y aviso a los clientes; cerrar DUDA-31 en docs/dudas.md y D-16 en SPEC.md per FR-002
+- [x] T074 Obtener de la persona responsable de protección de datos la confirmación de D-16: base jurídica, alta en el RAT y aviso a los clientes; cerrar DUDA-31 en docs/dudas.md y D-16 en SPEC.md per FR-002
 - [ ] T075 [P] Medir en el entorno de pruebas, con datos inventados, la vista «último año» sin filtro y con localidad: menos de 3 s en el 95 %; anotarlo en specs/026-medicine-analytics-dashboard/quickstart.md per SC-005
 - [ ] T076 [P] Recorrer el panel con un lector de pantalla real y anotar el resultado en specs/026-medicine-analytics-dashboard/quickstart.md per SC-007
 - [ ] T077 [P] Hacer la sesión con personas (menos de 30 segundos para los cinco más recetados; 4 de 5 explican la diferencia) y anotarla, sin nombres, en specs/026-medicine-analytics-dashboard/quickstart.md per SC-001, SC-006
@@ -291,3 +291,13 @@ Resultado de la revisión de simplicidad y riesgo (ponytail-review).
 - [x] T083 Contar recetas distintas con una sola función en packages/reports/src/analisis.ts y localidades.ts per plan: agregación pura (unrequested)
 - [x] T084 Calcular los porcentajes de la pantalla con una sola función en apps/web/src/lib/analisis.ts y apps/web/src/paginas/analisis.tsx per FR-010 (unrequested)
 - [x] T085 No exportar lo que solo usa su fichero en packages/shared/src/schemas/analisis.ts, packages/reports/src/analisis.ts y localidades.ts per plan: agregación pura (unrequested)
+
+## Phase 17: Derecho de oposición
+
+T074 confirmada el 2026-12-25. T075 a T077 siguen pendientes.
+
+- [x] T086 Crear `oposicion_estadisticas` y `oposicion_dato` en packages/db/migrations/0031_oposicion_estadisticas.sql y packages/db/src/schema/recetas.ts per FR-033
+- [x] T087 Registrar, retirar y marcar en packages/reports/src/oposiciones.ts, y excluir en packages/reports/src/datos.ts, con sus casos en packages/reports/test/registros.int.test.ts per FR-033, SC-005
+- [x] T088 Marcar lo nuevo al guardarlo en apps/api/src/servicios/dispensaciones.ts, recetas.ts e importaciones.ts, con sus casos en apps/api/test/analisis.test.ts per FR-033
+- [x] T089 Rutas en apps/api/src/rutas/analisis.ts y formulario en apps/web/src/paginas/analisis.tsx, con sus casos en apps/web/e2e/analisis.spec.ts per FR-033
+- [x] T090 Cerrar D-16 y DUDA-31 y activar el panel en infra/np/main.bicep per FR-002

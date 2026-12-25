@@ -488,7 +488,7 @@ Job semanal (lunes 07:00 `Europe/Madrid`) y bajo demanda, en XLSX y CSV, guardad
 3. **Sustituciones** (estado, tiempos, autorizador).
 4. **Recetas no conformes** y motivos, y **dispensaciones forzadas** (defecto, motivo, empleado, estado de revisión del garante).
 5. **Caducidades próximas** (≤ 90 días) desde los lotes de Siweb360.
-    - **Registro de psicótropos** (entradas, salidas y saldo por medicamento y lote).
+   - **Registro de psicótropos** (entradas, salidas y saldo por medicamento y lote).
 6. **Discrepancias** de sincronización (outbox con error o en reconciliación).
 7. **Precios de coste de la semana** (si hay precios de compra registrados), con variación respecto al coste anterior.
 
@@ -561,10 +561,10 @@ La API no expone un campo CN. Tabla `siweb_variant_map (cn, variant_id, product_
 1. Tabla `siweb_variant_map` ya verificada → usar.
 2. `GET inventory/variants?search=CN{cn}` → filtrar resultados cuyo SKU **o** nombre cumplan el patrón con ese CN exacto. Uno → mapeo automático (`auto_sku`) que se guarda sin confirmación. Varios → el empleado elige.
 3. Si no hay coincidencia por CN: búsqueda por nombre del medicamento (CIMAVet) y laboratorio → hasta 5 candidatos ordenados por similitud. La UI dice claramente **"No se ha encontrado este medicamento por código nacional en Siweb360"** y ofrece:
-  a) **Elegir uno de los candidatos**,
-  b) **Introducir el SKU** del producto en Siweb360 (se valida que exista con `search`), o
-  c) **Marcar "Hay que crearlo en Siweb360"**.
-  En a) y b) se guarda el mapeo (`manual`) y, si el SKU o el nombre no siguen la convención, se pregunta: "¿Actualizar el SKU y el nombre en Siweb360?" mostrando la propuesta.
+   a) **Elegir uno de los candidatos**,
+   b) **Introducir el SKU** del producto en Siweb360 (se valida que exista con `search`), o
+   c) **Marcar "Hay que crearlo en Siweb360"**.
+   En a) y b) se guarda el mapeo (`manual`) y, si el SKU o el nombre no siguen la convención, se pregunta: "¿Actualizar el SKU y el nombre en Siweb360?" mostrando la propuesta.
 4. Un CN puede tener varias variantes (p. ej. duplicados): se admiten y se agregan para stock.
 
 **Alta y edición de productos — limitación de la API:** la documentación de Inventario indica que _el alta y edición de productos, variantes y almacenes se hace desde la aplicación_; la API pública no lo permite. Por tanto:
@@ -596,7 +596,7 @@ Lectura en vivo al evaluar una línea (no se cachea stock más de 60 s). Si Siwe
   - **Corte operativo:** desde la fecha de puesta en marcha, el personal deja de dar entradas manuales de
     medicamentos en Siweb360 (si no, se duplican). La app muestra la fecha de corte en la pantalla de recepción y
     **concilia cada noche todos los movimientos de medicamentos de Siweb360** desde esa fecha (`GET
-    inventory/movements`, specs/011, ADR-18): las entradas con la marca `MMX-REC-` en `notes` y las ventas con
+inventory/movements`, specs/011, ADR-18): las entradas con la marca `MMX-REC-` en `notes` y las ventas con
     ticket conciliado se vinculan solas; el resto va a la bandeja «Movimientos sin justificar» y al reporte semanal,
     donde una persona lo vincula o lo justifica con un motivo. Las salidas justificadas van al registro de bajas.
   - Productos que no son medicamento (accesorios, alimentación) siguen entrando como hasta ahora en Siweb360, salvo que se registren en la app como `tipo = producto`: entonces la app da la entrada y no hay que repetirla a mano. Si a su producto le falta el código de barras, se añade por el outbox (`siweb_anadir_codigo_barras`, `SIWEB_PRODUCT_DATA_WRITE`) o queda como tarea manual (specs/019, ADR-20).
@@ -617,7 +617,7 @@ retirada se anula, la entrada dada a mano después se vincula a la misma línea 
 - Tabla `outbox` con `operation`, `payload`, `idempotency_key` (`MMX-{entidad}-{id}-{n}`), `status ∈ {pending, sent, failed, needs_reconciliation, needs_supplier, resolved_manually, superseded}`, intentos y último error.
 - La clave de idempotencia viaja en `notes` del ajuste. Ante un **timeout o respuesta ambigua** la operación pasa a
   `needs_reconciliation` y **nunca se reintenta sola**. El dispatcher la busca en el historial de movimientos (`GET
-  inventory/movements`, igualdad exacta de `notes`) a los 10 minutos y cada 15 durante 24 h: si aparece una vez se da
+inventory/movements`, igualdad exacta de `notes`) a los 10 minutos y cada 15 durante 24 h: si aparece una vez se da
   por enviada (auditado como resolución del sistema); si no aparece o aparece varias veces, queda en la bandeja con
   esa evidencia y el stock actual. Cualquier usuario la cierra («Revisado» o «Resuelto a mano en Siweb360»); reenviar
   o descartar es de administración (specs/011). Errores 4xx deterministas → `failed` con motivo. Una salida de retirada
@@ -664,11 +664,11 @@ Implementaciones:
 
 1. `FakeRecipeExtractor`: devuelve el JSON esperado de `fixtures/recetas/*.expected.json` (tests y desarrollo sin coste).
 2. `AzureRecipeExtractor`:
-    - **Etapa 1:** Document Intelligence `prebuilt-layout` (texto impreso y manuscrito en español, palabras con confianza y polígonos, marcas de estilo manuscrito).
-    - **Etapa 2:** Azure OpenAI (modelo multimodal desplegado en _Data Zone_ UE; nombre de despliegue por configuración) con imagen + texto OCR y **structured outputs** contra el esquema JSON de receta (generado desde zod).
-      Instrucciones: no inventar valores; `null` si no consta; devolver la cita literal de evidencia por campo; detectar presencia de firma manuscrita, sello, código QR/CSV de receta electrónica; separar líneas de medicamento.
-    - Confianza final por campo = combinación de la confianza OCR de las palabras de la evidencia y la autoevaluación del modelo; si la evidencia citada no aparece en el OCR → confianza máxima 0,5.
-    - Prompt versionado en `packages/extraction/prompts/receta.v1.md`; el `prompt_version` y el `model_deployment` se guardan con cada extracción.
+   - **Etapa 1:** Document Intelligence `prebuilt-layout` (texto impreso y manuscrito en español, palabras con confianza y polígonos, marcas de estilo manuscrito).
+   - **Etapa 2:** Azure OpenAI (modelo multimodal desplegado en _Data Zone_ UE; nombre de despliegue por configuración) con imagen + texto OCR y **structured outputs** contra el esquema JSON de receta (generado desde zod).
+     Instrucciones: no inventar valores; `null` si no consta; devolver la cita literal de evidencia por campo; detectar presencia de firma manuscrita, sello, código QR/CSV de receta electrónica; separar líneas de medicamento.
+   - Confianza final por campo = combinación de la confianza OCR de las palabras de la evidencia y la autoevaluación del modelo; si la evidencia citada no aparece en el OCR → confianza máxima 0,5.
+   - Prompt versionado en `packages/extraction/prompts/receta.v1.md`; el `prompt_version` y el `model_deployment` se guardan con cada extracción.
 3. **Banco de evaluación:** `pnpm eval:extraction` recorre `fixtures/recetas/` y calcula exactitud por campo (exacta y normalizada), tasa de campos bajo umbral y coste estimado. JC aporta 15–20 recetas reales anonimizadas de formatos distintos (manuscritas, impresas, talonario colegial, electrónicas impresas).
 
 ---
@@ -764,6 +764,7 @@ Todas bajo `/api`, JSON, autenticación Entra, autorización por rol (sección 9
 | `GET /retiradas?desde=&hasta=&motivo=&proveedor=&cn=&lote=`, `GET /retiradas/:id`                   | empleado / admin              | Consulta de retiradas y albarán                          |
 | `POST /trazabilidad/buscar`, `GET /trazabilidad/recorrido?cn=&lote=&formato=`                       | empleado / admin              | Búsqueda y recorrido de un lote (specs/022)              |
 | `GET /analisis/{actividad,movimientos,localidades}`, `GET /analisis/descarga?bloque=`               | veterinaria resp. / admin     | Totales de entradas y salidas (specs/026)                |
+| `POST /analisis/oposiciones`, `POST /analisis/oposiciones/retirar`                                  | veterinaria resp. / admin     | Oposición de un cliente a las estadísticas (specs/026)   |
 | `POST /importaciones/vista-previa`, `POST /importaciones` (`tipo` entradas \| salidas \| retiradas) | veterinaria responsable       | Importación de registros anteriores                      |
 | `GET /veterinarios/conocido`, `GET /contactos/buscar`, `GET /contactos/:id/datos`                   | empleado                      | Datos para rellenar una receta (specs/027)               |
 | `GET /contactos/pendientes`                                                                         | empleado / admin              | Veterinarios y clínicas por revisar, y diferencias       |
@@ -787,11 +788,11 @@ Todas bajo `/api`, JSON, autenticación Entra, autorización por rol (sección 9
 8. **Recepción:** cabecera (distribuidor, albarán, fecha) + lista de líneas; buscador con autocompletado; escaneo; panel de datos faltantes; resumen y "Finalizar". Las recepciones se consultan en una tabla filtrable (nº de albarán o factura, proveedor, estado, fechas de recepción, compra y registro), ordenable y paginada (specs/014).
 9. **Pendientes / bandeja del garante:** recetas a la espera de pedido, con buscador y acceso a su resultado (specs/024); pendientes por tipo, con aprobación/rechazo y comentario; MFA obligatorio.
 10. **Registros y reportes:** filtros por fechas, plantilla, exportación.
-10a. **Retiradas** (specs/018): albarán de retirada con varias líneas (código nacional con escaneo, lote y caducidad propuestos del registro de entradas, unidades, motivo, proveedor y casilla «Actualizar stock en Siweb360»), listado filtrable y vista imprimible (original al confirmar, «COPIA» después; anulación con motivo). El registro de bajas añade las columnas CADUCIDAD y PROVEEDOR.
-10b. **Alta manual de receta** (solo veterinaria responsable, `specs/011`): motivo y dónde está el papel → revisión sin imagen con medicamento y especie de CIMAVet y «Fecha en que se entregó» → resultado (validez en esa fecha) → entrega retrospectiva con lote y caducidad, sin stock. En Registros, columna interna `ALTA MANUAL (S/N)` y filtro; hoja «8 Altas manuales» en el reporte semanal.
-10c. **Trazabilidad** (specs/022): buscador por escaneo o texto (lote, código nacional, medicamento, proveedor, albarán, receta, retirada o serie; nunca por datos del propietario) y recorrido de un lote, o de un medicamento completo si no se conoce el lote, con proveedores, destinos, saldo según los registros, avisos y movimientos; imprimible y en Excel.
-10d. **Veterinarios y clínicas** (specs/027): por revisar (datos que faltan, contactos dudosos o rechazados), diferencias con su receta o con Siweb360 y conciliaciones. En la revisión de la receta y en el registro diferido se pueden rellenar los huecos con la ficha o con un contacto de Siweb360; esos campos llevan la marca «No consta en la receta».
-10e. **Análisis** (specs/026; solo con `ANALYTICS_DASHBOARD=enabled`): periodo y filtros en la dirección, cuatro cifras con su variación, evolución, más recetados y más dispensados, especies, localidades de los clientes y de los centros, y entradas, salidas y retiradas por medicamento. Cada bloque se descarga en Excel. Nunca muestra datos del propietario ni qué profesional o centro receta.
+    10a. **Retiradas** (specs/018): albarán de retirada con varias líneas (código nacional con escaneo, lote y caducidad propuestos del registro de entradas, unidades, motivo, proveedor y casilla «Actualizar stock en Siweb360»), listado filtrable y vista imprimible (original al confirmar, «COPIA» después; anulación con motivo). El registro de bajas añade las columnas CADUCIDAD y PROVEEDOR.
+    10b. **Alta manual de receta** (solo veterinaria responsable, `specs/011`): motivo y dónde está el papel → revisión sin imagen con medicamento y especie de CIMAVet y «Fecha en que se entregó» → resultado (validez en esa fecha) → entrega retrospectiva con lote y caducidad, sin stock. En Registros, columna interna `ALTA MANUAL (S/N)` y filtro; hoja «8 Altas manuales» en el reporte semanal.
+    10c. **Trazabilidad** (specs/022): buscador por escaneo o texto (lote, código nacional, medicamento, proveedor, albarán, receta, retirada o serie; nunca por datos del propietario) y recorrido de un lote, o de un medicamento completo si no se conoce el lote, con proveedores, destinos, saldo según los registros, avisos y movimientos; imprimible y en Excel.
+    10d. **Veterinarios y clínicas** (specs/027): por revisar (datos que faltan, contactos dudosos o rechazados), diferencias con su receta o con Siweb360 y conciliaciones. En la revisión de la receta y en el registro diferido se pueden rellenar los huecos con la ficha o con un contacto de Siweb360; esos campos llevan la marca «No consta en la receta».
+    10e. **Análisis** (specs/026; solo con `ANALYTICS_DASHBOARD=enabled`): periodo y filtros en la dirección, cuatro cifras con su variación, evolución, más recetados y más dispensados, especies, localidades de los clientes y de los centros, y entradas, salidas y retiradas por medicamento. Cada bloque se descarga en Excel. Nunca muestra datos del propietario ni qué profesional o centro receta.
 11. **Administración:** mapeo CN↔Siweb360, distribuidores, reglas (solo lectura del YAML activo y su aprobación), exclusiones de sustitución, outbox y reconciliación, estado de sincronización CIMAVet y consumo mensual del asistente.
 12. **Asistente de consultas:** botón «Preguntar» y panel lateral en cualquier pantalla (y «Preguntar sobre esta línea» en Resultado y Dispensación, sin quitar el foco del campo de escaneo al cerrarse); respuestas con fuentes citadas y su versión, tarjetas «Simulación» y «Resultado de la aplicación»
     pintadas desde el motor, valoración útil/incorrecta y página «Consultas al asistente» (cada persona ve las suyas; veterinaria responsable y administración, las de todos).
@@ -821,8 +822,9 @@ Requisitos transversales: textos en español y comprensibles para personal no t�
 - **Retención:** recetas (imagen y datos) y registros de entradas/salidas **5 años**; después, job de purga/anonimización (`retention-sweep`, mensual). Inmutabilidad de Blob con retención temporal acorde.
 - Encargados: Microsoft (Azure, incluidos Document Intelligence y el despliegue de chat de Azure OpenAI / Foundry del asistente de consultas, en la UE y sin uso de los datos para entrenamiento). Actualizar el Registro de Actividades de Tratamiento (RAT) con este tratamiento.
 - No enviar datos personales a ningún servicio fuera de los declarados; no registrar datos personales en logs (redacción automática en el logger: DNI, teléfono, nombre de propietario).
-- **Panel de análisis** (specs/026): finalidad de gestión, distinta de la custodia legal; está desactivado hasta confirmar la base jurídica y actualizar el RAT (D-16). Solo devuelve totales. La localidad se deduce de la dirección al consultar, no se guarda y solo cuentan meses completos.
+- **Panel de análisis** (specs/026): finalidad de gestión, distinta de la custodia legal; su base jurídica es el interés legítimo (D-16). Solo devuelve totales. La localidad se deduce de la dirección al consultar, no se guarda y solo cuentan meses completos.
   No muestra profesionales ni centros. Nombrar o filtrar una localidad, del cliente o del centro, exige 5 titulares, 5 veterinarios y 5 centros distintos en cada mes con datos. Los registros oficiales no cambian.
+  Un cliente puede oponerse: sus entregas dejan de contar en el panel. De él solo se guardan huellas (HMAC) del DNI y de nombre y teléfono, en `oposicion_estadisticas`.
 
 ### 9.3 Uso de IA
 
@@ -967,7 +969,7 @@ Script `apps/worker/src/spikes/siweb-write-check.ts`. Como solo existe el almac�
 | D-11b | ~~Ticket multi-receta (1:N)~~ **RESUELTA:** asociación explícita de un ticket de Siweb360 a múltiples recetas (`ticket_receta`), con validación consolidada bloqueante por exceso dispensado (`conciliarTicketMultiReceta`, specs/004)               | —                                 | JC                                    |
 | D-14b | ~~Modo retrospectivo (formación)~~ **RESUELTA:** configurable con `RETROSPECTIVE_DISPENSATION_MODE=enabled`, valida salidas históricas (`sale_shipment`) de Siweb360 y registra evidencia en `evidencia_stock_retrospectiva` (specs/004)             | —                                 | JC                                    |
 | D-15  | ~~Coste de compra del proveedor~~ **RESUELTA (2026-11-19):** se envía a Siweb360 `precio_coste` (con recargo de equivalencia); configurable con `coste_proveedor_base` en `config/rules/precios.v2.yaml` (specs/016)                                 | `precio_coste`                    | JC                                    |
-| D-16  | Base jurídica del panel de análisis (localidades de clientes y centros, solo en cifras agregadas) y alta en el RAT; `ANALYTICS_DASHBOARD` no se activa en producción hasta resolverla (specs/026, DUDA-31)                                           | `disabled`                        | Protección de datos                   |
+| D-16  | ~~Base jurídica del panel de análisis~~ **RESUELTA (2026-12-25):** interés legítimo, con alta en el RAT, aviso a los clientes y derecho de oposición (specs/026, FR-033). `ANALYTICS_DASHBOARD` se activa en cada entorno                            | `disabled`                        | Protección de datos                   |
 | D-19a | Cambiar el IVA de un producto por la API de Siweb360 (hoy solo se puede leer), por el outbox cuando exista (specs/019)                                                                                                                               | Tarea manual                      | JC                                    |
 
 ---

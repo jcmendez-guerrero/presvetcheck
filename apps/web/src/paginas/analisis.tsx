@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { Download, X } from 'lucide-react';
 import {
@@ -11,6 +11,7 @@ import {
   type FiltrosAnalisis,
   type Localidades,
   type MovimientosAnalisis,
+  type OposicionRegistrada,
   type PeriodoAnalisis,
 } from '@mmx/shared';
 import { Evolucion, TablaBarras, type FilaBarras } from '../componentes/graficos';
@@ -36,7 +37,7 @@ import {
   type ConsultaAnalisis,
   type Filtro,
 } from '../lib/analisis';
-import { ApiError, descargar, get } from '../lib/api';
+import { ApiError, descargar, get, post } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { fecha, hoyIso } from '../lib/textos';
 
@@ -310,6 +311,88 @@ function FechasLibres({
         Aplicar fechas
       </Boton>
     </form>
+  );
+}
+
+/** Derecho de oposición (FR-033): sus entregas dejan de contar aquí, no en los registros. */
+function Oposicion() {
+  const cache = useQueryClient();
+  const vacio = { nombre: '', telefono: '', dni: '' };
+  const [c, setC] = useState(vacio);
+  const m = useMutation({
+    mutationFn: async (retirar: boolean) => {
+      const cliente = { ...c, dni: c.dni.trim() || null };
+      if (retirar) await post('/api/analisis/oposiciones/retirar', cliente);
+      return retirar
+        ? null
+        : (await post<OposicionRegistrada>('/api/analisis/oposiciones', cliente)).entregas;
+    },
+    onSuccess: (entregas) => {
+      // Sin entregas puede ser una errata: se dejan los datos para corregirlos.
+      if (entregas !== 0) setC(vacio);
+      void cache.invalidateQueries({ queryKey: ['analisis'] });
+    },
+  });
+  const campo = (k: keyof typeof c, etiqueta: string, extra = {}) => (
+    <Campo
+      etiqueta={etiqueta}
+      autoComplete="off"
+      value={c[k]}
+      onChange={(e) => setC({ ...c, [k]: e.target.value })}
+      {...extra}
+    />
+  );
+  return (
+    <Tarjeta
+      titulo="Clientes que no quieren estar en las estadísticas"
+      subtitulo="Sus entregas, pasadas y futuras, dejan de contar en esta página. Las recetas y los registros no cambian."
+    >
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          m.mutate((e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'retirar');
+        }}
+      >
+        <div className="grid gap-3 sm:grid-cols-3">
+          {campo('nombre', 'Nombre y apellidos del cliente', { required: true })}
+          {campo('telefono', 'Teléfono del cliente', { type: 'tel', required: true })}
+          {campo('dni', 'DNI o NIE, si lo tienes')}
+        </div>
+        <Nota>
+          Escribe los datos como figuran en sus recetas. Si ha usado otro teléfono o su nombre está escrito de
+          otra forma, regístralo también así.
+        </Nota>
+        <div className="flex flex-wrap gap-3">
+          <Boton type="submit" value="registrar" cargando={m.isPending && !m.variables}>
+            Registrar oposición
+          </Boton>
+          <Boton type="submit" value="retirar" variante="contorno" cargando={m.isPending && m.variables}>
+            Retirar oposición
+          </Boton>
+        </div>
+      </form>
+      <div className="mt-4 empty:hidden">
+        {m.isError && (
+          <Mensaje tipo="error">
+            {m.error instanceof ApiError
+              ? m.error.message
+              : 'No se ha podido guardar. Comprueba la conexión.'}
+          </Mensaje>
+        )}
+        {m.isSuccess &&
+          (m.data === null ? (
+            <Mensaje tipo="ok">Oposición retirada. Sus entregas vuelven a contar.</Mensaje>
+          ) : m.data ? (
+            <Mensaje tipo="ok">Oposición registrada. Entregas que dejan de contar: {numero(m.data)}.</Mensaje>
+          ) : (
+            <Mensaje tipo="aviso">
+              Oposición registrada, pero no hay ninguna entrega con esos datos. Comprueba que están bien
+              escritos.
+            </Mensaje>
+          ))}
+      </div>
+    </Tarjeta>
   );
 }
 
@@ -826,6 +909,8 @@ export function Analisis() {
           </Bloque>
         ))}
       </div>
+
+      <Oposicion />
     </Pagina>
   );
 }

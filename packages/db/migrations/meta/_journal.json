@@ -218,6 +218,13 @@
       "when": 1795400000000,
       "tag": "0030_plataformas_mapa",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1795500000000,
+      "tag": "0031_oposicion_estadisticas",
+      "breakpoints": true
     }
   ]
 }

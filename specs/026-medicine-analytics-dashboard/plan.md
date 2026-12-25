@@ -133,7 +133,7 @@ veterinario que cambió de clínica cuentan en la localidad de su centro actual 
 
 **Condiciones externas**
 
-- Para activar en producción: confirmación de protección de datos y actualización del RAT (D-16).
+- Para activar en producción: política de privacidad publicada y clientes informados. D-16 se confirmó el 2026-12-25.
 - Antes de activar: medir en el entorno de pruebas (SC-005), probar con un lector de pantalla (SC-007) y hacer la sesión con
   personas (SC-001 y SC-006).
 - La relación de municipios del INE está incluida con su fuente y fecha; su licencia está comprobada (research R6).

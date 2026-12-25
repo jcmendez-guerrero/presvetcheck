@@ -48,7 +48,7 @@ import {
   type RecetaConfirmadaInput,
 } from '@mmx/shared';
 import { ahoraDe, hoyDe, politica, type AppDeps } from '../deps';
-import { sha256 } from '@mmx/reports';
+import { marcarOpuestos, sha256 } from '@mmx/reports';
 import type { Usuario } from '../plugins/auth';
 import { LIMITE_VERIFICACION_MS, MedicamentosService } from './medicamentos';
 import { cancelarPedidos } from './pedidos';
@@ -460,15 +460,20 @@ export class RecetasService {
     estado: string,
   ) {
     const conf = RecetaConfirmada.parse(borrador);
-    await this.d.db
-      .update(receta)
-      .set({
-        // La extracción (incluido el texto OCR) contiene datos personales: se guarda cifrada.
-        extraccion: { cifrado: this.d.cipher.encrypt(JSON.stringify({ ...extra, borrador: conf })) } as never,
-        confirmacion: this.cifrarConfirmacion(conf) as never,
-        estado,
-      })
-      .where(eq(receta.id, id));
+    await this.d.db.transaction(async (tx) => {
+      await tx
+        .update(receta)
+        .set({
+          // La extracción (incluido el texto OCR) contiene datos personales: se guarda cifrada.
+          extraccion: {
+            cifrado: this.d.cipher.encrypt(JSON.stringify({ ...extra, borrador: conf })),
+          } as never,
+          confirmacion: this.cifrarConfirmacion(conf) as never,
+          estado,
+        })
+        .where(eq(receta.id, id));
+      await marcarOpuestos(tx, this.d.cipher, [{ id, ...conf.titular }]);
+    });
     await this.sincronizarLineas(this.d.db, id, conf, c);
   }
 
@@ -634,6 +639,7 @@ export class RecetasService {
       // Dispensación ágil: aún son los datos leídos por la IA; la persona los comprueba al completar el registro.
       const comprobada = input.comprobadoConOriginal && !input.registroDiferido;
       const ficha = await this.registrarContactos(tx, id, input, c, comprobada);
+      await marcarOpuestos(tx, this.d.cipher, [{ id, ...input.titular }]);
       await tx
         .update(receta)
         .set({
@@ -736,6 +742,7 @@ export class RecetasService {
     );
     const avisos = await this.d.db.transaction(async (tx) => {
       const ficha = await this.registrarContactos(tx, id, nuevo, c, true);
+      await marcarOpuestos(tx, this.d.cipher, [{ id, ...nuevo.titular }]);
       await tx
         .update(receta)
         .set({
