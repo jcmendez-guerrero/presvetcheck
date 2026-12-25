@@ -12,6 +12,7 @@
     "test:int": "vitest run --config vitest.int.config.ts"
   },
   "dependencies": {
+    "@mmx/domain": "workspace:*",
     "@mmx/shared": "workspace:*",
     "exceljs": "^4.4.0",
     "@mmx/db": "workspace:*",

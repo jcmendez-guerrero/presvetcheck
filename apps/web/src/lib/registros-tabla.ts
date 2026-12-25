@@ -7,6 +7,8 @@ export interface Tabla {
   nombre: string;
   columnas: string[];
   filas: Celda[][];
+  /** Por cada fila, el id de la salida si tiene algún DNI; solo lo recibe administración (specs/023). */
+  salidasConDni?: (string | null)[];
 }
 export interface Filtros {
   general: string;

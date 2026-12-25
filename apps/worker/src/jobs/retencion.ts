@@ -25,6 +25,7 @@ import {
   recepcionLinea,
   reportRun,
   sustitucion,
+  usuario,
   veterinario,
   veterinarioClinica,
 } from '@mmx/db';
@@ -34,8 +35,9 @@ import type { Contexto } from '../contexto';
  * Retención (SPEC §9.2, job mensual `retention-sweep`; DUDA-24 resuelta): pasados 5 años los datos SE
  * ELIMINAN — dispensaciones (registro de salidas), recetas con sus líneas, imágenes y sustituciones,
  * propietarios, recepciones (registro de entradas), retiradas con sus movimientos de Siweb360 vinculados,
- * veterinarios y clínicas que ya no usa ninguna receta (specs/027), pedidos, outbox cerrado, discrepancias resueltas y reportes. Las conversaciones del asistente de consultas
- * se eliminan al año (FR-023a), antes y por separado.
+ * veterinarios y clínicas que ya no usa ninguna receta (specs/027), pedidos, outbox cerrado, discrepancias resueltas y
+ * reportes; también los nombres del personal que lleva 5 años sin consultar un DNI. Las conversaciones del asistente
+ * de consultas se eliminan al año (FR-023a), antes y por separado.
  * El borrado en las tablas de solo inserción solo lo admite la base de datos con la marca de
  * purga de la sesión y para filas de más de 5 años (migraciones 0004 y 0027). El rastro de auditoría no contiene
  * datos personales y se conserva. Nunca se borra con menos de 5 años, aunque se pida.
@@ -235,6 +237,13 @@ export async function retentionSweep(ctx: Contexto, args: Record<string, string>
         .map((r) => ({ c: 'reportes' as const, path: (r.path as string).replace(/^reportes\//, '') })),
     );
 
+    // 6. Nombres del personal (specs/023): `updated_at` se renueva en cada consulta de DNI, exportación o intento
+    // denegado. Sin nombre, la lista de consultas enseña el id.
+    const nombres = await tx
+      .delete(usuario)
+      .where(lt(usuario.updatedAt, limite))
+      .returning({ id: usuario.entraOid });
+
     const resumen = {
       dispensaciones: purgados.dispensaciones,
       ajustesEntrada: purgados.ajustes,
@@ -248,6 +257,7 @@ export async function retentionSweep(ctx: Contexto, args: Record<string, string>
       reportes: reps.length,
       importadas: entImp.length + salImp.length,
       conversacionesAsistente: conversaciones.length,
+      nombresPersonal: nombres.length,
     };
     await appendAudit(tx, {
       actor: 'retention-sweep',

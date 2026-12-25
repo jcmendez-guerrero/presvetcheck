@@ -12,7 +12,7 @@ import {
   type ColumnCipher,
   type DbOrTx,
 } from '@mmx/db';
-import { opuesta, titularDeReceta } from './datos';
+import { opuesta, titularCifrado } from './datos';
 import { clavesPersona, type Persona } from './localidades';
 
 /**
@@ -169,8 +169,13 @@ async function marcarGuardados(tx: DbOrTx, c: ColumnCipher) {
         tx,
         c,
         filas.map(({ id, conf }) => {
-          const t = titularDeReceta(conf, c, true);
-          return { id, nombre: t?.nombre ?? null, telefono: t?.movil ?? null, dni: t?.dni ?? null };
+          const t = titularCifrado(conf);
+          return {
+            id,
+            nombre: c.decrypt(t?.nombre),
+            telefono: c.decrypt(t?.telefono),
+            dni: c.decrypt(t?.dni),
+          };
         }),
       ),
   );

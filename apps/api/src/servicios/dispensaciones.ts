@@ -25,7 +25,7 @@ import {
   especieVentaSinReceta,
   planificarDispensacion,
   proponerLotes,
-  dniNieValido,
+  documentoValido,
   normalizarDni,
   parseFraccion,
   textoAnotacionDorso,
@@ -47,6 +47,7 @@ import {
   type Canal,
   type EstadoReceta,
   type MetodoCaptura,
+  type TipoDocumento,
   type ConsultaStockRetrospectivoBody,
   type ConsultaStockRetrospectivoResponse,
   type LoteVendido,
@@ -75,6 +76,7 @@ export interface PropietarioDatos {
   movil: string | null;
   direccion: string | null;
   dni: string | null;
+  tipoDocumento?: TipoDocumento | null;
 }
 
 export interface SolicitudConReceta {
@@ -91,6 +93,7 @@ export interface SolicitudConReceta {
   /** Dispensación fraccionada: unidades de dosificación de un único envase. */
   fraccion: { unidadesForma: number } | null;
   dniRetira: string | null;
+  tipoDocumentoRetira: TipoDocumento | null;
   propietario: PropietarioDatos | null;
   pendientes: { lineas: number[]; contactoTutor: string | null } | null;
   /** Modo retrospectivo para formación con recetas del pasado (D-14). */
@@ -445,10 +448,13 @@ export class DispensacionesService {
         });
     }
 
-    // 2c. Psicótropos: identidad de quien retira con DNI/NIE válido (se anota cifrado). En alta manual, aviso.
-    const dniValido = dniNieValido(s.dniRetira);
+    // 2c. Psicótropos: identidad de quien retira con documento válido (se anota cifrado). En alta manual, aviso.
+    const dniValido = documentoValido(s.dniRetira, s.tipoDocumentoRetira);
     if (med.psicotropo && !dniValido && !manual)
-      throw new DomainError('DNI_RETIRA_OBLIGATORIO', 'Psicótropo: falta el DNI/NIE válido de quien retira');
+      throw new DomainError(
+        'DNI_RETIRA_OBLIGATORIO',
+        'Psicótropo: falta un documento de identidad válido de quien retira',
+      );
 
     // 3. Escaneo y forzado combinado (receta + envase).
     // Entrega pasada (alta manual o modo formación): el lote es el que se entregó; no hay lote recomendado que

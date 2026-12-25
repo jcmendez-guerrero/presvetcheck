@@ -53,12 +53,15 @@ export function verificadorEntra(tenant: string, clientId: string) {
     ).payload;
 }
 
+/** Lo que se enseña si la sesión no trae ningún nombre. */
+export const SIN_NOMBRE = 'Usuario';
+
 export function usuarioDesdeClaims(p: JWTPayload): Usuario {
   const roles = (Array.isArray(p.roles) ? p.roles : []).filter((r): r is Rol => Rol.safeParse(r).success);
   const amr = Array.isArray(p.amr) ? (p.amr as string[]) : [];
   return {
     id: String(p.oid ?? p.sub ?? ''),
-    nombre: String(p.name ?? p.preferred_username ?? 'Usuario'),
+    nombre: String(p.name ?? p.preferred_username ?? SIN_NOMBRE),
     roles,
     mfa: amr.includes('mfa'),
   };
