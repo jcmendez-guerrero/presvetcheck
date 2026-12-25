@@ -571,6 +571,80 @@ describe('oposición de un cliente (FR-033)', () => {
     expect(await marcas()).toEqual([]);
   });
 
+  it('un dato dañado no impide registrar ni retirar, y lo ya marcado sigue fuera', async () => {
+    const { db, cipher: c } = E.deps;
+    const marcas = () => db.select().from(oposicionDato);
+    const p = { nombre: 'Persona Dañada', telefono: '622333444' };
+    const [fila] = await db
+      .insert(propietario)
+      .values({ nombreEnc: c.encrypt(p.nombre), movilEnc: c.encrypt(p.telefono), dniEnc: 'v1:roto' })
+      .returning();
+    await db.insert(dispensacion).values({
+      canal: 'presencial',
+      conReceta: false,
+      cn: '570016',
+      nombreFarmaco: 'Clavubay de prueba',
+      lote: 'AN-1',
+      unidades: 1,
+      metodoCaptura: 'manual',
+      empleado: 'e',
+      propietarioId: fila!.id,
+      fechaVenta: new Date('2023-03-10T10:00:00Z'),
+    });
+    expect((await enviar(p)).json).toEqual({ entregas: 1 });
+    // Se daña también el teléfono: ya no se reconoce, pero su marca se conserva.
+    await db.update(propietario).set({ movilEnc: 'roto' }).where(eq(propietario.id, fila!.id));
+    const otra = { nombre: 'Otra Persona', telefono: '633444555', dni: '87654321X' };
+    expect((await enviar(otra)).json).toEqual({ entregas: 0 });
+    expect(await marcas()).toMatchObject([{ datoId: fila!.id }]);
+    // Resultan ser la misma persona: al retirarla con cualquiera de sus datos, vuelve a contar.
+    expect((await enviar({ ...p, dni: otra.dni })).json).toEqual({ entregas: 1 });
+    expect((await enviar(otra, '/retirar')).status).toBe(204);
+    expect(await marcas()).toEqual([]);
+    expect(await db.select().from(oposicionEstadisticas)).toEqual([]);
+  });
+
+  it('una receta dispensada que se guarda con el DNI enmascarado sigue sin contar', async () => {
+    const dni = '11223344B';
+    const quien = { nombre: 'Otro Nombre', telefono: '600000000', dni };
+    const id = await crearReceta(E.app);
+    const correcta = recetaCorrecta('R-OPO');
+    await confirmar(E.app, id, (r) => {
+      const x = correcta(r);
+      return {
+        ...x,
+        titular: { ...x.titular, dni },
+        lineas: x.lineas.map((l) => ({ ...l, cantidadEnvases: 2 })),
+      };
+    });
+    await api(E.app, 'dev-empleado', 'POST', `/api/recetas/${id}/evaluar`, {});
+    const venta = await api(E.app, 'dev-empleado', 'POST', '/api/dispensaciones', {
+      conReceta: true,
+      recetaId: id,
+      lineaOrden: 1,
+      cn: '570016',
+      envases: [
+        {
+          lote: 'CLV-2611',
+          caducidad: '2026-11-30',
+          unidades: 1,
+          metodoCaptura: 'manual',
+          cnEscaneado: '570016',
+        },
+      ],
+    });
+    expect(venta.status, venta.res.body).toBe(201);
+    expect((await enviar(quien)).json).toEqual({ entregas: 1 });
+    const { confirmacion } = (await api(E.app, 'dev-empleado', 'GET', `/api/recetas/${id}`)).json;
+    expect(confirmacion.titular.dni).toBe('****3344B');
+    for (const ruta of ['confirmacion', 'registro']) {
+      const r = await api(E.app, 'dev-empleado', 'PUT', `/api/recetas/${id}/${ruta}`, confirmacion);
+      expect(r.status, r.res.body).toBe(200);
+      expect(await E.deps.db.select().from(oposicionDato)).toMatchObject([{ datoId: id }]);
+    }
+    await enviar(quien, '/retirar');
+  });
+
   it('no guarda ni registra datos legibles', async () => {
     const r = await enviar(cliente(1, { dni: `${PRIVADO.dni}1` }));
     sinPrivados(r.res.body);

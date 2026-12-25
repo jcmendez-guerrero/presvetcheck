@@ -21,26 +21,39 @@ import { clavesPersona, type Persona } from './localidades';
  */
 const huellasDe = (c: ColumnCipher, p: Persona) => clavesPersona(p).map((k) => c.blindIndex(k)!);
 
-/** Al guardar datos de un titular, en su misma transacción. `id`: el de `propietario`, `receta` o `salida_importada`. */
-export async function marcarOpuestos(tx: DbOrTx, c: ColumnCipher, datos: (Persona & { id: string })[]) {
+/**
+ * Al guardar datos de un titular, en su misma transacción. `id`: el de `propietario`, `receta` o `salida_importada`.
+ * Las oposiciones se leen antes de tocar las marcas: en otro orden se bloquearía con quien registra una.
+ */
+export async function marcarOpuestos(
+  tx: DbOrTx,
+  c: ColumnCipher,
+  datos: (Persona & { id: string })[],
+  conservar = false,
+) {
   const personas = new Map(
     (await tx.select().from(oposicionEstadisticas)).map((o) => [o.huella, o.personaId]),
   );
   if (!personas.size || !datos.length) return;
   // Una receta corregida puede dejar de ser de quien se opuso.
-  await tx.delete(oposicionDato).where(
-    inArray(
-      oposicionDato.datoId,
-      datos.map((d) => d.id),
-    ),
-  );
+  if (!conservar)
+    await tx.delete(oposicionDato).where(
+      inArray(
+        oposicionDato.datoId,
+        datos.map((d) => d.id),
+      ),
+    );
   const marcas = datos.flatMap((d) => {
     const personaId = huellasDe(c, d)
       .map((h) => personas.get(h))
       .find(Boolean);
     return personaId ? [{ datoId: d.id, personaId }] : [];
   });
-  if (marcas.length) await tx.insert(oposicionDato).values(marcas);
+  if (marcas.length)
+    await tx
+      .insert(oposicionDato)
+      .values(marcas)
+      .onConflictDoUpdate({ target: oposicionDato.datoId, set: { personaId: sql`excluded.persona_id` } });
 }
 
 /** Espera a las ventas a medio guardar y retiene las nuevas hasta terminar: ninguna queda sin comprobar. */
@@ -63,10 +76,8 @@ export async function registrarOposicion(tx: DbOrTx, c: ColumnCipher, p: Persona
   const personaId = conocidas[0] ?? randomUUID();
   // Sus datos pueden unir dos oposiciones registradas por separado: es la misma persona.
   if (conocidas.length > 1)
-    await tx
-      .update(oposicionEstadisticas)
-      .set({ personaId })
-      .where(inArray(oposicionEstadisticas.personaId, conocidas));
+    for (const tabla of [oposicionEstadisticas, oposicionDato])
+      await tx.update(tabla).set({ personaId }).where(inArray(tabla.personaId, conocidas));
   await tx
     .insert(oposicionEstadisticas)
     .values(huellas.map((huella) => ({ huella, personaId })))
@@ -110,17 +121,27 @@ async function porLotes<T extends { id: string }>(
   }
 }
 
+/** Solo añade marcas: un dato que se dañó después de marcarlo ya no se reconoce y debe seguir fuera. */
 async function marcarGuardados(tx: DbOrTx, c: ColumnCipher) {
+  // Un dato cifrado dañado cuenta como ausente: no puede impedir la oposición de los demás.
+  const leer = (enc: string | null | undefined) => {
+    try {
+      return c.decrypt(enc);
+    } catch {
+      return null;
+    }
+  };
   const deColumnas = (filas: ({ id: string } & Record<'nombre' | 'movil' | 'dni', string | null>)[]) =>
     marcarOpuestos(
       tx,
       c,
       filas.map((f) => ({
         id: f.id,
-        nombre: c.decrypt(f.nombre),
-        telefono: c.decrypt(f.movil),
-        dni: c.decrypt(f.dni),
+        nombre: leer(f.nombre),
+        telefono: leer(f.movil),
+        dni: leer(f.dni),
       })),
+      true,
     );
   await porLotes(
     (tras) =>
@@ -172,11 +193,12 @@ async function marcarGuardados(tx: DbOrTx, c: ColumnCipher) {
           const t = titularCifrado(conf);
           return {
             id,
-            nombre: c.decrypt(t?.nombre),
-            telefono: c.decrypt(t?.telefono),
-            dni: c.decrypt(t?.dni),
+            nombre: leer(t?.nombre),
+            telefono: leer(t?.telefono),
+            dni: leer(t?.dni),
           };
         }),
+        true,
       ),
   );
 }

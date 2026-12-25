@@ -301,3 +301,10 @@ T074 confirmada el 2026-12-25. T075 a T077 siguen pendientes.
 - [x] T088 Marcar lo nuevo al guardarlo en apps/api/src/servicios/dispensaciones.ts, recetas.ts e importaciones.ts, con sus casos en apps/api/test/analisis.test.ts per FR-033
 - [x] T089 Rutas en apps/api/src/rutas/analisis.ts y formulario en apps/web/src/paginas/analisis.tsx, con sus casos en apps/web/e2e/analisis.spec.ts per FR-033
 - [x] T090 Cerrar D-16 y DUDA-31 y activar el panel en infra/np/main.bicep per FR-002
+
+## Phase 18: Convergence
+
+- [x] T091 No impedir registrar ni retirar una oposición por un dato cifrado dañado: tratar solo ese dato como ausente y seguir con los demás, en packages/reports/src/oposiciones.ts, con su caso en apps/api/test/analisis.test.ts per FR-033 (partial)
+- [x] T092 [P] Probar que una receta ya dispensada, guardada de nuevo con el DNI enmascarado (specs/023), sigue sin contar si la oposición coincide solo por DNI, en apps/api/test/analisis.test.ts per FR-033, Constitution II (partial)
+- [x] T093 [P] Pasar la ayuda «Ver un DNI completo» de la sección «Análisis» a «Registros y reportes», donde está el botón, en packages/shared/src/ayuda/secciones.ts per FR-019 (unrequested)
+- [x] T094 [P] Poner al día plan.md y data-model.md de este spec: la migración 0031, las dos rutas de oposición y el interruptor activado en infra/np per plan: almacenamiento y endpoints (contradicts)

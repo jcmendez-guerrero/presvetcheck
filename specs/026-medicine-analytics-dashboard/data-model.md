@@ -1,6 +1,6 @@
 # Data Model: Panel de análisis
 
-Sin tablas ni migraciones. Todo se calcula al consultar y no se guarda.
+Las cifras se calculan al consultar y no se guardan. Las únicas tablas nuevas son las de oposición (migración 0031, al final).
 
 ## Filas de origen (internas, nunca salen de la API)
 
