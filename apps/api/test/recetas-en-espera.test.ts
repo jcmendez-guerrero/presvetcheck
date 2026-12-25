@@ -229,8 +229,9 @@ describe('encontrar la receta y completarla', () => {
     await confirmar(E.app, id, (r) => ({ ...r, lineas: [{ ...r.lineas![0]!, cn: '570017' }] }));
     expect((await pedidosDe(id)).map((p) => p.estado)).toEqual(['cancelado']);
     expect((await lineaDb(id)).esperaDesde).toBeNull();
-    const [huerfano] = await E.h.db.select().from(pedidoPendiente).where(eq(pedidoPendiente.id, p2!.id));
-    expect(huerfano).toMatchObject({ estado: 'cancelado', recetaLineaId: null });
+    const [cancelado] = await E.h.db.select().from(pedidoPendiente).where(eq(pedidoPendiente.id, p2!.id));
+    expect(cancelado).toMatchObject({ estado: 'cancelado', recetaLineaId: linea2.id });
+    expect((await lineaDb(id, 2)).estado).toBe('NO_EN_RECETA');
     expect(await buscar(id)).toBeUndefined();
   });
 });
