@@ -27362,6 +27362,148 @@
         }
       }
     },
+    "/api/analisis/oposiciones": {
+      "post": {
+        "operationId": "postAnalisisOposiciones",
+        "summary": "Deja fuera del panel las entregas de un cliente que se opone. Los registros no cambian",
+        "tags": [
+          "analisis"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "nombre": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "pattern": "\\p{L}"
+                  },
+                  "telefono": {
+                    "type": "string",
+                    "maxLength": 30
+                  },
+                  "dni": {
+                    "default": null,
+                    "type": "string",
+                    "maxLength": 20,
+                    "nullable": true
+                  }
+                },
+                "required": [
+                  "nombre",
+                  "telefono"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "x-roles": [
+          "veterinaria_responsable",
+          "admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "Correcto.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "entregas": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "entregas"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Validacion"
+          },
+          "401": {
+            "$ref": "#/components/responses/SinIdentificar"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
+          },
+          "default": {
+            "$ref": "#/components/responses/OtroError"
+          }
+        }
+      }
+    },
+    "/api/analisis/oposiciones/retirar": {
+      "post": {
+        "operationId": "postAnalisisOposicionesRetirar",
+        "summary": "Retira la oposición de un cliente: sus entregas vuelven a contar en el panel",
+        "tags": [
+          "analisis"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "nombre": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "pattern": "\\p{L}"
+                  },
+                  "telefono": {
+                    "type": "string",
+                    "maxLength": 30
+                  },
+                  "dni": {
+                    "default": null,
+                    "type": "string",
+                    "maxLength": 20,
+                    "nullable": true
+                  }
+                },
+                "required": [
+                  "nombre",
+                  "telefono"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "x-roles": [
+          "veterinaria_responsable",
+          "admin"
+        ],
+        "responses": {
+          "204": {
+            "description": "Hecho. No devuelve nada."
+          },
+          "400": {
+            "$ref": "#/components/responses/Validacion"
+          },
+          "401": {
+            "$ref": "#/components/responses/SinIdentificar"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
+          },
+          "default": {
+            "$ref": "#/components/responses/OtroError"
+          }
+        }
+      }
+    },
     "/api/admin/asistente/consumo": {
       "get": {
         "operationId": "getAdminAsistenteConsumo",

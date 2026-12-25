@@ -181,6 +181,22 @@ export const propietario = pgTable(
   (t) => [index().on(t.dniHash)],
 );
 
+/**
+ * Clientes que se oponen a las estadísticas del panel (specs/026, FR-033). Cada venta crea su `propietario`, así que
+ * una marca allí se perdería en la siguiente compra. Solo huellas (HMAC): una fila por DNI o por nombre y teléfono.
+ */
+export const oposicionEstadisticas = pgTable('oposicion_estadisticas', {
+  huella: text().primaryKey(),
+  personaId: uuid().notNull(),
+  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Datos de titular de quien se opone: id de su `propietario`, `receta` o `salida_importada`. */
+export const oposicionDato = pgTable('oposicion_dato', {
+  datoId: uuid().primaryKey(),
+  personaId: uuid().notNull(),
+});
+
 export const receta = pgTable(
   'receta',
   {

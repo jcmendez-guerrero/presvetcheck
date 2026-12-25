@@ -55,6 +55,7 @@ import {
   type MotivoSinLotes,
 } from '@mmx/shared';
 import type { StockMovement } from '@mmx/siweb';
+import { marcarOpuestos } from '@mmx/reports';
 import { ahoraDe, hoyDe, politica, type AppDeps } from '../deps';
 import {
   RecetasService,
@@ -832,6 +833,9 @@ export class DispensacionesService {
         createdBy: c.usuario.id,
       })
       .returning({ id: propietario.id });
+    await marcarOpuestos(tx, this.d.cipher, [
+      { id: row!.id, nombre: p.nombre, telefono: p.movil, dni: p.dni },
+    ]);
     return row!.id;
   }
 

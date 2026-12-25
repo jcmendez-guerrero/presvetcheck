@@ -11,3 +11,4 @@ export * from './ficha';
 export * from './trazabilidad';
 export * from './analisis';
 export * from './localidades';
+export * from './oposiciones';

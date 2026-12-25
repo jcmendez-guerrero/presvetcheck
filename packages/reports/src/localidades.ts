@@ -145,15 +145,22 @@ export function mesesCompletos({ desde, hasta }: PeriodoAnalisis): PeriodoAnalis
   return ini <= fin ? { desde: ini, hasta: fin } : null;
 }
 
+export type Persona = Pick<EntregaTitular, 'dni' | 'nombre' | 'telefono'>;
+const dniDe = (p: Persona) => (p.dni ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const contactoDe = (p: Persona, texto = claveNombre as (s: string) => string) => {
+  const nombre = texto(p.nombre ?? '');
+  const telefono = (p.telefono ?? '').replace(/\D/g, '').slice(-9);
+  return nombre && telefono ? `${nombre}|${telefono}` : '';
+};
+/** Datos que identifican a una persona: basta con que coincida uno para respetar su oposición (FR-033). */
+export const clavesPersona = (p: Persona) =>
+  [dniDe(p) && `dni:${dniDe(p)}`, contactoDe(p) && `contacto:${contactoDe(p)}`].filter(Boolean);
+
 /** Quién es el titular, para contar distintos (research R7); nulo si no se puede distinguir. */
 function identificador(entregas: EntregaTitular[]) {
-  const dni = (e: EntregaTitular) => (e.dni ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const dni = dniDe;
   const texto = memo(claveNombre);
-  const contacto = (e: EntregaTitular) => {
-    const nombre = texto(e.nombre ?? '');
-    const telefono = (e.telefono ?? '').replace(/\D/g, '').slice(-9);
-    return nombre && telefono ? `${nombre}|${telefono}` : '';
-  };
+  const contacto = (e: EntregaTitular) => contactoDe(e, texto);
   const dnis = new Map<string, string>();
   for (const e of entregas) if (dni(e) && contacto(e)) dnis.set(contacto(e), dni(e));
   return (e: EntregaTitular): string | null => dni(e) || dnis.get(contacto(e)) || contacto(e) || null;
