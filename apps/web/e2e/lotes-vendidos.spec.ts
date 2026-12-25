@@ -182,6 +182,7 @@ test('en una sustitución se consultan las ventas del sustituto, no las del pres
     ruta.fulfill({
       json: {
         cnPropuesto: '999901',
+        restantes: 7,
         prescrito: { nombre: 'Prescrito' },
         sustituto: { nombre: 'Sustituto', laboratorio: null },
       },
@@ -192,6 +193,8 @@ test('en una sustitución se consultan las ventas del sustituto, no las del pres
   await activarFormacion(page, diaMadrid(0));
   await expect(page.getByTestId('lote-vendido')).toBeVisible();
   expect(consultas.map((c) => c.cn)).toEqual(['999901']);
+  // El máximo es el del sustituto, no el número de envases de la receta (specs/033, US6).
+  await expect(page.getByText('Máximo que admite la receta').locator('..')).toContainText('7');
 });
 
 test('con varios lotes, elegir otro corrige la elección anterior', async ({ page }) => {
