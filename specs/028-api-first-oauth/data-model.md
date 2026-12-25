@@ -1,6 +1,6 @@
 # Data model: API como puerta principal, con contrato OpenAPI y acceso OAuth
 
-Migración `0031_api_clientes.sql`: la 0029 es de `main` y la 0030, de otra rama. Al fusionar, su `when` debe ser mayor
+Migración `0031_api_clientes.sql`: la 0029 y la 0030 ya están en `main`. Al fusionar, su `when` debe ser mayor
 que el de todas las de `main`: Drizzle se salta sin avisar una migración más antigua que la última aplicada.
 
 ## `cliente_api` (nueva)
