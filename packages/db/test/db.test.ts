@@ -113,7 +113,7 @@ describe('seed de maestros', () => {
 
   it('siembra las reglas activas', async () => {
     const reglas = await h.db.select().from(reglaVersion).where(eq(reglaVersion.activa, true));
-    expect(reglas).toHaveLength(5);
+    expect(reglas).toHaveLength(6);
   });
 });
 
@@ -291,6 +291,7 @@ describe('cifrado de columnas', () => {
     expect(cipher.blindIndex('12345678z')).toBe(cipher.blindIndex(' 12345678Z '));
     expect(cipher.blindIndex(null)).toBeNull();
     expect(maskDni('12345678Z')).toBe('****5678Z');
+    expect(maskDni('AB1234')).toBe('****234');
     expect(maskDni(null)).toBeNull();
     expect(() => new ColumnCipher('corta')).toThrow();
   });

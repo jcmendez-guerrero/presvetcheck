@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
-import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import multipart from '@fastify/multipart';
+import { taparDnis } from '@mmx/domain';
 import { DomainError, MAX_PAGINAS_DOCUMENTO, textoError } from '@mmx/shared';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
@@ -20,6 +21,7 @@ import { registrarClientes } from './plugins/clientes';
 import { registrarErrores } from './plugins/errores';
 import { rutasAdmin } from './rutas/admin';
 import { rutasAsistente } from './rutas/asistente';
+import { rutasConsultaDni } from './rutas/consulta-dni';
 import { rutasContactos } from './rutas/contactos';
 import { rutasMedicamentos } from './rutas/medicamentos';
 import { rutasMovil } from './rutas/movil';
@@ -56,7 +58,27 @@ export const REDACCION = [
   '*.propietario',
   '*.titular',
   '*.contactoTutor',
+  '*.retira',
+  '*.referencia',
+  '*.destinatario',
+  '*.explicacion',
 ];
+
+/** Opciones del log. Además de las claves redactadas, ninguna línea sale con un DNI o NIE. */
+const opcionesLog = (level: string) => ({
+  level,
+  redact: { paths: REDACCION, censor: '[redactado]' },
+  hooks: { streamWrite: taparDnis },
+  serializers: {
+    // Sin lo que sigue a `?`: ahí va lo que la persona escribe en las búsquedas (specs/028, FR-028).
+    req: (req: FastifyRequest) => ({
+      method: req.method,
+      url: req.url.replace(/\?.*/s, ''),
+      host: req.host,
+      remoteAddress: req.ip,
+    }),
+  },
+});
 
 export interface BuildAppOptions {
   deps: AppDeps;
@@ -70,20 +92,7 @@ export async function buildApp({ deps, auth, logger }: BuildAppOptions): Promise
     logger:
       logger === false || (!logger && deps.config.NODE_ENV === 'test')
         ? false
-        : {
-            level: deps.config.LOG_LEVEL,
-            redact: { paths: REDACCION, censor: '[redactado]' },
-            serializers: {
-              // Sin lo que sigue a `?`: ahí va lo que la persona escribe en las búsquedas (specs/028, FR-028).
-              req: (req) => ({
-                method: req.method,
-                url: req.url.replace(/\?.*/s, ''),
-                host: req.host,
-                remoteAddress: req.ip,
-              }),
-            },
-            ...(logger ? { stream: logger } : {}),
-          },
+        : { ...opcionesLog(deps.config.LOG_LEVEL), ...(logger && { stream: logger }) },
     // Una dirección mal escrita se rechaza antes de llegar a registrarErrores, y Fastify la repetiría entera.
     frameworkErrors: (_err, _req, reply: FastifyReply) => {
       void reply.status(400).send({
@@ -136,6 +145,7 @@ export async function buildApp({ deps, auth, logger }: BuildAppOptions): Promise
   await rutasMedicamentos(app, deps);
   await rutasOperativa(app, deps);
   await rutasRegistros(app, deps);
+  await rutasConsultaDni(app, deps);
   await rutasRetiradas(app, deps);
   await rutasContactos(app, deps);
   await rutasTrazabilidad(app, deps);

@@ -10240,7 +10240,17 @@
                       "dniRetira": {
                         "default": null,
                         "type": "string",
-                        "maxLength": 20,
+                        "maxLength": 30,
+                        "nullable": true
+                      },
+                      "tipoDocumentoRetira": {
+                        "default": null,
+                        "type": "string",
+                        "enum": [
+                          "DNI",
+                          "NIE",
+                          "OTRO"
+                        ],
                         "nullable": true
                       },
                       "propietario": {
@@ -10269,6 +10279,16 @@
                             "default": null,
                             "type": "string",
                             "maxLength": 300,
+                            "nullable": true
+                          },
+                          "tipoDocumento": {
+                            "default": null,
+                            "type": "string",
+                            "enum": [
+                              "DNI",
+                              "NIE",
+                              "OTRO"
+                            ],
                             "nullable": true
                           }
                         },
@@ -10543,6 +10563,16 @@
                             "default": null,
                             "type": "string",
                             "maxLength": 300,
+                            "nullable": true
+                          },
+                          "tipoDocumento": {
+                            "default": null,
+                            "type": "string",
+                            "enum": [
+                              "DNI",
+                              "NIE",
+                              "OTRO"
+                            ],
                             "nullable": true
                           }
                         },
@@ -18772,19 +18802,6 @@
           },
           {
             "schema": {
-              "default": "0",
-              "type": "string",
-              "enum": [
-                "0",
-                "1"
-              ]
-            },
-            "in": "query",
-            "name": "dniCompleto",
-            "required": false
-          },
-          {
-            "schema": {
               "type": "string",
               "enum": [
                 "manual"
@@ -18898,19 +18915,6 @@
             },
             "in": "query",
             "name": "internas",
-            "required": false
-          },
-          {
-            "schema": {
-              "default": "0",
-              "type": "string",
-              "enum": [
-                "0",
-                "1"
-              ]
-            },
-            "in": "query",
-            "name": "dniCompleto",
             "required": false
           },
           {
@@ -19032,19 +19036,6 @@
           },
           {
             "schema": {
-              "default": "0",
-              "type": "string",
-              "enum": [
-                "0",
-                "1"
-              ]
-            },
-            "in": "query",
-            "name": "dniCompleto",
-            "required": false
-          },
-          {
-            "schema": {
               "type": "string",
               "enum": [
                 "manual"
@@ -19158,19 +19149,6 @@
             },
             "in": "query",
             "name": "internas",
-            "required": false
-          },
-          {
-            "schema": {
-              "default": "0",
-              "type": "string",
-              "enum": [
-                "0",
-                "1"
-              ]
-            },
-            "in": "query",
-            "name": "dniCompleto",
             "required": false
           },
           {
@@ -19292,19 +19270,6 @@
           },
           {
             "schema": {
-              "default": "0",
-              "type": "string",
-              "enum": [
-                "0",
-                "1"
-              ]
-            },
-            "in": "query",
-            "name": "dniCompleto",
-            "required": false
-          },
-          {
-            "schema": {
               "type": "string",
               "enum": [
                 "manual"
@@ -19418,19 +19383,6 @@
             },
             "in": "query",
             "name": "internas",
-            "required": false
-          },
-          {
-            "schema": {
-              "default": "0",
-              "type": "string",
-              "enum": [
-                "0",
-                "1"
-              ]
-            },
-            "in": "query",
-            "name": "dniCompleto",
             "required": false
           },
           {
@@ -21287,6 +21239,597 @@
           },
           "404": {
             "$ref": "#/components/responses/NoEncontrado"
+          },
+          "default": {
+            "$ref": "#/components/responses/OtroError"
+          }
+        }
+      }
+    },
+    "/api/registros/dni/motivos": {
+      "get": {
+        "operationId": "getRegistrosDniMotivos",
+        "summary": "Motivos legales para ver un DNI completo",
+        "tags": [
+          "registros"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "Correcto.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "string"
+                    },
+                    "motivos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "codigo": {
+                            "type": "string"
+                          },
+                          "texto": {
+                            "type": "string"
+                          },
+                          "exigeExplicacion": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "codigo",
+                          "texto",
+                          "exigeExplicacion"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "motivos"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SinIdentificar"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
+          },
+          "default": {
+            "$ref": "#/components/responses/OtroError"
+          }
+        }
+      }
+    },
+    "/api/registros/dni/consulta": {
+      "post": {
+        "operationId": "postRegistrosDniConsulta",
+        "summary": "DNI completo de una salida (administración con MFA, justificado y auditado)",
+        "tags": [
+          "registros"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 50
+                  },
+                  "referencia": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 100
+                  },
+                  "destinatario": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 150
+                  },
+                  "explicacion": {
+                    "default": null,
+                    "type": "string",
+                    "maxLength": 500,
+                    "nullable": true
+                  },
+                  "salidaId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": [
+                  "motivo",
+                  "referencia",
+                  "destinatario",
+                  "salidaId"
+                ]
+              }
+            }
+          }
+        },
+        "x-errores": [
+          "DNI_NO_CONSTA",
+          "DNI_ILEGIBLE"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "Correcto.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "propietario": {
+                      "type": "string",
+                      "x-personal": "titular",
+                      "nullable": true
+                    },
+                    "retira": {
+                      "type": "string",
+                      "x-personal": "titular",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "propietario",
+                    "retira"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Validacion"
+          },
+          "401": {
+            "$ref": "#/components/responses/SinIdentificar"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
+          },
+          "422": {
+            "description": "Códigos: `DNI_NO_CONSTA`, `DNI_ILEGIBLE`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/OtroError"
+          }
+        }
+      }
+    },
+    "/api/registros/dni/exportacion/vista-previa": {
+      "post": {
+        "operationId": "postRegistrosDniExportacionVistaPrevia",
+        "summary": "Cuántas salidas y DNI llevaría la exportación (sin datos personales)",
+        "tags": [
+          "registros"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "desde": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "hasta": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "cn": {
+                    "default": null,
+                    "type": "string",
+                    "pattern": "^\\d{6,7}$",
+                    "nullable": true
+                  },
+                  "lote": {
+                    "default": null,
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60,
+                    "nullable": true
+                  }
+                },
+                "required": [
+                  "desde",
+                  "hasta"
+                ]
+              }
+            }
+          }
+        },
+        "x-errores": [
+          "DNI_ILEGIBLE"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "Correcto.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "salidas": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "dnis": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "salidas",
+                    "dnis"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Validacion"
+          },
+          "401": {
+            "$ref": "#/components/responses/SinIdentificar"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
+          },
+          "422": {
+            "description": "Códigos: `DNI_ILEGIBLE`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/OtroError"
+          }
+        }
+      }
+    },
+    "/api/registros/dni/exportacion": {
+      "post": {
+        "operationId": "postRegistrosDniExportacion",
+        "summary": "Exporta salidas con el DNI completo (administración con MFA, justificado y auditado)",
+        "tags": [
+          "registros"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "desde": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "hasta": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "cn": {
+                    "default": null,
+                    "type": "string",
+                    "pattern": "^\\d{6,7}$",
+                    "nullable": true
+                  },
+                  "lote": {
+                    "default": null,
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60,
+                    "nullable": true
+                  },
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 50
+                  },
+                  "referencia": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 100
+                  },
+                  "destinatario": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 150
+                  },
+                  "explicacion": {
+                    "default": null,
+                    "type": "string",
+                    "maxLength": 500,
+                    "nullable": true
+                  },
+                  "formato": {
+                    "type": "string",
+                    "enum": [
+                      "xlsx",
+                      "csv"
+                    ]
+                  }
+                },
+                "required": [
+                  "desde",
+                  "hasta",
+                  "motivo",
+                  "referencia",
+                  "destinatario",
+                  "formato"
+                ]
+              }
+            }
+          }
+        },
+        "x-ficheros": [
+          "text/csv",
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        ],
+        "x-errores": [
+          "DNI_NO_CONSTA",
+          "DNI_ILEGIBLE"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "Correcto.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Validacion"
+          },
+          "401": {
+            "$ref": "#/components/responses/SinIdentificar"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
+          },
+          "422": {
+            "description": "Códigos: `DNI_NO_CONSTA`, `DNI_ILEGIBLE`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/OtroError"
+          }
+        }
+      }
+    },
+    "/api/registros/dni/consultas": {
+      "get": {
+        "operationId": "getRegistrosDniConsultas",
+        "summary": "Quién ha visto o exportado DNI completos, cuándo y por qué",
+        "tags": [
+          "registros"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "in": "query",
+            "name": "desde",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "in": "query",
+            "name": "hasta",
+            "required": true
+          }
+        ],
+        "x-roles": [
+          "admin",
+          "veterinaria_responsable"
+        ],
+        "responses": {
+          "200": {
+            "description": "Correcto.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "consultas": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "at": {
+                            "type": "string"
+                          },
+                          "actor": {
+                            "type": "string",
+                            "x-personal": "profesional"
+                          },
+                          "nombre": {
+                            "type": "string",
+                            "x-personal": "profesional"
+                          },
+                          "resultado": {
+                            "type": "string",
+                            "enum": [
+                              "concedida",
+                              "denegada"
+                            ]
+                          },
+                          "tipo": {
+                            "type": "string",
+                            "enum": [
+                              "consulta",
+                              "exportacion"
+                            ]
+                          },
+                          "motivo": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "motivoTexto": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "motivoVersion": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "referencia": {
+                            "type": "string",
+                            "x-personal": "libre",
+                            "nullable": true
+                          },
+                          "destinatario": {
+                            "type": "string",
+                            "x-personal": "libre",
+                            "nullable": true
+                          },
+                          "explicacion": {
+                            "type": "string",
+                            "x-personal": "libre",
+                            "nullable": true
+                          },
+                          "alcance": {
+                            "type": "object",
+                            "properties": {
+                              "salidaId": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "desde": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "hasta": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "cn": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "lote": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "numSalidas": {
+                                "type": "number",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "salidaId",
+                              "desde",
+                              "hasta",
+                              "cn",
+                              "lote",
+                              "numSalidas"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "numDni": {
+                            "type": "number",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "at",
+                          "actor",
+                          "nombre",
+                          "resultado",
+                          "tipo",
+                          "motivo",
+                          "motivoTexto",
+                          "motivoVersion",
+                          "referencia",
+                          "destinatario",
+                          "explicacion",
+                          "alcance",
+                          "numDni"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "consultas"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Validacion"
+          },
+          "401": {
+            "$ref": "#/components/responses/SinIdentificar"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
           },
           "default": {
             "$ref": "#/components/responses/OtroError"

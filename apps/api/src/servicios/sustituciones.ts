@@ -5,6 +5,7 @@ import {
   nuevaSustitucion,
   plantillaAvisoVeterinario,
   puedeDispensarSustitucion,
+  taparDnis,
   textoAnotacionDorso,
   transicionSustitucion,
   type EstadoSustitucionCompleto,
@@ -13,7 +14,7 @@ import {
 } from '@mmx/domain';
 import { DomainError, type ModoSustitucion, type SustitucionRespuesta } from '@mmx/shared';
 import { ahoraDe, hoyDe, type AppDeps } from '../deps';
-import { RecetasService, type ContextoPeticion } from './recetas';
+import { RecetasService, sinDnis, type ContextoPeticion } from './recetas';
 
 /** Reconstruye el estado de la máquina a partir de la fila. */
 export function estadoSustitucion(s: typeof sustitucion.$inferSelect): EstadoSustitucionCompleto {
@@ -114,10 +115,18 @@ export class SustitucionesService {
     const [r] = l ? await this.d.db.select().from(receta).where(eq(receta.id, l.recetaId)) : [];
     const prescrito = s.cnPrescrito ? await this.recetas.med.presentacion(s.cnPrescrito) : null;
     const sustituto = await this.recetas.med.presentacion(s.cnPropuesto);
+    const fila = s as SustitucionRespuesta;
     const eq2 = s.equivalencia as Sustituto;
     const st = estadoSustitucion(s);
     return {
-      ...(s as SustitucionRespuesta),
+      ...fila,
+      // Lo que escribió el personal, sin los DNI que lleve (specs/023).
+      equivalencia: sinDnis(fila.equivalencia, taparDnis),
+      consentimientoTutor: sinDnis(fila.consentimientoTutor, taparDnis),
+      avisoVeterinario: sinDnis(fila.avisoVeterinario, taparDnis),
+      urgencia: sinDnis(fila.urgencia, taparDnis),
+      autorizacion: sinDnis(fila.autorizacion, taparDnis),
+      rechazo: sinDnis(fila.rechazo, taparDnis),
       puedeDispensar: puedeDispensarSustitucion(st),
       prescrito: prescrito ? { cn: prescrito.cn, nombre: prescrito.nombre } : null,
       sustituto: sustituto

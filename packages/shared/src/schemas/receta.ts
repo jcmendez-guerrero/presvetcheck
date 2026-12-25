@@ -54,6 +54,10 @@ export const RecetaLineaConfirmada = z.object({
 });
 export type RecetaLineaConfirmada = z.output<typeof RecetaLineaConfirmada>;
 
+/** Documento de identidad: `OTRO` es un pasaporte o un documento de otro país. */
+export const TipoDocumento = z.enum(['DNI', 'NIE', 'OTRO']);
+export type TipoDocumento = z.infer<typeof TipoDocumento>;
+
 export const CampoDeFicha = z.enum(['colegio', 'telefono', 'email', 'clinica', 'direccion']);
 export type CampoDeFicha = z.infer<typeof CampoDeFicha>;
 

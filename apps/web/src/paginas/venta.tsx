@@ -1,17 +1,18 @@
 import { useState } from 'react';
 import { useSearch } from '@tanstack/react-router';
-import { dniNieValido } from '@mmx/domain';
+import { documentoValido } from '@mmx/domain';
 import { ApiError, get, post } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { CN, fecha, textoMotivo, type Motivo } from '../lib/textos';
 import type { Fefo } from '../lib/tipos';
 import { RecordatorioTpv } from '../componentes/bandas';
+import { CampoDocumento } from '../componentes/campo-documento';
 import { CampoEscaneo } from '../componentes/escaner';
 import { ModalForzado } from '../componentes/forzado';
 import { Pagina } from '../componentes/layout';
 import { Boton, Campo, Mensaje, Tarjeta } from '../componentes/ui';
 import { ListaEnvases, useEnvases } from './dispensacion';
-import type { CodigoIncidencia } from '@mmx/shared';
+import type { CodigoIncidencia, TipoDocumento } from '@mmx/shared';
 
 interface Comprobacion {
   presentacion: { cn: string; nombre: string };
@@ -28,6 +29,7 @@ export function Venta() {
   const [cn, setCn] = useState('');
   const [comp, setComp] = useState<Comprobacion | null>(null);
   const [prop, setProp] = useState({ nombre: '', movil: '', direccion: '', dni: '' });
+  const [tipoDoc, setTipoDoc] = useState<TipoDocumento>('DNI');
   const [especie, setEspecie] = useState('');
   const [ref, setRef] = useState('');
   const [motivoLote, setMotivoLote] = useState('');
@@ -44,7 +46,7 @@ export function Venta() {
       setMsg(e instanceof ApiError ? e.message : 'Error');
     }
   };
-  const dniMal = prop.dni !== '' && !dniNieValido(prop.dni);
+  const dniMal = prop.dni !== '' && !documentoValido(prop.dni, tipoDoc);
   const online = canal === 'online';
   const faltanDatos = online && (!prop.nombre || !prop.movil || !prop.direccion || !prop.dni || dniMal);
   const recomendado = comp?.propuesta?.recomendado?.lote ?? null;
@@ -60,7 +62,7 @@ export function Venta() {
         motivoLoteDistinto: loteDistinto ? motivoLote : null,
         forzado,
         especie: especie || null,
-        propietario: online || Object.values(prop).some(Boolean) ? { nombre: prop.nombre || null, movil: prop.movil || null, direccion: prop.direccion || null, dni: prop.dni || null } : null,
+        propietario: online || Object.values(prop).some(Boolean) ? { nombre: prop.nombre || null, movil: prop.movil || null, direccion: prop.direccion || null, dni: prop.dni || null, tipoDocumento: prop.dni ? tipoDoc : null } : null,
         referenciaPedido: ref || null,
       });
       setHecho(r.recordatorioTpv);
@@ -130,12 +132,22 @@ export function Venta() {
               <Campo etiqueta="Nombre" value={prop.nombre} onChange={(e) => setProp({ ...prop, nombre: e.target.value })} />
               <Campo etiqueta="Móvil" value={prop.movil} onChange={(e) => setProp({ ...prop, movil: e.target.value })} />
               <Campo etiqueta="Dirección de entrega" value={prop.direccion} onChange={(e) => setProp({ ...prop, direccion: e.target.value })} />
-              <Campo etiqueta="DNI / NIE" value={prop.dni} onChange={(e) => setProp({ ...prop, dni: e.target.value })} ayuda={dniMal ? 'La letra no es correcta' : undefined} />
               {online && <Campo etiqueta="Referencia del pedido" value={ref} onChange={(e) => setRef(e.target.value)} />}
+            </div>
+            <div className="mt-3">
+              <CampoDocumento
+                etiqueta="Número de documento"
+                tipo={tipoDoc}
+                valor={prop.dni}
+                onChange={(tipo, dni) => {
+                  setTipoDoc(tipo);
+                  setProp({ ...prop, dni });
+                }}
+              />
             </div>
           </Tarjeta>
           {msg && <Mensaje tipo="error">{msg}</Mensaje>}
-          <Boton disabled={!envases.length || faltanDatos} onClick={() => void enviar(null)}>
+          <Boton disabled={!envases.length || faltanDatos || dniMal} onClick={() => void enviar(null)}>
             Confirmar venta
           </Boton>
         </>

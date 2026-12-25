@@ -1,6 +1,7 @@
 import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
 import {
   appendAudit,
+  maskDni,
   dispensacion,
   dispensacionVigente,
   importacion,
@@ -34,6 +35,11 @@ import {
   type SolicitudForzado,
   type StockPorCn,
   parseFraccion,
+  conservarTapado,
+  ocultarConocidos,
+  ocultarDnis,
+  taparDnis,
+  resolverDni,
 } from '@mmx/domain';
 import { borradorDesdeExtraccion } from '@mmx/extraction';
 import { identificarMedicamentos } from './identificacion';
@@ -76,6 +82,69 @@ export function exigirAltaManual(d: AppDeps, u: Usuario) {
  */
 export function fechaOriginalValida(fecha: string | null, fechaEmision: string | null, hoy: string): boolean {
   return fecha !== null && fecha <= hoy && (fechaEmision === null || fecha >= fechaEmision);
+}
+
+/** Recupera los textos que vuelven tapados y sin tocar. Las líneas se emparejan por su `orden`: se pueden quitar. */
+function recuperarTapados<T>(v: T, guardado: unknown): T {
+  if (typeof v === 'string') return conservarTapado(v, typeof guardado === 'string' ? guardado : null) as T;
+  if (Array.isArray(v)) {
+    const previos = (guardado ?? []) as { orden?: number }[];
+    return v.map((x) =>
+      recuperarTapados(
+        x,
+        previos.find((p) => p.orden === x.orden),
+      ),
+    ) as T;
+  }
+  if (v !== null && typeof v === 'object')
+    return Object.fromEntries(
+      Object.entries(v).map(([k, x]) => [
+        k,
+        recuperarTapados(x, (guardado as Record<string, unknown> | null | undefined)?.[k]),
+      ]),
+    ) as T;
+  return v;
+}
+
+/** La ficha ya dispensada se envía enmascarada: lo que vuelve tapado y sin tocar conserva lo guardado. */
+function conservarDni(
+  entrada: RecetaConfirmada,
+  anterior: RecetaConfirmada | null,
+  primeraDispensacionAt: Date | null,
+): RecetaConfirmada {
+  if (!primeraDispensacionAt) return entrada;
+  const guardado = anterior?.titular.dni ?? null;
+  const dni = resolverDni(entrada.titular.dni, guardado, maskDni(guardado));
+  return recuperarTapados({ ...entrada, titular: { ...entrada.titular, dni } }, anterior);
+}
+
+/** Aplica `limpiar` a todos los textos. */
+export function sinDnis<T>(v: T, limpiar: (texto: string) => string): T {
+  if (typeof v === 'string') return limpiar(v) as T;
+  if (Array.isArray(v)) return v.map((x) => sinDnis(x, limpiar)) as T;
+  if (v !== null && typeof v === 'object' && !(v instanceof Date))
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sinDnis(x, limpiar)])) as T;
+  return v;
+}
+
+/**
+ * Ficha que se enseña en pantalla: desde la primera dispensación el DNI va enmascarado para todos (specs/023), también
+ * si quedó escrito en otro campo. En lo leído por OCR se tapa además cualquier número que pueda ser un DNI sin letra.
+ * `RecetasService.obtener` sigue dando el dato real porque la dispensación lo necesita.
+ */
+export function enmascararFicha({ ficha, dnisLeidos }: Awaited<ReturnType<RecetasService['obtener']>>) {
+  if (!ficha.primeraDispensacionAt) return ficha;
+  const dni = ficha.confirmacion?.titular.dni ?? null;
+  const conocidos = [...dnisLeidos, dni];
+  const f = sinDnis(ficha, (t) => ocultarConocidos(t, conocidos));
+  return {
+    ...f,
+    confirmacion: f.confirmacion && {
+      ...f.confirmacion,
+      titular: { ...f.confirmacion.titular, dni: maskDni(dni) },
+    },
+    extraccion: sinDnis(ficha.extraccion, (t) => ocultarDnis(t, conocidos)),
+  };
 }
 
 export interface ContextoPeticion {
@@ -201,7 +270,7 @@ export class RecetasService {
           msg: 'extraccion_fallida',
           receta: id,
           aviso,
-          error: (e as Error).message.slice(0, 200),
+          error: taparDnis((e as Error).message).slice(0, 200),
         }),
       );
       await this.d.db.transaction((tx) =>
@@ -572,7 +641,7 @@ export class RecetasService {
       .where(eq(recetaLinea.recetaId, id))
       .orderBy(asc(recetaLinea.orden));
     const ext = this.extraccion(r.extraccion);
-    return {
+    const ficha = {
       id: r.id,
       estado: r.estado,
       tipo: r.tipo,
@@ -598,6 +667,12 @@ export class RecetasService {
       evaluacion: r.evaluacion as EvaluacionReceta | null,
       lineas,
     };
+    // Aparte, porque no se envían: hacen falta para tapar el DNI en el texto leído (`enmascararFicha`).
+    const dnisLeidos = [
+      String(ext?.extraccion.receta.titularDni?.valor ?? ''),
+      ext?.borrador.titular.dni ?? null,
+    ];
+    return { ficha, dnisLeidos };
   }
 
   async imagen(id: string, pagina: number) {
@@ -620,7 +695,8 @@ export class RecetasService {
     if (!r) throw new DomainError('NO_ENCONTRADO');
     if (r.estado === 'DISPENSADA') throw new DomainError('CONFLICTO', 'La receta ya está dispensada');
     const anterior = this.descifrarConfirmacion(r.confirmacion);
-    let input = r.origen === 'manual' ? await this.datosManuales(r, entrada) : entrada;
+    const recibida = conservarDni(entrada, anterior, r.primeraDispensacionAt);
+    let input = r.origen === 'manual' ? await this.datosManuales(r, recibida) : recibida;
     // Ya se ha entregado una parte: un borrador no da por hecho el registro que quedó para después.
     if (r.estado === 'DISPENSADA_PARCIAL' && !input.comprobadoConOriginal)
       input = { ...input, registroDiferido: anterior?.registroDiferido ?? false };
@@ -710,11 +786,12 @@ export class RecetasService {
    * registro (titular, veterinario salvo el nº de colegiado, indicación, identificación del animal y textos y
    * posología de las líneas); lo comprobado antes de dispensar no se toca. Queda auditado.
    */
-  async completarRegistro(id: string, input: RecetaConfirmada, c: ContextoPeticion) {
+  async completarRegistro(id: string, entrada: RecetaConfirmada, c: ContextoPeticion) {
     const [r] = await this.d.db.select().from(receta).where(eq(receta.id, id));
     if (!r) throw new DomainError('NO_ENCONTRADO');
     const anterior = this.descifrarConfirmacion(r.confirmacion);
     if (!anterior) throw new DomainError('CONFLICTO', 'La receta aún no se ha revisado');
+    const input = conservarDni(entrada, anterior, r.primeraDispensacionAt);
     const lineas = anterior.lineas.map((l) => {
       const n = input.lineas.find((x) => x.orden === l.orden);
       return n

@@ -31,7 +31,7 @@ import {
   type DbOrTx,
   veterinario,
 } from '@mmx/db';
-import { sha256 } from '@mmx/reports';
+import { sha256, textoSinDni } from '@mmx/reports';
 import { unirLecturas, type LecturaAlbaran } from '@mmx/extraction';
 import {
   acumularEscaneo,
@@ -879,6 +879,7 @@ export class RecepcionesService {
     const costeProveedorPendiente = pendientesProveedor.length - costeProveedorSinConsulta;
     return {
       ...sinDocumento(r),
+      motivoDescarte: textoSinDni(r.motivoDescarte),
       totales,
       costeProveedorPendiente,
       costeProveedorSinConsulta,

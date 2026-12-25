@@ -11,6 +11,7 @@ import {
   retiradaAnulacion,
   retiradaLinea,
 } from '@mmx/db';
+import { taparDnis } from '@mmx/domain';
 import {
   AlbaranLeido,
   CerrarOutboxBody,
@@ -459,6 +460,7 @@ export async function rutasOperativa(app: App, d: AppDeps) {
         .limit(200);
       return filas.map(({ contactoTutorEnc, version: _v, ...p }) => ({
         ...p,
+        motivo: taparDnis(p.motivo),
         tieneContacto: !!contactoTutorEnc,
       }));
     },

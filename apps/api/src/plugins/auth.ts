@@ -66,6 +66,9 @@ export function verificadorEntra(tenant: string, clientId: string) {
     ).payload;
 }
 
+/** Lo que se enseña si la sesión no trae ningún nombre. */
+export const SIN_NOMBRE = 'Usuario';
+
 /**
  * Distingue quién llama (ADR-22). Los `roles` no sirven: en un acceso delegado son los de la persona y en uno de
  * aplicación, los asignados a ella. `null` = no se reconoce y se deniega.
@@ -100,7 +103,7 @@ export function usuarioDesdeClaims(p: JWTPayload, tipo: TipoIdentidad = 'persona
   const amr = Array.isArray(p.amr) ? (p.amr as string[]) : [];
   return {
     id: String(p.oid ?? p.sub ?? ''),
-    nombre: String(p.name ?? p.preferred_username ?? 'Usuario'),
+    nombre: String(p.name ?? p.preferred_username ?? SIN_NOMBRE),
     roles,
     mfa: amr.includes('mfa'),
     tipo,

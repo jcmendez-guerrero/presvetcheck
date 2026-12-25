@@ -17,7 +17,7 @@ import {
 import type { AppDeps } from '../deps';
 import { ROLES, requiereRol, usuario } from '../plugins/auth';
 import { EvaluarBody, IdParam } from '../schemas';
-import { RecetasService } from '../servicios/recetas';
+import { RecetasService, enmascararFicha } from '../servicios/recetas';
 import { ConciliacionService } from '../servicios/conciliacion';
 import type { FastifyRequest } from 'fastify';
 import { ctx, type App } from './comun';
@@ -99,7 +99,7 @@ export async function rutasRecetas(app: App, d: AppDeps) {
         response: { 200: RecetaDetalle },
       },
     },
-    async (req) => svc.obtener(req.params.id),
+    async (req) => enmascararFicha(await svc.obtener(req.params.id)),
   );
 
   app.post(
