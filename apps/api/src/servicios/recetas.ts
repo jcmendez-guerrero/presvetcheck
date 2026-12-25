@@ -55,6 +55,7 @@ import {
   type RecetaConfirmadaInput,
 } from '@mmx/shared';
 import { ahoraDe, hoyDe, politica, type AppDeps } from '../deps';
+import { entregadoPorLinea } from './entregado';
 import { sha256 } from '@mmx/reports';
 import type { Usuario } from '../plugins/auth';
 import { LIMITE_VERIFICACION_MS, MedicamentosService } from './medicamentos';
@@ -1010,6 +1011,11 @@ export class RecetasService {
           .where(eq(recetaLinea.recetaId, id))
       ).map((x) => [x.orden, x]),
     );
+    const entregado = await entregadoPorLinea(
+      this.d.db,
+      this.d.cimavet,
+      [...guardadas.values()].map((x) => x.id),
+    );
     for (const l of conf.lineas) {
       const ctxL = lineas.find((x) => x.orden === l.orden)!;
       const incs = ev.porLinea[l.orden] ?? [];
@@ -1052,7 +1058,10 @@ export class RecetasService {
             medicamento: ctxL.medicamento,
             presentacion: ctxL.presentacion,
             envases: l.cantidadEnvases ?? 1,
+            unidadesForma: l.unidadesForma,
           },
+          entregado: entregado.get(guardadas.get(l.orden)?.id ?? '') ?? [],
+          entregaPasada: pasada,
           candidatos,
           stock: stock.stock,
           avisosStock: stock.avisos,
@@ -1068,7 +1077,8 @@ export class RecetasService {
           politica: pol,
           equivalencia: this.d.rules.bundle.equivalencia,
           config: {
-            allowPackSizeChange: this.d.config.ALLOW_PACK_SIZE_CHANGE,
+            // Alta manual: se registra el envase que se entregó, también con el cambio de formato desactivado.
+            allowPackSizeChange: this.d.config.ALLOW_PACK_SIZE_CHANGE || r.origen === 'manual',
             modoSustitucion: this.d.config.SUBSTITUTION_APPROVAL_MODE,
           },
           hoy: hoyDe(this.d),

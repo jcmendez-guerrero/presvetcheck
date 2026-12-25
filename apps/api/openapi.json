@@ -2188,6 +2188,386 @@
                                         ],
                                         "additionalProperties": false
                                       },
+                                      "presentaciones": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "cn": {
+                                              "type": "string"
+                                            },
+                                            "nombre": {
+                                              "type": "string"
+                                            },
+                                            "contenido": {
+                                              "type": "string",
+                                              "nullable": true
+                                            },
+                                            "tipo": {
+                                              "type": "string",
+                                              "enum": [
+                                                "MISMA_PRESENTACION",
+                                                "CAMBIO_FORMATO",
+                                                "CAMBIO_CONCENTRACION"
+                                              ]
+                                            },
+                                            "restantes": {
+                                              "type": "number"
+                                            },
+                                            "disponible": {
+                                              "type": "number",
+                                              "nullable": true
+                                            },
+                                            "motivos": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "COMPOSICION_DISTINTA",
+                                                  "PROPORCION_DISTINTA",
+                                                  "CONCENTRACION_DISTINTA",
+                                                  "CONCENTRACION_SUPERIOR",
+                                                  "CONCENTRACION_OTRO_MEDICAMENTO",
+                                                  "CANTIDAD_SUPERIOR",
+                                                  "CANTIDAD_NO_NORMALIZABLE",
+                                                  "FORMA_DISTINTA",
+                                                  "VIA_NO_AUTORIZADA",
+                                                  "ESPECIE_NO_AUTORIZADA",
+                                                  "INDICACION_NO_COINCIDE",
+                                                  "INDICACION_PROBABLE",
+                                                  "TIEMPO_ESPERA_SUPERIOR",
+                                                  "TIEMPO_ESPERA_DESCONOCIDO",
+                                                  "NO_AUTORIZADO",
+                                                  "NO_COMERCIALIZADO",
+                                                  "USO_HUMANO",
+                                                  "DOSIS_NO_AJUSTABLE"
+                                                ]
+                                              }
+                                            },
+                                            "avisos": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "RECETA_NUMERO_FALTA",
+                                                  "TIPO_DISPENSACION_FALTA",
+                                                  "TIPO_DISPENSACION_NO_DISPENSABLE",
+                                                  "TITULAR_NOMBRE_FALTA",
+                                                  "TITULAR_TELEFONO_FALTA",
+                                                  "REGA_FALTA",
+                                                  "ESPECIE_FALTA",
+                                                  "ANIMAL_ID_FALTA",
+                                                  "NUM_ANIMALES_FALTA",
+                                                  "FECHA_EMISION_FALTA",
+                                                  "FECHA_EMISION_FUTURA",
+                                                  "VETERINARIO_NOMBRE_FALTA",
+                                                  "VETERINARIO_TELEFONO_FALTA",
+                                                  "VETERINARIO_EMAIL_FALTA",
+                                                  "VETERINARIO_COLEGIADO_FALTA",
+                                                  "FIRMA_FALTA",
+                                                  "MEDICAMENTO_NOMBRE_FALTA",
+                                                  "PRESCRIPCION_SOLO_PA",
+                                                  "PRINCIPIO_ACTIVO_FALTA",
+                                                  "CLASE_PRESCRIPCION_FALTA",
+                                                  "INDICACION_FALTA",
+                                                  "DECLARACION_ANTIMICROBIANO_FALTA",
+                                                  "FORMA_CONCENTRACION_FALTA",
+                                                  "CANTIDAD_FALTA",
+                                                  "POSOLOGIA_FALTA",
+                                                  "TIEMPO_ESPERA_FALTA",
+                                                  "DATOS_NO_COMPROBADOS",
+                                                  "RECETA_CADUCADA",
+                                                  "PLAZO_DECLARADO_SUPERIOR",
+                                                  "RECETA_YA_DISPENSADA",
+                                                  "RECETA_POSIBLE_DUPLICADO",
+                                                  "PLATAFORMA_NO_RECONOCIDA",
+                                                  "PLATAFORMA_PENDIENTE_VERIFICAR",
+                                                  "PLATAFORMA_DESCONOCIDA",
+                                                  "ESTUPEFACIENTE_NO_DISPENSABLE",
+                                                  "PSICOTROPO_MAS_DE_UN_ENVASE",
+                                                  "MEDICAMENTO_USO_HUMANO",
+                                                  "ONLINE_CON_RECETA",
+                                                  "RECETA_REQUERIDA",
+                                                  "MEDICAMENTO_NO_EN_SISTEMA",
+                                                  "MEDICAMENTO_SUSPENDIDO",
+                                                  "MEDICAMENTO_REVOCADO",
+                                                  "MEDICAMENTO_NO_COMERCIALIZADO",
+                                                  "PROBLEMA_SUMINISTRO",
+                                                  "SUMINISTRO_NO_COMPROBADO",
+                                                  "NOTAS_SEGURIDAD",
+                                                  "CIMAVET_NO_DISPONIBLE",
+                                                  "MEDICAMENTO_ESPECIE_NO_AUTORIZADA",
+                                                  "ENVASE_CADUCADO",
+                                                  "CN_ESCANEADO_DISTINTO",
+                                                  "LOTE_NO_FEFO",
+                                                  "UNIDADES_SUPERAN_PRESCRITAS",
+                                                  "SERIE_YA_DISPENSADA",
+                                                  "LOTE_CADUCA_ANTES_FIN_TRATAMIENTO",
+                                                  "LOTE_SIN_CADUCIDAD",
+                                                  "STOCK_ILIMITADO_CONFIGURACION",
+                                                  "STOCK_NO_DISPONIBLE",
+                                                  "STOCK_INSUFICIENTE",
+                                                  "CAMBIO_FORMATO",
+                                                  "CAMBIO_CONCENTRACION",
+                                                  "DOSIS_NO_AJUSTABLE",
+                                                  "CONCENTRACION_SUPERIOR",
+                                                  "CANTIDAD_SUPERIOR",
+                                                  "SUSTITUCION_PROHIBIDA_EXCEPCIONAL",
+                                                  "SUSTITUCION_PROHIBIDA_CLASE_NO_INDICADA",
+                                                  "SUSTITUCION_PROHIBIDA_INMUNOLOGICO",
+                                                  "SUSTITUCION_PROHIBIDA_BIOLOGICO",
+                                                  "SUSTITUCION_PROHIBIDA_EXCLUSION",
+                                                  "SUSTITUCION_PROHIBIDA_USO_HUMANO",
+                                                  "SUSTITUCION",
+                                                  "SUSTITUTO_NO_EQUIVALENTE",
+                                                  "CADUCIDAD_PROXIMA_ENTRADA",
+                                                  "REGISTRO_PENDIENTE",
+                                                  "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
+                                                  "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
+                                                  "LOTE_NO_RECIBIDO",
+                                                  "DNI_RETIRA_NO_INDICADO"
+                                                ]
+                                              }
+                                            },
+                                            "nota": {
+                                              "type": "string",
+                                              "nullable": true
+                                            },
+                                            "lotes": {
+                                              "type": "object",
+                                              "properties": {
+                                                "recomendado": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "lote": {
+                                                      "type": "string"
+                                                    },
+                                                    "caducidad": {
+                                                      "type": "string",
+                                                      "nullable": true
+                                                    },
+                                                    "disponible": {
+                                                      "type": "number"
+                                                    },
+                                                    "creadoAt": {
+                                                      "type": "string",
+                                                      "nullable": true
+                                                    },
+                                                    "variantId": {
+                                                      "type": "number"
+                                                    },
+                                                    "ubicacion": {
+                                                      "type": "string",
+                                                      "nullable": true
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "lote",
+                                                    "caducidad",
+                                                    "disponible",
+                                                    "creadoAt",
+                                                    "variantId"
+                                                  ],
+                                                  "additionalProperties": false,
+                                                  "nullable": true
+                                                },
+                                                "reparto": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "lote": {
+                                                        "type": "string"
+                                                      },
+                                                      "unidades": {
+                                                        "type": "number"
+                                                      },
+                                                      "caducidad": {
+                                                        "type": "string",
+                                                        "nullable": true
+                                                      },
+                                                      "variantId": {
+                                                        "type": "number"
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "lote",
+                                                      "unidades",
+                                                      "caducidad",
+                                                      "variantId"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                },
+                                                "alternativaQueCubre": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "lote": {
+                                                      "type": "string"
+                                                    },
+                                                    "caducidad": {
+                                                      "type": "string",
+                                                      "nullable": true
+                                                    },
+                                                    "disponible": {
+                                                      "type": "number"
+                                                    },
+                                                    "creadoAt": {
+                                                      "type": "string",
+                                                      "nullable": true
+                                                    },
+                                                    "variantId": {
+                                                      "type": "number"
+                                                    },
+                                                    "ubicacion": {
+                                                      "type": "string",
+                                                      "nullable": true
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "lote",
+                                                    "caducidad",
+                                                    "disponible",
+                                                    "creadoAt",
+                                                    "variantId"
+                                                  ],
+                                                  "additionalProperties": false,
+                                                  "nullable": true
+                                                },
+                                                "avisos": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "code": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "LOTE_CADUCA_ANTES_FIN_TRATAMIENTO",
+                                                          "LOTE_SIN_CADUCIDAD",
+                                                          "STOCK_INSUFICIENTE"
+                                                        ]
+                                                      },
+                                                      "params": {
+                                                        "type": "object",
+                                                        "additionalProperties": {
+                                                          "anyOf": [
+                                                            {
+                                                              "type": "string"
+                                                            },
+                                                            {
+                                                              "type": "number"
+                                                            }
+                                                          ]
+                                                        }
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "code",
+                                                      "params"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                },
+                                                "excluidos": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "lote": {
+                                                        "type": "string"
+                                                      },
+                                                      "motivo": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "CADUCADO",
+                                                          "SIN_DISPONIBLE"
+                                                        ]
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "lote",
+                                                      "motivo"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                },
+                                                "disponibleTotal": {
+                                                  "type": "number"
+                                                },
+                                                "ordenados": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "lote": {
+                                                        "type": "string"
+                                                      },
+                                                      "caducidad": {
+                                                        "type": "string",
+                                                        "nullable": true
+                                                      },
+                                                      "disponible": {
+                                                        "type": "number"
+                                                      },
+                                                      "creadoAt": {
+                                                        "type": "string",
+                                                        "nullable": true
+                                                      },
+                                                      "variantId": {
+                                                        "type": "number"
+                                                      },
+                                                      "ubicacion": {
+                                                        "type": "string",
+                                                        "nullable": true
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "lote",
+                                                      "caducidad",
+                                                      "disponible",
+                                                      "creadoAt",
+                                                      "variantId"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                }
+                                              },
+                                              "required": [
+                                                "recomendado",
+                                                "reparto",
+                                                "alternativaQueCubre",
+                                                "avisos",
+                                                "excluidos",
+                                                "disponibleTotal",
+                                                "ordenados"
+                                              ],
+                                              "additionalProperties": false,
+                                              "nullable": true
+                                            },
+                                            "admiteFraccion": {
+                                              "type": "boolean"
+                                            },
+                                            "porDefecto": {
+                                              "type": "boolean"
+                                            }
+                                          },
+                                          "required": [
+                                            "cn",
+                                            "nombre",
+                                            "contenido",
+                                            "tipo",
+                                            "restantes",
+                                            "disponible",
+                                            "motivos",
+                                            "avisos",
+                                            "nota",
+                                            "lotes",
+                                            "admiteFraccion",
+                                            "porDefecto"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
                                       "alternativasDescartadas": {
                                         "type": "array",
                                         "items": {
@@ -6644,6 +7024,386 @@
                                     ],
                                     "additionalProperties": false
                                   },
+                                  "presentaciones": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "cn": {
+                                          "type": "string"
+                                        },
+                                        "nombre": {
+                                          "type": "string"
+                                        },
+                                        "contenido": {
+                                          "type": "string",
+                                          "nullable": true
+                                        },
+                                        "tipo": {
+                                          "type": "string",
+                                          "enum": [
+                                            "MISMA_PRESENTACION",
+                                            "CAMBIO_FORMATO",
+                                            "CAMBIO_CONCENTRACION"
+                                          ]
+                                        },
+                                        "restantes": {
+                                          "type": "number"
+                                        },
+                                        "disponible": {
+                                          "type": "number",
+                                          "nullable": true
+                                        },
+                                        "motivos": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "enum": [
+                                              "COMPOSICION_DISTINTA",
+                                              "PROPORCION_DISTINTA",
+                                              "CONCENTRACION_DISTINTA",
+                                              "CONCENTRACION_SUPERIOR",
+                                              "CONCENTRACION_OTRO_MEDICAMENTO",
+                                              "CANTIDAD_SUPERIOR",
+                                              "CANTIDAD_NO_NORMALIZABLE",
+                                              "FORMA_DISTINTA",
+                                              "VIA_NO_AUTORIZADA",
+                                              "ESPECIE_NO_AUTORIZADA",
+                                              "INDICACION_NO_COINCIDE",
+                                              "INDICACION_PROBABLE",
+                                              "TIEMPO_ESPERA_SUPERIOR",
+                                              "TIEMPO_ESPERA_DESCONOCIDO",
+                                              "NO_AUTORIZADO",
+                                              "NO_COMERCIALIZADO",
+                                              "USO_HUMANO",
+                                              "DOSIS_NO_AJUSTABLE"
+                                            ]
+                                          }
+                                        },
+                                        "avisos": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "enum": [
+                                              "RECETA_NUMERO_FALTA",
+                                              "TIPO_DISPENSACION_FALTA",
+                                              "TIPO_DISPENSACION_NO_DISPENSABLE",
+                                              "TITULAR_NOMBRE_FALTA",
+                                              "TITULAR_TELEFONO_FALTA",
+                                              "REGA_FALTA",
+                                              "ESPECIE_FALTA",
+                                              "ANIMAL_ID_FALTA",
+                                              "NUM_ANIMALES_FALTA",
+                                              "FECHA_EMISION_FALTA",
+                                              "FECHA_EMISION_FUTURA",
+                                              "VETERINARIO_NOMBRE_FALTA",
+                                              "VETERINARIO_TELEFONO_FALTA",
+                                              "VETERINARIO_EMAIL_FALTA",
+                                              "VETERINARIO_COLEGIADO_FALTA",
+                                              "FIRMA_FALTA",
+                                              "MEDICAMENTO_NOMBRE_FALTA",
+                                              "PRESCRIPCION_SOLO_PA",
+                                              "PRINCIPIO_ACTIVO_FALTA",
+                                              "CLASE_PRESCRIPCION_FALTA",
+                                              "INDICACION_FALTA",
+                                              "DECLARACION_ANTIMICROBIANO_FALTA",
+                                              "FORMA_CONCENTRACION_FALTA",
+                                              "CANTIDAD_FALTA",
+                                              "POSOLOGIA_FALTA",
+                                              "TIEMPO_ESPERA_FALTA",
+                                              "DATOS_NO_COMPROBADOS",
+                                              "RECETA_CADUCADA",
+                                              "PLAZO_DECLARADO_SUPERIOR",
+                                              "RECETA_YA_DISPENSADA",
+                                              "RECETA_POSIBLE_DUPLICADO",
+                                              "PLATAFORMA_NO_RECONOCIDA",
+                                              "PLATAFORMA_PENDIENTE_VERIFICAR",
+                                              "PLATAFORMA_DESCONOCIDA",
+                                              "ESTUPEFACIENTE_NO_DISPENSABLE",
+                                              "PSICOTROPO_MAS_DE_UN_ENVASE",
+                                              "MEDICAMENTO_USO_HUMANO",
+                                              "ONLINE_CON_RECETA",
+                                              "RECETA_REQUERIDA",
+                                              "MEDICAMENTO_NO_EN_SISTEMA",
+                                              "MEDICAMENTO_SUSPENDIDO",
+                                              "MEDICAMENTO_REVOCADO",
+                                              "MEDICAMENTO_NO_COMERCIALIZADO",
+                                              "PROBLEMA_SUMINISTRO",
+                                              "SUMINISTRO_NO_COMPROBADO",
+                                              "NOTAS_SEGURIDAD",
+                                              "CIMAVET_NO_DISPONIBLE",
+                                              "MEDICAMENTO_ESPECIE_NO_AUTORIZADA",
+                                              "ENVASE_CADUCADO",
+                                              "CN_ESCANEADO_DISTINTO",
+                                              "LOTE_NO_FEFO",
+                                              "UNIDADES_SUPERAN_PRESCRITAS",
+                                              "SERIE_YA_DISPENSADA",
+                                              "LOTE_CADUCA_ANTES_FIN_TRATAMIENTO",
+                                              "LOTE_SIN_CADUCIDAD",
+                                              "STOCK_ILIMITADO_CONFIGURACION",
+                                              "STOCK_NO_DISPONIBLE",
+                                              "STOCK_INSUFICIENTE",
+                                              "CAMBIO_FORMATO",
+                                              "CAMBIO_CONCENTRACION",
+                                              "DOSIS_NO_AJUSTABLE",
+                                              "CONCENTRACION_SUPERIOR",
+                                              "CANTIDAD_SUPERIOR",
+                                              "SUSTITUCION_PROHIBIDA_EXCEPCIONAL",
+                                              "SUSTITUCION_PROHIBIDA_CLASE_NO_INDICADA",
+                                              "SUSTITUCION_PROHIBIDA_INMUNOLOGICO",
+                                              "SUSTITUCION_PROHIBIDA_BIOLOGICO",
+                                              "SUSTITUCION_PROHIBIDA_EXCLUSION",
+                                              "SUSTITUCION_PROHIBIDA_USO_HUMANO",
+                                              "SUSTITUCION",
+                                              "SUSTITUTO_NO_EQUIVALENTE",
+                                              "CADUCIDAD_PROXIMA_ENTRADA",
+                                              "REGISTRO_PENDIENTE",
+                                              "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
+                                              "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
+                                              "LOTE_NO_RECIBIDO",
+                                              "DNI_RETIRA_NO_INDICADO"
+                                            ]
+                                          }
+                                        },
+                                        "nota": {
+                                          "type": "string",
+                                          "nullable": true
+                                        },
+                                        "lotes": {
+                                          "type": "object",
+                                          "properties": {
+                                            "recomendado": {
+                                              "type": "object",
+                                              "properties": {
+                                                "lote": {
+                                                  "type": "string"
+                                                },
+                                                "caducidad": {
+                                                  "type": "string",
+                                                  "nullable": true
+                                                },
+                                                "disponible": {
+                                                  "type": "number"
+                                                },
+                                                "creadoAt": {
+                                                  "type": "string",
+                                                  "nullable": true
+                                                },
+                                                "variantId": {
+                                                  "type": "number"
+                                                },
+                                                "ubicacion": {
+                                                  "type": "string",
+                                                  "nullable": true
+                                                }
+                                              },
+                                              "required": [
+                                                "lote",
+                                                "caducidad",
+                                                "disponible",
+                                                "creadoAt",
+                                                "variantId"
+                                              ],
+                                              "additionalProperties": false,
+                                              "nullable": true
+                                            },
+                                            "reparto": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                  "lote": {
+                                                    "type": "string"
+                                                  },
+                                                  "unidades": {
+                                                    "type": "number"
+                                                  },
+                                                  "caducidad": {
+                                                    "type": "string",
+                                                    "nullable": true
+                                                  },
+                                                  "variantId": {
+                                                    "type": "number"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "lote",
+                                                  "unidades",
+                                                  "caducidad",
+                                                  "variantId"
+                                                ],
+                                                "additionalProperties": false
+                                              }
+                                            },
+                                            "alternativaQueCubre": {
+                                              "type": "object",
+                                              "properties": {
+                                                "lote": {
+                                                  "type": "string"
+                                                },
+                                                "caducidad": {
+                                                  "type": "string",
+                                                  "nullable": true
+                                                },
+                                                "disponible": {
+                                                  "type": "number"
+                                                },
+                                                "creadoAt": {
+                                                  "type": "string",
+                                                  "nullable": true
+                                                },
+                                                "variantId": {
+                                                  "type": "number"
+                                                },
+                                                "ubicacion": {
+                                                  "type": "string",
+                                                  "nullable": true
+                                                }
+                                              },
+                                              "required": [
+                                                "lote",
+                                                "caducidad",
+                                                "disponible",
+                                                "creadoAt",
+                                                "variantId"
+                                              ],
+                                              "additionalProperties": false,
+                                              "nullable": true
+                                            },
+                                            "avisos": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                  "code": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "LOTE_CADUCA_ANTES_FIN_TRATAMIENTO",
+                                                      "LOTE_SIN_CADUCIDAD",
+                                                      "STOCK_INSUFICIENTE"
+                                                    ]
+                                                  },
+                                                  "params": {
+                                                    "type": "object",
+                                                    "additionalProperties": {
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "string"
+                                                        },
+                                                        {
+                                                          "type": "number"
+                                                        }
+                                                      ]
+                                                    }
+                                                  }
+                                                },
+                                                "required": [
+                                                  "code",
+                                                  "params"
+                                                ],
+                                                "additionalProperties": false
+                                              }
+                                            },
+                                            "excluidos": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                  "lote": {
+                                                    "type": "string"
+                                                  },
+                                                  "motivo": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "CADUCADO",
+                                                      "SIN_DISPONIBLE"
+                                                    ]
+                                                  }
+                                                },
+                                                "required": [
+                                                  "lote",
+                                                  "motivo"
+                                                ],
+                                                "additionalProperties": false
+                                              }
+                                            },
+                                            "disponibleTotal": {
+                                              "type": "number"
+                                            },
+                                            "ordenados": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                  "lote": {
+                                                    "type": "string"
+                                                  },
+                                                  "caducidad": {
+                                                    "type": "string",
+                                                    "nullable": true
+                                                  },
+                                                  "disponible": {
+                                                    "type": "number"
+                                                  },
+                                                  "creadoAt": {
+                                                    "type": "string",
+                                                    "nullable": true
+                                                  },
+                                                  "variantId": {
+                                                    "type": "number"
+                                                  },
+                                                  "ubicacion": {
+                                                    "type": "string",
+                                                    "nullable": true
+                                                  }
+                                                },
+                                                "required": [
+                                                  "lote",
+                                                  "caducidad",
+                                                  "disponible",
+                                                  "creadoAt",
+                                                  "variantId"
+                                                ],
+                                                "additionalProperties": false
+                                              }
+                                            }
+                                          },
+                                          "required": [
+                                            "recomendado",
+                                            "reparto",
+                                            "alternativaQueCubre",
+                                            "avisos",
+                                            "excluidos",
+                                            "disponibleTotal",
+                                            "ordenados"
+                                          ],
+                                          "additionalProperties": false,
+                                          "nullable": true
+                                        },
+                                        "admiteFraccion": {
+                                          "type": "boolean"
+                                        },
+                                        "porDefecto": {
+                                          "type": "boolean"
+                                        }
+                                      },
+                                      "required": [
+                                        "cn",
+                                        "nombre",
+                                        "contenido",
+                                        "tipo",
+                                        "restantes",
+                                        "disponible",
+                                        "motivos",
+                                        "avisos",
+                                        "nota",
+                                        "lotes",
+                                        "admiteFraccion",
+                                        "porDefecto"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
                                   "alternativasDescartadas": {
                                     "type": "array",
                                     "items": {
@@ -10237,6 +10997,10 @@
                         ],
                         "nullable": true
                       },
+                      "cerrarResto": {
+                        "default": false,
+                        "type": "boolean"
+                      },
                       "dniRetira": {
                         "default": null,
                         "type": "string",
@@ -12116,6 +12880,10 @@
                     "puedeDispensar": {
                       "type": "boolean"
                     },
+                    "restantes": {
+                      "type": "number",
+                      "nullable": true
+                    },
                     "prescrito": {
                       "type": "object",
                       "properties": {
@@ -12190,6 +12958,7 @@
                     "createdAt",
                     "updatedAt",
                     "puedeDispensar",
+                    "restantes",
                     "prescrito",
                     "sustituto",
                     "plantillaAvisoVeterinario",
@@ -12932,6 +13701,10 @@
                     "puedeDispensar": {
                       "type": "boolean"
                     },
+                    "restantes": {
+                      "type": "number",
+                      "nullable": true
+                    },
                     "prescrito": {
                       "type": "object",
                       "properties": {
@@ -13006,6 +13779,7 @@
                     "createdAt",
                     "updatedAt",
                     "puedeDispensar",
+                    "restantes",
                     "prescrito",
                     "sustituto",
                     "plantillaAvisoVeterinario",

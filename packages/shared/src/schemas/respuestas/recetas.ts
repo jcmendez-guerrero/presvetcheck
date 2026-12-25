@@ -22,9 +22,11 @@ const Cantidad = z.unknown().transform(String).pipe(z.string()).meta({ personal:
 
 const Concentracion = z.object({ valor: Cantidad, num: TextoPublico, den: TextoPublico });
 
+const TipoAlternativa = z.enum(['MISMA_PRESENTACION', 'CAMBIO_FORMATO', 'CAMBIO_CONCENTRACION']);
+
 const FormatoDto = z.object({
   valido: z.boolean(),
-  tipo: z.enum(['MISMA_PRESENTACION', 'CAMBIO_FORMATO', 'CAMBIO_CONCENTRACION']),
+  tipo: TipoAlternativa,
   envasesPropuestos: z.number(),
   totalPrescrito: Cantidad.nullable(),
   totalPorEnvase: Cantidad.nullable(),
@@ -90,6 +92,25 @@ const Evidencias = z.object({
       nota: TextoPublico.nullable(),
       lotes: PropuestaLotesDto,
     })
+    .optional(),
+  /** Tamaños del mismo medicamento que se pueden entregar, o el motivo por el que no (specs/033). */
+  presentaciones: z
+    .array(
+      z.object({
+        cn: TextoPublico,
+        nombre: TextoPublico,
+        contenido: TextoPublico.nullable(),
+        tipo: TipoAlternativa,
+        restantes: z.number(),
+        disponible: z.number().nullable(),
+        motivos: z.array(CodigoEquivalencia),
+        avisos: z.array(CodigoIncidencia),
+        nota: TextoPublico.nullable(),
+        lotes: PropuestaLotesDto.nullable(),
+        admiteFraccion: z.boolean(),
+        porDefecto: z.boolean(),
+      }),
+    )
     .optional(),
   alternativasDescartadas: Descartados,
   sustitucionBloqueada: z.array(CodigoIncidencia),

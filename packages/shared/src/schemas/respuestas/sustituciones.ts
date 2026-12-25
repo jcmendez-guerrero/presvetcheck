@@ -55,6 +55,8 @@ export type SustitucionRespuesta = z.input<typeof SustitucionRespuesta>;
 
 export const SustitucionDetalle = SustitucionRespuesta.extend({
   puedeDispensar: z.boolean(),
+  /** Envases del sustituto que aún caben sin superar lo recetado; nulo si no se puede calcular. */
+  restantes: z.number().nullable(),
   prescrito: z.object({ cn: TextoPublico, nombre: TextoPublico }).nullable(),
   sustituto: z
     .object({ cn: TextoPublico, nombre: TextoPublico, laboratorio: TextoPublico.nullable() })

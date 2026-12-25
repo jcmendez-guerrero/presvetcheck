@@ -14,6 +14,7 @@ import {
 } from '@mmx/domain';
 import { DomainError, type ModoSustitucion, type SustitucionRespuesta } from '@mmx/shared';
 import { ahoraDe, hoyDe, type AppDeps } from '../deps';
+import { entregadoPorLinea, prescritoDe, restantesSustituto } from './entregado';
 import { RecetasService, sinDnis, type ContextoPeticion } from './recetas';
 
 /** Reconstruye el estado de la máquina a partir de la fila. */
@@ -150,6 +151,16 @@ export class SustitucionesService {
         lote: '__________',
         fecha: fechaEs(hoyDe(this.d)),
       }),
+      /** Envases del sustituto que aún caben sin superar lo recetado. */
+      restantes: l
+        ? await restantesSustituto(
+            this.recetas.med,
+            await prescritoDe(this.recetas.med, l),
+            (await entregadoPorLinea(this.d.db, this.d.cimavet, [l.id])).get(l.id) ?? [],
+            s,
+            l.cantidadEnvases ?? 1,
+          )
+        : null,
       recetaId: l?.recetaId ?? null,
       lineaOrden: l?.orden ?? null,
     };
