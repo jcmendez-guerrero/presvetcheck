@@ -5,6 +5,7 @@ import {
   recepcion,
   recepcionLinea,
   cimavetMedicamento,
+  cimavetPresentacion,
   dispensacion,
   importacion,
   outbox,
@@ -444,5 +445,91 @@ describe('Fechas de entrega en Pendientes y en el reporte semanal (decisión T04
     const p = await api(app, 'dev-veterinaria', 'GET', '/api/pendientes');
     const s = p.json.sinConciliar.salidas.find((x: { recetaId: string }) => x.recetaId === id);
     expect(s.fecha.slice(0, 10)).toBe('2026-10-05');
+  });
+});
+
+describe('Alta manual de una entrega en fracción (specs/031)', () => {
+  const parte = (unidades: number, varianteFraccion: number | null = null) => ({
+    lote: 'LOTE-MANUAL',
+    caducidad: '2026-12-31',
+    unidades,
+    metodoCaptura: 'manual',
+    varianteFraccion,
+  });
+  const enFraccion = (id: string, envases: object[], cambios: object = {}) => ({
+    ...entrega(id, '2026-10-04'),
+    envases,
+    fraccion: { motivo: 'propietario', acuerdoPropietario: true },
+    ...cambios,
+  });
+
+  it.each([
+    ['no autorizada', false, 'FRACCION_NO_AUTORIZADA'],
+    ['no consta', null, 'FRACCION_AUTORIZACION_NO_CONSTA'],
+  ])('%s en CIMAVet: se registra con el aviso para revisar', async (_c, autorizada, aviso) => {
+    const { app, h, id } = await recetaManualConfirmada(`RM-FR-${autorizada}`);
+    const poner = (v: boolean | null) =>
+      h.db
+        .update(cimavetPresentacion)
+        .set({ dispensacionFraccionada: v })
+        .where(eq(cimavetPresentacion.cn, '570016'));
+    await poner(autorizada);
+    try {
+      const r = await api(app, 'dev-veterinaria', 'POST', '/api/dispensaciones', enFraccion(id, [parte(5)]));
+      expect(r.status).toBe(201);
+      expect(r.json.avisos).toContain(aviso);
+      const [d] = await h.db.select().from(dispensacion).where(eq(dispensacion.recetaId, id));
+      expect(d).toMatchObject({
+        unidades: 0,
+        unidadesForma: 5,
+        modo: 'retrospectivo',
+        loteFefoRecomendado: null,
+      });
+      expect(await h.db.select().from(outbox)).toHaveLength(0);
+    } finally {
+      await poner(false);
+    }
+  });
+
+  it('formato sin existencias hoy y más de lo recetado: se registra con aviso', async () => {
+    const { app, stock, id } = await recetaManualConfirmada('RM-FR-EXCESO');
+    stock.formatos['570016'] = [
+      { variantId: 5, sku: null, formato: 'blíster 5 comprimidos', contenido: 5, lotes: [] },
+    ];
+    const r = await api(app, 'dev-veterinaria', 'POST', '/api/dispensaciones', enFraccion(id, [parte(3, 5)]));
+    expect(r.status).toBe(201);
+    expect(r.json.avisos).toContain('UNIDADES_SUPERAN_PRESCRITAS');
+  });
+
+  it('psicótropo por encima de un envase: aviso, no bloqueo', async () => {
+    const { app, h, id } = await recetaManualConfirmada('RM-FR-PSICO');
+    const poner = (psicotropo: boolean) =>
+      h.db.update(cimavetMedicamento).set({ psicotropo }).where(eq(cimavetMedicamento.nregistro, '1868 ESP'));
+    await poner(true);
+    try {
+      // Sin fracción autorizada en el Nomenclátor no se sabe cuánto trae la caja: no se puede comprobar.
+      const r = await api(
+        app,
+        'dev-veterinaria',
+        'POST',
+        '/api/dispensaciones',
+        enFraccion(id, [parte(5)], { dniRetira: '12345678z' }),
+      );
+      expect(r.status).toBe(201);
+      expect(r.json.avisos).toContain('PSICOTROPO_MAS_DE_UN_ENVASE');
+    } finally {
+      await poner(false);
+    }
+  });
+
+  it('una receta duplicada sigue bloqueando', async () => {
+    const { app, id } = await recetaManualConfirmada('RM-FR-DUP');
+    const cuerpo = enFraccion(id, [parte(5)]);
+    expect((await api(app, 'dev-veterinaria', 'POST', '/api/dispensaciones', cuerpo)).status).toBe(201);
+    const otra = await altaManual(app);
+    await api(app, 'dev-veterinaria', 'PUT', `/api/recetas/${otra}/confirmacion`, datosManuales('RM-FR-DUP'));
+    const r = await api(app, 'dev-veterinaria', 'POST', '/api/dispensaciones', { ...cuerpo, recetaId: otra });
+    expect(r.status).toBe(422);
+    expect(r.json.error.detalles.codigos).toContain('RECETA_YA_DISPENSADA');
   });
 });

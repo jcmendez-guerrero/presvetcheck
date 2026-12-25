@@ -5,7 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { CimavetRepository, jobNomenclatorImport, type RegistroCache } from '@mmx/cimavet';
 import { ColumnCipher, importarMaestras, MAESTRA, type DbHandle } from '@mmx/db';
 import { createTestDb } from '@mmx/db/testing';
-import { fixedClock, hoy, type LoteStock } from '@mmx/domain';
+import { fixedClock, hoy, type FormatoStock, type LoteStock } from '@mmx/domain';
 import { FakeRecipeExtractor, crearLectorAlbaranes } from '@mmx/extraction';
 import { loadConfig, normalizeText, type RecetaConfirmadaInput } from '@mmx/shared';
 import { loadRules } from '@mmx/shared/node';
@@ -29,7 +29,31 @@ export const CLOCK = fixedClock('2026-10-14T10:00:00Z');
 export class MapStockPort implements StockPort {
   readonly tipo = 'demo' as const;
   noDisponible = new Set<string>();
+  /** Fracciones por código nacional; los lotes llevan la variante de su formato (specs/031). */
+  formatos: Record<string, (Omit<FormatoStock, 'lotes'> & { lotes: Partial<LoteStock>[] })[]> = {};
+  porClasificar = 0;
+  fraccionesNoDisponibles = false;
   constructor(public datos: Record<string, Partial<LoteStock>[]> = {}) {}
+  async fracciones(cn: string) {
+    if (this.fraccionesNoDisponibles)
+      return { estado: 'NO_DISPONIBLE' as const, formatos: [], porClasificar: 0, avisos: [] };
+    return {
+      estado: 'OK' as const,
+      formatos: (this.formatos[cn] ?? []).map((f) => ({
+        ...f,
+        lotes: f.lotes.map((l, i) => ({
+          lote: `F${f.variantId}-${i}`,
+          caducidad: '2027-06-30',
+          disponible: 5,
+          creadoAt: '2026-01-01T00:00:00Z',
+          ...l,
+          variantId: f.variantId,
+        })),
+      })),
+      porClasificar: this.porClasificar,
+      avisos: [],
+    };
+  }
   async lotes(cn: string) {
     if (this.noDisponible.has(cn)) return { estado: 'NO_DISPONIBLE' as const, lotes: [], avisos: [] };
     return {

@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { decidirLinea, resumenReceta, type Candidato, type EntradaDecision } from '../src/decision';
+import {
+  decidirLinea,
+  resumenReceta,
+  type Candidato,
+  type EntradaDecision,
+  type FraccionesStock,
+} from '../src/decision';
 import { incidencia } from '../src/severidad';
-import type { Incidencia, MedicamentoInfo } from '../src/tipos';
+import type { Incidencia, LoteStock, MedicamentoInfo } from '../src/tipos';
 import { ESPECIE, HOY, RULES, amoxicilina, lote, med, politica, pres } from './builders';
 
 const POL = politica();
@@ -487,5 +493,119 @@ describe('motor de decisión (SPEC §4.3)', () => {
       decidir({ prescrito: { medicamento: med({ psicotropo: true }), presentacion: PRES500, envases: 1 } })
         .evidencias.psicotropo,
     ).toBe(true);
+  });
+});
+
+describe('fracciones sin envase completo (specs/031)', () => {
+  const FRACC = pres({
+    ...PRES500,
+    fraccionable: true,
+    fracciones: '3 fracciones de 10 comprimidos (1 blister)',
+    contenido: '30',
+  });
+  const formato = (o: Partial<LoteStock> = {}, variantId = 11) => ({
+    variantId,
+    sku: `LAB-0001-CN570016-V${variantId}`,
+    formato: variantId === 11 ? 'comprimido' : 'blíster 10 comprimidos',
+    contenido: variantId === 11 ? 1 : 10,
+    lotes: [lote({ lote: `F${variantId}`, variantId, ...o })],
+  });
+  const fracciones = (o: Partial<FraccionesStock> = {}): FraccionesStock => ({
+    estado: 'OK',
+    formatos: [formato(), formato({ disponible: 2 }, 12)],
+    porClasificar: 0,
+    ...o,
+  });
+  const prescrito = (presentacion = FRACC, unidadesForma: number | null = null) => ({
+    medicamento: P500,
+    presentacion,
+    envases: 1,
+    unidadesForma,
+  });
+  const codigos = (r: ReturnType<typeof decidir>) => r.motivos.map((m) => m.code);
+  const conEquivalente = {
+    candidatos: [cand(generico(), '580001')],
+    stock: { '580001': [lote({ lote: 'G1' })] },
+  };
+
+  it('0 cajas y dos formatos → DISPENSAR_FRACCION, cada formato por separado', () => {
+    const r = decidir({ prescrito: prescrito(), fracciones: fracciones() });
+    expect(r.decision).toBe('DISPENSAR_FRACCION');
+    expect(codigos(r)).toEqual(['FRACCION_SIN_ENVASE_COMPLETO']);
+    expect(r.evidencias.fraccion).toMatchObject({
+      autorizada: true,
+      prescritas: 30,
+      unidadesCaja: 30,
+      formatos: [
+        { variantId: 11, disponible: 5, lotes: { recomendado: { lote: 'F11' } } },
+        { variantId: 12, disponible: 2 },
+      ],
+    });
+  });
+
+  it('se propone antes que un equivalente; si el propietario no la quiere, se sustituye', () => {
+    const e = { prescrito: prescrito(FRACC, 10), fracciones: fracciones(), ...conEquivalente };
+    expect(decidir(e).decision).toBe('DISPENSAR_FRACCION');
+    const r = decidir({ ...e, omitirFraccion: true });
+    expect(r.decision).toBe('SUSTITUIR');
+    expect(r.evidencias.fraccion?.formatos).toHaveLength(2);
+    expect(r.evidencias.fraccion?.prescritas).toBe(10);
+  });
+
+  it('caducadas o agotadas → no se proponen', () => {
+    const r = decidir({
+      prescrito: prescrito(),
+      fracciones: fracciones({
+        formatos: [formato({ caducidad: '2026-10-13' }), formato({ disponible: 0 }, 12)],
+      }),
+    });
+    expect(r.decision).toBe('PEDIR');
+    expect(codigos(r)).toEqual([]);
+  });
+
+  it.each([
+    [false, 'FRACCION_NO_AUTORIZADA'],
+    [null, 'FRACCION_AUTORIZACION_NO_CONSTA'],
+  ])('autorización %s → no se propone y se explica', (fraccionable, code) => {
+    const r = decidir({ prescrito: prescrito({ ...FRACC, fraccionable }), fracciones: fracciones() });
+    expect(r.decision).toBe('PEDIR');
+    expect(codigos(r)).toEqual([code]);
+    expect(r.evidencias.fraccion?.autorizada).toBe(fraccionable);
+  });
+
+  it('fracciones no leídas → se avisa y se sigue; cajas no leídas → PENDIENTE_STOCK', () => {
+    const noLeidas = fracciones({ estado: 'NO_DISPONIBLE', formatos: [] });
+    const r = decidir({ prescrito: prescrito(), fracciones: noLeidas });
+    expect(r.decision).toBe('PEDIR');
+    expect(codigos(r)).toEqual(['FRACCIONES_NO_COMPROBADAS']);
+    expect(
+      decidir({ prescrito: prescrito(), fracciones: fracciones(), stock: 'NO_DISPONIBLE' }).decision,
+    ).toBe('PENDIENTE_STOCK');
+  });
+
+  it('productos por clasificar: se cuentan, no se usan', () => {
+    const r = decidir({
+      prescrito: prescrito({ ...PRES500 }),
+      fracciones: fracciones({ formatos: [], porClasificar: 2 }),
+    });
+    expect(r.decision).toBe('PEDIR');
+    expect(r.evidencias.fraccion).toMatchObject({ porClasificar: 2, prescritas: null });
+  });
+
+  it('con cajas, la decisión y los avisos son los de antes', () => {
+    const stock = { '570016': [lote({ lote: 'CAJA' })] };
+    const antes = decidir({ stock });
+    const r = decidir({ stock, prescrito: prescrito(), fracciones: fracciones() });
+    expect([r.decision, r.motivos, r.evidencias.lotes]).toEqual([
+      antes.decision,
+      antes.motivos,
+      antes.evidencias.lotes,
+    ]);
+    expect(antes.evidencias.fraccion).toBeUndefined();
+  });
+
+  it('en el resumen de la receta pesa menos que un cambio de formato', () => {
+    expect(resumenReceta(['DISPENSAR', 'DISPENSAR_FRACCION'])).toBe('DISPENSAR_FRACCION');
+    expect(resumenReceta(['DISPENSAR_FRACCION', 'DISPENSAR_CON_AVISO'])).toBe('DISPENSAR_CON_AVISO');
   });
 });

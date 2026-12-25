@@ -54,6 +54,7 @@ interface StockFefo {
     disponibleTotal: number;
     recomendado: { lote: string; caducidad: string | null } | null;
   } | null;
+  fracciones: { estado: string; formatos: { formato: string; disponible: number }[] } | null;
 }
 interface Validez {
   validaHasta: string;
@@ -1165,6 +1166,26 @@ function PanelStock({
   const hay = s.propuesta.disponibleTotal;
   const falta = pedidos !== null && hay < pedidos;
   const rec = s.propuesta.recomendado;
+  const enFraccion = (s.fracciones?.formatos ?? []).filter((f) => f.disponible > 0);
+  if (hay === 0 && enFraccion.length > 0)
+    return (
+      <p
+        data-testid="stock-revision"
+        className="mt-2 rounded-lg bg-sustituir-bg px-2 py-1 text-sm font-semibold text-sustituir"
+      >
+        Sin envases completos. En fracción:{' '}
+        {enFraccion.map((f) => `${f.formato}, ${f.disponible}`).join(' · ')}
+      </p>
+    );
+  if (hay === 0 && s.fracciones?.estado === 'NO_DISPONIBLE')
+    return (
+      <p
+        data-testid="stock-revision"
+        className="mt-2 rounded-lg bg-sustituir-bg px-2 py-1 text-sm font-semibold text-sustituir"
+      >
+        Sin envases completos. No se han podido comprobar las fracciones en Siweb360.
+      </p>
+    );
   return (
     <p
       data-testid="stock-revision"

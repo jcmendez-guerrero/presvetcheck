@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { eq, like } from 'drizzle-orm';
 import { http, HttpResponse } from 'msw';
@@ -13,7 +15,9 @@ import {
   recepcionLinea,
   siwebMovimiento,
 } from '@mmx/db';
-import { OutboxService, SiwebClient } from '@mmx/siweb';
+import { OutboxService, SiwebClient, StockService, VariantResolver } from '@mmx/siweb';
+import { SiwebStockPort } from '../src/puertos/stock';
+import { politica } from '../src/deps';
 import { api, entorno, type Entorno } from './entorno';
 
 /** Escritura de stock en Siweb360 y conciliación de movimientos (specs/011): rutas, roles y errores. */
@@ -437,5 +441,157 @@ describe('movimientos de Siweb360 sin justificar (US3)', () => {
     const { app } = await conSiweb({ ENTRY_CUTOVER_DATE: '' });
     const r = await api(app, 'dev-empleado', 'GET', '/api/movimientos-siweb');
     expect(r.json).toEqual({ corte: null, movimientos: [] });
+  });
+});
+
+describe('existencias de las fracciones (specs/031)', () => {
+  const variante = (id: number, o: Record<string, unknown> = {}) => ({
+    id,
+    sku: `P-V${id}`,
+    is_infinite_stock: false,
+    stock_levels: [
+      { warehouse_id: 21, batch_number: `L${id}`, expiry_date: '2027-10-14', available: id },
+      { warehouse_id: 22, batch_number: 'OTRO-ALMACEN', expiry_date: '2027-10-14', available: 9 },
+    ],
+    ...o,
+  });
+  async function puerto(variantes: Record<number, unknown>, r: Record<string, unknown> = {}) {
+    const { deps } = await entorno();
+    const leidas: number[] = [];
+    server.use(
+      http.get(`${BASE}inventory/variants/:id/lots`, () => HttpResponse.json({ success: true, data: [] })),
+      http.get(`${BASE}inventory/variants/:id`, ({ params }) => {
+        const id = Number(params.id);
+        leidas.push(id);
+        return variantes[id]
+          ? HttpResponse.json({ success: true, data: variantes[id] })
+          : HttpResponse.json({ error: 'caído' }, { status: 503 });
+      }),
+    );
+    const resolver = {
+      resolver: async () => ({
+        estado: 'MAPEADO',
+        variantes: [{ variantId: 1, sku: 'P', metodo: 'manual' }],
+      }),
+      fracciones: async () => ({
+        fracciones: [
+          { variantId: 2, sku: 'P-V2', formato: 'comprimido', contenido: 1 },
+          { variantId: 3, sku: 'P-V3', formato: 'blíster 10 comprimidos', contenido: 10 },
+        ],
+        porClasificar: 1,
+        comprobado: true,
+      }),
+      ...r,
+    } as unknown as VariantResolver;
+    const p = new SiwebStockPort(resolver, new StockService(client, async () => 21), () => politica(deps));
+    return { p, leidas };
+  }
+  const TODAS = { 1: variante(1), 2: variante(2), 3: variante(3) };
+
+  it('cada formato con sus lotes; las cajas no suman fracciones ni comparten caché', async () => {
+    const { p, leidas } = await puerto(TODAS);
+    const cajas = await p.lotes('599970', null);
+    expect(cajas.lotes.map((l) => [l.lote, l.disponible])).toEqual([['L1', 1]]);
+    const f = await p.fracciones('599970');
+    expect(f.formatos.map((x) => [x.formato, x.contenido, x.lotes.map((l) => l.lote)])).toEqual([
+      ['comprimido', 1, ['L2']],
+      ['blíster 10 comprimidos', 10, ['L3']],
+    ]);
+    expect(f.porClasificar).toBe(1);
+    expect((await p.lotes('599970', null)).lotes).toEqual(cajas.lotes);
+    expect(leidas.sort()).toEqual([1, 2, 3]);
+  });
+
+  it('existencias ilimitadas: fuera, con aviso', async () => {
+    const { p } = await puerto({ ...TODAS, 2: variante(2, { is_infinite_stock: true }) });
+    const f = await p.fracciones('599970');
+    expect(f.formatos.map((x) => x.variantId)).toEqual([3]);
+    expect(f.avisos.map((a) => a.code)).toEqual(['STOCK_ILIMITADO_CONFIGURACION']);
+  });
+
+  it('error de lectura, o sin saber si las hay → NO_DISPONIBLE', async () => {
+    const { p } = await puerto({ 1: variante(1), 2: variante(2) });
+    const f = await p.fracciones('599970');
+    expect(f.estado).toBe('NO_DISPONIBLE');
+    expect(f.formatos.every((x) => x.lotes.length === 0)).toBe(true);
+    const sinDatos = { fracciones: [], porClasificar: 0, comprobado: false };
+    const { p: q } = await puerto(TODAS, { fracciones: async () => sinDatos });
+    expect((await q.fracciones('599970')).estado).toBe('NO_DISPONIBLE');
+    const { p: r } = await puerto(TODAS, { fracciones: async () => Promise.reject(new Error('bd')) });
+    expect((await r.fracciones('599970')).estado).toBe('NO_DISPONIBLE');
+  });
+
+  it('solo hay productos de fracción → 0 cajas, no «sin relacionar»', async () => {
+    const { p } = await puerto(TODAS, {
+      resolver: async () => ({ estado: 'NO_ENCONTRADO', candidatos: [], soloFracciones: true }),
+    });
+    expect(await p.lotes('599970', null)).toEqual({ estado: 'OK', lotes: [], avisos: [] });
+  });
+});
+
+describe('caja o fracción: lo indica una persona (specs/031, historia 3)', () => {
+  const RUTA = '/api/admin/mapeo-siweb';
+  const datos = JSON.parse(
+    readFileSync(resolve(__dirname, '../../../fixtures/siweb/variants-fracciones.json'), 'utf8'),
+  ).data as { id: number }[];
+  async function montar() {
+    const e = await conSiweb();
+    e.deps.siweb!.resolver = new VariantResolver(e.h.db, client, e.deps.config.SIWEB_SKU_CN_REGEX);
+    server.use(
+      http.get(`${BASE}inventory/variants`, ({ request }) => {
+        const s = new URL(request.url).searchParams.get('search') ?? '';
+        const data = datos.filter((v) => JSON.stringify(v).includes(s));
+        return HttpResponse.json({
+          success: true,
+          data,
+          pagination: { page: 1, limit: 200, total: data.length, pages: 1 },
+        });
+      }),
+      http.get(`${BASE}inventory/variants/:id`, ({ params }) =>
+        HttpResponse.json({ success: true, data: datos.find((v) => v.id === Number(params.id)) }),
+      ),
+    );
+    const tipos = async () =>
+      (await api(e.app, 'dev-empleado', 'POST', `${RUTA}/resolver`, { cn: '599979' })).json.productos.map(
+        (p: { variantId: number; tipo: string | null }) => [p.variantId, p.tipo],
+      );
+    return { e, tipos };
+  }
+
+  it('se ven los tres productos; clasificar el dudoso queda guardado y auditado', async () => {
+    const { e, tipos } = await montar();
+    expect(await tipos()).toEqual([
+      [9111, 'caja'],
+      [9112, null],
+      [9113, 'fraccion'],
+    ]);
+    const cuerpo = { cn: '599979', variantId: 9112, tipo: 'fraccion' };
+    const sinFormato = await api(e.app, 'dev-empleado', 'PUT', RUTA, { ...cuerpo, formato: ' ' });
+    expect(sinFormato.status).toBe(400);
+    expect(sinFormato.json.error.detalles.campo).toBe('formato');
+    const r = await api(e.app, 'dev-empleado', 'PUT', RUTA, {
+      ...cuerpo,
+      formato: 'comprimido',
+      contenido: 1,
+    });
+    expect(r.status).toBe(200);
+    expect(r.json.preguntarRenombrado).toBe(false);
+    expect(await tipos()).toContainEqual([9112, 'fraccion']);
+    const [a] = await e.h.db.select().from(auditEvent).where(eq(auditEvent.accion, 'siweb_formato_manual'));
+    expect(a).toMatchObject({ antes: { tipo: null }, despues: { tipo: 'fraccion', formato: 'comprimido' } });
+
+    // Relacionarlo como caja sin decirlo se rechaza; diciéndolo, se cambia.
+    const sinTipo = await api(e.app, 'dev-empleado', 'PUT', RUTA, { cn: '599979', variantId: 9112 });
+    expect(sinTipo.status).toBe(400);
+    expect(sinTipo.json.error.code).toBe('VALIDACION');
+    expect((await api(e.app, 'dev-empleado', 'PUT', RUTA, { ...cuerpo, tipo: 'caja' })).status).toBe(200);
+    expect(await tipos()).toContainEqual([9112, 'caja']);
+  });
+
+  it('la lista completa es solo de administración', async () => {
+    const { e, tipos } = await montar();
+    await tipos();
+    expect((await api(e.app, 'dev-empleado', 'GET', RUTA)).status).toBe(403);
+    expect((await api(e.app, 'dev-admin', 'GET', RUTA)).status).toBe(200);
   });
 });

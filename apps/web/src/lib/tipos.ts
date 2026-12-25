@@ -25,12 +25,30 @@ export interface Sustituto {
   equivalencia: { indicacion: string };
   psum?: boolean | null;
 }
+/** Fracciones del medicamento prescrito (specs/031). */
+export interface EvidenciaFraccion {
+  /** null = no consta en CIMAVet. */
+  autorizada: boolean | null;
+  texto: string | null;
+  prescritas: number | null;
+  unidadesCaja: number | null;
+  formatos: {
+    variantId: number;
+    sku: string | null;
+    formato: string;
+    contenido: number | null;
+    disponible: number;
+    lotes: Fefo;
+  }[];
+  porClasificar: number;
+}
 export interface Evidencias {
   forzable: boolean;
   forzado: boolean;
   psicotropo: boolean;
   cn: string | null;
   lotes?: Fefo;
+  fraccion?: EvidenciaFraccion;
   alternativaFormato?: {
     cn: string;
     nombre: string;
@@ -57,12 +75,6 @@ export interface LineaEvaluada {
   resultado: { decision: string; motivos: Motivo[]; evidencias: Evidencias };
   incidencias: Motivo[];
   opcionesSoloPA: { cn: string; nombre: string; labtitular: string | null; enStock: boolean }[] | null;
-  fraccion?: {
-    texto: string;
-    unidades: number | null;
-    unidad: string | null;
-    prescritas: number | null;
-  } | null;
 }
 export interface Evaluacion {
   recetaId: string;

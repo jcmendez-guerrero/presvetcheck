@@ -54,7 +54,7 @@ export const AYUDA = {
   envasesReceta:
     'Número de envases que pone la receta. Es el máximo que se puede dispensar; en la dispensación se compara con los que entregas.',
   unidades:
-    'Solo si la receta indica unidades sueltas (p. ej. 14 comprimidos) en lugar de envases; permite dispensar una fracción autorizada.',
+    'Solo si la receta indica unidades sueltas (p. ej. 14 comprimidos) en lugar de envases. Si se entrega una fracción, la app comprueba que no supere esta cantidad.',
   formato: 'Tamaño del envase que indica la receta (p. ej. «30 comprimidos»).',
   via: 'Vía de administración (oral, tópica, inyectable…).',
   dosis: 'Dosis y frecuencia (p. ej. «1 comprimido cada 24 h»).',

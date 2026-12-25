@@ -34,6 +34,7 @@ import {
   agregarMovimientos,
   analizarSalidas,
   fechaEntrada,
+  generarReporteSemanal,
   mesesCompletos,
   periodoAnterior,
 } from '../src';
@@ -731,5 +732,46 @@ describe('enviosPorRevisar', () => {
       ])
       .returning();
     expect(await enviosPorRevisar(h.db)).toEqual([stock!.id]);
+  });
+});
+
+describe('Reporte semanal: fracciones para revisar (specs/031)', () => {
+  it('lista las salidas vigentes de la semana con otra fracción, sin datos del propietario', async () => {
+    const fila = {
+      canal: 'presencial',
+      conReceta: true,
+      metodoCaptura: 'manual',
+      cn: '599970',
+      nombreFarmaco: 'FRACCIOVET 15 MG',
+      unidades: 0,
+      unidadesForma: 4,
+      unidadesTexto: '4 comprimidos',
+      fechaVenta: new Date('2031-03-05T10:00:00Z'),
+      empleado: 'e',
+      avisos: ['FRACCION_DISTINTA_AUTORIZADA'],
+    } as const;
+    const filas = await h.db
+      .insert(dispensacion)
+      .values([
+        { ...fila, avisos: [...fila.avisos], lote: 'REVISAR' },
+        { ...fila, avisos: [], lote: 'SIN-AVISO' },
+        {
+          ...fila,
+          avisos: [...fila.avisos],
+          lote: 'OTRA-SEMANA',
+          fechaVenta: new Date('2031-03-12T10:00:00Z'),
+        },
+        { ...fila, avisos: [...fila.avisos], lote: 'ANULADA' },
+      ])
+      .returning({ id: dispensacion.id });
+    await salida({ lote: 'ANULADA', venta: '2031-03-05T11:00:00Z', anula: filas[3]!.id });
+    const tablas = await generarReporteSemanal(
+      { db: h.db, cipher, lotesProximos: null, producto_no_valido: [] },
+      { desde: '2031-03-03', hasta: '2031-03-09' },
+      '2031-03-10',
+    );
+    const hoja = tablas.find((t) => t.nombre === '4d Fracciones para revisar')!;
+    expect(hoja.filas.map((f) => f[4])).toEqual(['REVISAR']);
+    expect(hoja.columnas.join()).not.toMatch(/PROPIETARIO|DNI|TITULAR/);
   });
 });

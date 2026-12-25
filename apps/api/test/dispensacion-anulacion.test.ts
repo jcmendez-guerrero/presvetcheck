@@ -151,6 +151,80 @@ describe('dispensación concurrente y anulación', () => {
   });
 });
 
+describe('anulación de entregas en fracción (specs/031)', () => {
+  const formato = (variantId: number, contenido: number | null) => ({
+    variantId,
+    sku: `PRUEBA-0002-CN570361-V${variantId}`,
+    formato: contenido === 1 ? 'comprimido' : 'blíster',
+    contenido,
+    lotes: [{ lote: `F${variantId}`, disponible: 30 }],
+  });
+  const parte = (variante: number, unidades: number) => ({
+    ...envase,
+    lote: `F${variante}`,
+    unidades,
+    cnEscaneado: null,
+    varianteFraccion: variante,
+  });
+  const entregar = (recetaId: string, envases: object[], confirmaNoSupera = false) =>
+    api(E.app, 'dev-empleado', 'POST', '/api/dispensaciones', {
+      conReceta: true,
+      recetaId,
+      lineaOrden: 1,
+      cn: '570361',
+      envases,
+      fraccion: { motivo: 'tratamiento', acuerdoPropietario: true, confirmaNoSupera },
+    });
+  /** Receta de 20 comprimidos de BENAZECARE (caja de 28, sin cajas en el almacén). */
+  async function recetaDe20(contenidoBlister: number | null) {
+    E.stock.formatos['570361'] = [formato(1, 1), formato(2, contenidoBlister)];
+    const id = await crearReceta(E.app);
+    await confirmar(E.app, id, (r) => {
+      const c = recetaCorrecta()(r);
+      return {
+        ...c,
+        indicacion: 'Insuficiencia renal crónica',
+        lineas: c.lineas?.map((l) => ({
+          ...l,
+          cn: '570361',
+          nregistro: '1865 ESP',
+          cantidadEnvases: null,
+          unidadesForma: 20,
+        })),
+      };
+    });
+    return id;
+  }
+
+  it('anular la única salida reabre la línea', async () => {
+    const id = await recetaDe20(14);
+    const r = await entregar(id, [parte(2, 1)]);
+    expect(await estados(id)).toEqual({ receta: 'DISPENSADA', linea: 'DISPENSADA' });
+    expect((await anular(r.json.dispensaciones[0])).status).toBe(200);
+    expect(await estados(id)).toEqual({ receta: 'EVALUADA', linea: 'PENDIENTE' });
+    expect((await entregar(id, [parte(1, 20)])).status).toBe(201);
+  });
+
+  it('anular una de dos la deja a medias y lo que queda cuenta para el tope', async () => {
+    const id = await recetaDe20(14);
+    const r = await entregar(id, [parte(2, 1), parte(1, 6)]);
+    expect((await anular(r.json.dispensaciones[1])).status).toBe(200);
+    expect(await estados(id)).toEqual({ receta: 'DISPENSADA_PARCIAL', linea: 'PENDIENTE_ENTREGA' });
+    expect((await entregar(id, [parte(1, 7)])).json.error.detalles.motivo).toBe('SUPERA_PRESCRITAS');
+    expect((await entregar(id, [parte(1, 6)])).status).toBe(201);
+    expect((await estados(id)).linea).toBe('DISPENSADA');
+  });
+
+  it('si no se sabe cuántas unidades tiene lo que queda, hay que confirmarlo', async () => {
+    const id = await recetaDe20(null);
+    const r = await entregar(id, [parte(2, 1), parte(1, 6)], true);
+    expect(r.status).toBe(201);
+    expect((await anular(r.json.dispensaciones[1])).status).toBe(200);
+    expect((await entregar(id, [parte(1, 2)])).json.error.detalles.motivo).toBe('CONFIRMAR_CANTIDAD');
+    expect((await entregar(id, [parte(1, 2)], true)).status).toBe(201);
+  });
+});
+
 describe('recepción: doble envío al finalizar', () => {
   it('la segunda petición que llega a la vez se rechaza y no se finaliza dos veces', async () => {
     const r = await api(E.app, 'dev-empleado', 'POST', '/api/recepciones', {

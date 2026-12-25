@@ -14,5 +14,24 @@
   "584159": [
     { "lote": "AMD-2703", "caducidad": "2067-03-31", "disponible": 2, "creadoAt": "2026-05-10T08:00:00Z" },
     { "lote": "AMD-2801", "caducidad": "2068-01-31", "disponible": 3, "creadoAt": "2026-09-01T08:00:00Z" }
-  ]
+  ],
+  "570361": [],
+  "fracciones": {
+    "570361": [
+      {
+        "variantId": 910001,
+        "sku": "DEMO-0001-CN570361-V1",
+        "formato": "comprimido",
+        "contenido": 1,
+        "lotes": [{ "lote": "BNZ-COM-2706", "caducidad": "2067-06-30", "disponible": 10, "creadoAt": "2026-06-01T08:00:00Z" }]
+      },
+      {
+        "variantId": 910002,
+        "sku": "DEMO-0001-CN570361-V2",
+        "formato": "blíster 14 comprimidos",
+        "contenido": 14,
+        "lotes": [{ "lote": "BNZ-BLI-2709", "caducidad": "2067-09-30", "disponible": 2, "creadoAt": "2026-06-01T08:00:00Z" }]
+      }
+    ]
+  }
 }

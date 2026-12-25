@@ -21,7 +21,7 @@ export interface PlanParcial {
   retenerReceta: boolean;
 }
 
-const DISPENSABLE: Decision[] = ['DISPENSAR', 'DISPENSAR_CON_AVISO', 'SUSTITUIR'];
+const DISPENSABLE: Decision[] = ['DISPENSAR', 'DISPENSAR_FRACCION', 'DISPENSAR_CON_AVISO', 'SUSTITUIR'];
 
 export function planificarDispensacion(
   lineas: LineaPlan[],

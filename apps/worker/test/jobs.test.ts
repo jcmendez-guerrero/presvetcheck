@@ -149,6 +149,7 @@ describe('worker', () => {
       '4a Recetas no conformes',
       '4b Dispensaciones forzadas',
       '4c Producto no valido forzado',
+      '4d Fracciones para revisar',
       '5 Caducidades proximas',
       '5b Psicotropos',
       '5c Bajas',
@@ -167,7 +168,7 @@ describe('worker', () => {
     const x = await blob.get('reportes', 'semanal/2026-10-12_2026-10-18/reporte-semanal.xlsx');
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(Buffer.from(x!.bytes) as never);
-    expect(wb.worksheets).toHaveLength(16);
+    expect(wb.worksheets).toHaveLength(17);
     expect(await blob.get('reportes', 'semanal/2026-10-12_2026-10-18/2b-salidas-b.csv')).not.toBeNull();
     expect(mailer.enviados[0]).toMatchObject({ para: ['garante@example.org', 'jc@example.org'] });
     expect(mailer.enviados[0]!.adjuntos![0]!.nombre).toMatch(/\.xlsx$/);
@@ -215,6 +216,50 @@ describe('worker', () => {
       movimientos: { inactivo: 'Siweb360 no configurado' },
     });
     expect(await h.db.select().from(discrepancia)).toHaveLength(1);
+  });
+
+  it('sales-reconciliation revisa antes las fracciones y, si falla, lo registra y sigue', async () => {
+    const avisos: string[] = [];
+    const orden: string[] = [];
+    const con = (revisarFracciones: () => Promise<unknown>) =>
+      ({
+        ...ctx,
+        clock: fixedClock('2026-10-20T20:00:00Z'),
+        log: (m: string) => avisos.push(m),
+        ventas: {
+          configurado: true,
+          movimientos: async () => {
+            orden.push('ventas');
+            return [];
+          },
+        },
+        siweb: {
+          client: { movements: async () => [] },
+          almacenId: async () => 21,
+          resolver: { revisarFracciones },
+        } as never,
+      }) as typeof ctx;
+    const total = { revisados: 3, fracciones: 2, porClasificar: 0 };
+    const job = JOBS['sales-reconciliation']!;
+    expect(
+      await job(
+        con(async () => {
+          orden.push('fracciones');
+          return total;
+        }),
+        {},
+      ),
+    ).toMatchObject({ fracciones: total });
+    expect(orden).toEqual(['fracciones', 'ventas']);
+    const r = await job(
+      con(async () => {
+        throw new Error('caído');
+      }),
+      {},
+    );
+    expect(r).toMatchObject({ conciliadas: 0 });
+    expect(r).not.toHaveProperty('fracciones');
+    expect(avisos.some((m) => m.includes('fracciones'))).toBe(true);
   });
 
   it('procedimiento-cargar: la nueva versión queda vigente y la anterior no; exige texto y autor', async () => {

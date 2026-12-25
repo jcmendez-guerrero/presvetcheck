@@ -7,6 +7,7 @@ import {
   cimavetMaestra,
   cimavetMedicamento,
   cimavetNota,
+  cimavetPresentacion,
   cimavetSyncRun,
   importarMaestras,
   MAESTRA,
@@ -67,6 +68,18 @@ describe('importador del Nomenclátor (muestra real, streaming)', () => {
       listado: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     });
   });
+
+  it.each([null, false, true])(
+    'fraccionable distingue «no consta» de «no autorizada»: %s (specs/031)',
+    async (v) => {
+      // Al final queda en true, como en la muestra («1 blister de 14 comprimidos»).
+      await h.db
+        .update(cimavetPresentacion)
+        .set({ dispensacionFraccionada: v })
+        .where(eq(cimavetPresentacion.cn, '570361'));
+      expect(await repo.presentacion('570361')).toMatchObject({ fraccionable: v });
+    },
+  );
 
   it('es idempotente: la segunda carga actualiza sin duplicar', async () => {
     const informe = await jobNomenclatorImport({ repo, path: MUESTRA });

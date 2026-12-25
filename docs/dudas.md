@@ -24,7 +24,7 @@ Para una duda nueva: crear la tarea en Jira (hija de KAN-1, etiqueta `dudas`) y 
 | DUDA-07 | [KAN-9](https://mundomascotix.atlassian.net/browse/KAN-9) | Resuelta | Subcategorías de especie (p. ej. "Perros grandes", "Perras gestantes") |
 | DUDA-08 | [KAN-10](https://mundomascotix.atlassian.net/browse/KAN-10) | Pendiente | Defectos de forma "forzables" que quizá no deberían serlo |
 | DUDA-09 | [KAN-11](https://mundomascotix.atlassian.net/browse/KAN-11) | Resuelta | Menor concentración |
-| DUDA-10 | [KAN-12](https://mundomascotix.atlassian.net/browse/KAN-12) | Resuelta | Unidades y dispensación fraccionada |
+| DUDA-10 | [KAN-12](https://mundomascotix.atlassian.net/browse/KAN-12) | Parcial | Unidades y dispensación fraccionada (reabierta por specs/031: SPEC §13, D-20) |
 | DUDA-11 | [KAN-13](https://mundomascotix.atlassian.net/browse/KAN-13) | Pendiente | Comparación de indicaciones |
 | DUDA-12 | [KAN-14](https://mundomascotix.atlassian.net/browse/KAN-14) | Pendiente | Tiempos de espera sin dato comparable |
 | DUDA-13 | [KAN-15](https://mundomascotix.atlassian.net/browse/KAN-15) | Resuelta | Respuestas JSON de CIMAVet |

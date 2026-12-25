@@ -94,6 +94,13 @@ export const CODIGOS_INCIDENCIA = [
   // Alta manual (specs/011): el lote entregado no consta en ninguna recepción registrada.
   'LOTE_NO_RECIBIDO',
   'DNI_RETIRA_NO_INDICADO',
+  // Fracciones (specs/031)
+  'FRACCION_SIN_ENVASE_COMPLETO',
+  'FRACCION_NO_AUTORIZADA',
+  'FRACCION_AUTORIZACION_NO_CONSTA',
+  'FRACCIONES_NO_COMPROBADAS',
+  'FRACCION_DISTINTA_AUTORIZADA',
+  'FRACCION_RECETA_SIN_UNIDADES',
 ] as const;
 
 export const CodigoIncidencia = z.enum(CODIGOS_INCIDENCIA);

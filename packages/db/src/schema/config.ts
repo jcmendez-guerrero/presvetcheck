@@ -93,6 +93,31 @@ export const siwebVariantMap = pgTable(
   (t) => [uniqueIndex().on(t.cn, t.variantId), index().on(t.cn)],
 );
 
+/**
+ * Qué es cada producto cuando un código nacional tiene varios (specs/031). Las fracciones solo están aquí:
+ * `siweb_variant_map` contiene únicamente envases completos. `caja` guarda la corrección de una persona.
+ */
+export const siwebVarianteFormato = pgTable(
+  'siweb_variante_formato',
+  {
+    id: pk(),
+    cn: text().notNull(),
+    variantId: integer().notNull(),
+    productId: integer(),
+    sku: text(),
+    nombre: text(),
+    tipo: text().$type<'caja' | 'fraccion'>().notNull(),
+    formato: text(),
+    /** Unidades de dosificación por formato; null = no se sabe. */
+    contenido: integer(),
+    metodo: text().$type<'auto' | 'manual'>().notNull(),
+    verificadoPor: text().notNull(),
+    verificadoAt: timestamp({ withTimezone: true }).notNull(),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex().on(t.variantId), index().on(t.cn)],
+);
+
 export const gtinCn = pgTable('gtin_cn', {
   gtin: text().primaryKey(),
   cn: text().notNull(),

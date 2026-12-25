@@ -388,5 +388,35 @@
     "titulo": "Falta el DNI o NIE de quien retiró el psicótropo",
     "donde": "Alta manual de receta",
     "accion": "Búscalo en la receta en papel o en el libro de psicótropos y anótalo en la revisión"
+  },
+  "FRACCION_SIN_ENVASE_COMPLETO": {
+    "titulo": "No queda el envase completo, pero hay fracciones",
+    "donde": "Existencias",
+    "accion": "Pregunta al propietario si está de acuerdo en llevarse una fracción"
+  },
+  "FRACCION_NO_AUTORIZADA": {
+    "titulo": "Hay fracciones en Siweb360, pero CIMAVet no autoriza fraccionar este medicamento",
+    "donde": "Fracción",
+    "accion": "No lo fracciones. Si la entrega ya se hizo, la veterinaria responsable la revisará"
+  },
+  "FRACCION_AUTORIZACION_NO_CONSTA": {
+    "titulo": "No consta si CIMAVet autoriza fraccionar este medicamento",
+    "donde": "Fracción",
+    "accion": "No se puede fraccionar. Si la entrega ya se hizo, la veterinaria responsable la revisará"
+  },
+  "FRACCIONES_NO_COMPROBADAS": {
+    "titulo": "No se han podido comprobar las fracciones en Siweb360",
+    "donde": "Existencias",
+    "accion": "Vuelve a evaluar la receta en unos minutos o compruébalo en Siweb360"
+  },
+  "FRACCION_DISTINTA_AUTORIZADA": {
+    "titulo": "La cantidad no coincide con la fracción que autoriza CIMAVet ({texto})",
+    "donde": "Fracción",
+    "accion": "La entrega queda marcada para que la revise la veterinaria responsable"
+  },
+  "FRACCION_RECETA_SIN_UNIDADES": {
+    "titulo": "La receta indica envases completos, no unidades",
+    "donde": "Fracción",
+    "accion": "Comprueba que la fracción no supera lo recetado"
   }
 }

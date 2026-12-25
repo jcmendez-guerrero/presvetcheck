@@ -390,7 +390,7 @@ export class CimavetRepository implements NomenclatorSink {
       estado: p.estadoCodigo as PresentacionInfo['estado'],
       contenido: p.contenido,
       unidadContenido: p.unidadContenido,
-      fraccionable: p.dispensacionFraccionada ?? false,
+      fraccionable: p.dispensacionFraccionada,
       fracciones: p.fraccionesAutorizadas,
       fetchedAt: p.fetchedAt,
     };

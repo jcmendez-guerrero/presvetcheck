@@ -203,6 +203,8 @@ export async function rutasRecetas(app: App, d: AppDeps) {
         !req.body?.retrospectivo,
         req.body?.fechaReferencia ?? null,
         req.body?.retrospectivo,
+        undefined,
+        req.body?.sinFraccion ?? [],
       );
     },
   );

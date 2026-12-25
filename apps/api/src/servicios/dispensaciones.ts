@@ -11,6 +11,7 @@ import {
   receta,
   recepcionLinea,
   recetaLinea,
+  siwebVarianteFormato,
   siwebVariantMap,
   sustitucion,
   MAESTRA,
@@ -33,7 +34,7 @@ import {
   textoAnotacionDorso,
   textoResguardo,
   textoUnidadesDispensadas,
-  validarUnidadesFraccion,
+  validarFraccion,
   validarEnvase,
   validarForzado,
   comoAvisosAltaManual,
@@ -41,6 +42,8 @@ import {
   validarVentaSinReceta,
   fechaEs,
   type Incidencia,
+  type ParteFraccion,
+  type RechazoFraccion,
   type ResultadoDecision,
   type SolicitudForzado,
 } from '@mmx/domain';
@@ -48,6 +51,7 @@ import {
   DomainError,
   type Canal,
   type EstadoReceta,
+  type FraccionDispensada,
   type MetodoCaptura,
   type ConsultaStockRetrospectivoBody,
   type ConsultaStockRetrospectivoResponse,
@@ -60,6 +64,16 @@ import { RecetasService, exigirAltaManual, fechaOriginalValida, type ContextoPet
 import { LIMITE_VERIFICACION_MS } from './medicamentos';
 import { estadoSustitucion } from './sustituciones';
 
+const RECHAZO_FRACCION: Record<RechazoFraccion, string> = {
+  NO_FRACCIONABLE: 'CIMAVet no autoriza fraccionar este medicamento',
+  SIN_DATO_AUTORIZACION: 'No consta si CIMAVet autoriza fraccionar este medicamento',
+  SUPERA_ENVASE: 'La cantidad llega a la caja completa: regístrala como envase',
+  SUPERA_PRESCRITAS: 'La cantidad supera lo recetado',
+  CONFIRMAR_CANTIDAD: 'Confirma que la cantidad no supera lo recetado',
+};
+const fraccionNoValida = (motivo: string, mensaje: string) =>
+  new DomainError('FRACCION_NO_VALIDA', mensaje, { motivo });
+
 export interface EnvaseDispensado {
   lote: string;
   caducidad: string | null;
@@ -68,6 +82,8 @@ export interface EnvaseDispensado {
   cnEscaneado: string | null;
   serie: string | null;
   metodoCaptura: MetodoCaptura;
+  /** Producto de fracción; null o ausente = envase completo o, con `fraccion`, tomada de una caja. */
+  varianteFraccion?: number | null;
 }
 
 export interface PropietarioDatos {
@@ -88,8 +104,8 @@ export interface SolicitudConReceta {
   confirmaCambioFormato: boolean;
   notaEntregadaTutor: boolean;
   confirmaDosisNoAjustable: boolean;
-  /** Dispensación fraccionada: unidades de dosificación de un único envase. */
-  fraccion: { unidadesForma: number } | null;
+  /** Entrega en fracción: cada envase es una parte (specs/031). */
+  fraccion: Pick<FraccionDispensada, 'motivo' | 'acuerdoPropietario' | 'confirmaNoSupera'> | null;
   dniRetira: string | null;
   propietario: PropietarioDatos | null;
   pendientes: { lineas: number[]; contactoTutor: string | null } | null;
@@ -131,37 +147,55 @@ export class DispensacionesService {
     this.recetas = new RecetasService(d);
   }
 
-  /** Lo ya entregado en la línea (sin anuladas): envases y unidades de dosificación en fracciones. */
-  private async yaDispensado(tx: DbOrTx, recetaLineaId: string): Promise<{ envases: number; forma: number }> {
-    const [r] = filas<{ envases: number; forma: number }>(
+  /**
+   * Lo ya entregado en la línea (sin anuladas): envases y unidades de dosificación en fracciones. `comparable` es
+   * false si de alguna fracción no se sabe cuántas unidades tiene.
+   */
+  private async yaDispensado(tx: DbOrTx, recetaLineaId: string) {
+    const [r] = filas<{ envases: number; forma: number; comparable: boolean }>(
       await tx.execute(sql`
-        select coalesce(sum(unidades), 0)::int as envases, coalesce(sum(unidades_forma), 0)::int as forma
+        select coalesce(sum(unidades), 0)::int as envases, coalesce(sum(unidades_forma), 0)::int as forma,
+          coalesce(bool_and(fraccion is null or jsonb_typeof(fraccion->'contenido') = 'number'), true) as comparable
         from dispensacion where receta_linea_id = ${recetaLineaId} and ${dispensacionVigente}`),
     );
-    return r ?? { envases: 0, forma: 0 };
+    return r ?? { envases: 0, forma: 0, comparable: true };
   }
 
   /**
    * Modo retrospectivo: comprueba en el servidor la venta del día original. Sus incidencias se suman a las del
-   * escaneo (sin venta → bloqueo forzable con motivo; fecha antigua → aviso). `null` en modo en vivo.
+   * escaneo (sin venta → bloqueo forzable con motivo; fecha antigua → aviso). En fracción se comprueba cada producto
+   * por separado. Devuelve la comprobación que corresponde a cada envase, o `null` en modo en vivo.
    */
   private async retrospectivoDe(
     s: {
       modo?: string | null | undefined;
       fechaOriginal?: string | null | undefined;
       envases: EnvaseDispensado[];
+      fraccion?: unknown;
     },
     cn: string,
     escaneo: Incidencia[],
   ) {
     if (s.modo !== 'retrospectivo' || !s.fechaOriginal) return null;
-    const r = await this.revisarRetrospectivo({
-      cn,
-      fechaOriginal: s.fechaOriginal,
-      unidadesRequeridas: s.envases.reduce((a, e) => a + e.unidades, 0),
-    });
-    escaneo.push(...r.incidencias);
-    return r;
+    const revisiones = new Map<number | null, Awaited<ReturnType<typeof this.revisarRetrospectivo>>>();
+    for (const variantId of new Set(s.envases.map((e) => e.varianteFraccion ?? null))) {
+      const partes = s.envases.filter((e) => (e.varianteFraccion ?? null) === variantId);
+      const deUnaCaja = !!s.fraccion && variantId === null;
+      const r = await this.revisarRetrospectivo(
+        {
+          cn,
+          fechaOriginal: s.fechaOriginal,
+          // Lo tomado de una caja se vende como caja o como fracción: basta una venta, sin comparar cantidades.
+          unidadesRequeridas: deUnaCaja ? 1 : partes.reduce((a, e) => a + e.unidades, 0),
+          ...(variantId !== null ? { variantId } : {}),
+        },
+        deUnaCaja,
+      );
+      for (const i of r.incidencias) if (!escaneo.some((x) => x.code === i.code)) escaneo.push(i);
+      this.comprobarLotesDeVentas(deUnaCaja ? partes.map((e) => ({ ...e, unidades: 0 })) : partes, r.lotes);
+      revisiones.set(variantId, r);
+    }
+    return (e: EnvaseDispensado) => revisiones.get(e.varianteFraccion ?? null)!;
   }
 
   /**
@@ -210,7 +244,7 @@ export class DispensacionesService {
   private async validarEnvases(p: {
     cn: string;
     envases: EnvaseDispensado[];
-    loteRecomendado: string | null;
+    loteRecomendado: (e: EnvaseDispensado) => string | null;
     motivo: string | null;
     yaDispensadas: number;
     max: number;
@@ -227,7 +261,7 @@ export class DispensacionesService {
         ...(p.linea !== undefined ? { linea: p.linea } : {}),
         cnSeleccionado: p.cn,
         envase: { cn: e.cnEscaneado, lote: e.lote, caducidad: e.caducidad, serie: e.serie },
-        loteRecomendado: p.loteRecomendado,
+        loteRecomendado: p.loteRecomendado(e),
         motivoLoteDistinto: p.motivo,
         unidadesYaDispensadas: acumuladas,
         unidadesAhora: e.unidades,
@@ -309,7 +343,18 @@ export class DispensacionesService {
     // 1. Evaluación sin forzado para conocer los defectos de la línea; con forzado si procede.
     // Las dos evaluaciones comparten la espera máxima a CIMAVet.
     const limite = AbortSignal.timeout(LIMITE_VERIFICACION_MS);
-    const ev0 = await this.recetas.evaluar(s.recetaId, c, {}, false, fechaRef, modoFormacion, limite);
+    // Si no se pide la fracción, la decisión es la de siempre: caja, otro formato, sustituto o pedido.
+    const sinFraccion = s.fraccion ? [] : 'todas';
+    const ev0 = await this.recetas.evaluar(
+      s.recetaId,
+      c,
+      {},
+      false,
+      fechaRef,
+      modoFormacion,
+      limite,
+      sinFraccion,
+    );
     const l0 = ev0.lineas.find((x) => x.orden === s.lineaOrden);
     if (!l0) throw new DomainError('NO_ENCONTRADO', 'Línea de receta no encontrada');
     // Pedir forzar con un bloqueo duro presente se rechaza explícitamente (nunca se fuerza un BLOQUEANTE_DURO).
@@ -331,22 +376,41 @@ export class DispensacionesService {
             fechaRef,
             modoFormacion,
             limite,
+            sinFraccion,
           )
         : ev0;
     const linea = ev.lineas.find((x) => x.orden === s.lineaOrden)!;
     const r: ResultadoDecision = linea.resultado;
-    if (!['DISPENSAR', 'DISPENSAR_CON_AVISO', 'SUSTITUIR'].includes(r.decision)) {
-      throw new DomainError('DISPENSACION_BLOQUEADA', `La línea está en ${r.decision}`, {
-        decision: r.decision,
-        codigos: r.motivos.filter((m) => m.severidad !== 'AVISO').map((m) => m.code),
-        forzables: r.evidencias.forzable ? codigos(linea.incidencias, 'BLOQUEANTE_FORMA') : [],
+    if (!s.fraccion && s.envases.some((e) => e.varianteFraccion))
+      throw new DomainError('VALIDACION', 'Marca la entrega como dispensación fraccionada', {
+        campo: 'fraccion',
       });
+    // Sin autorización no hay fracción que entregar: se dice eso, y no que falta stock.
+    if (s.fraccion && !manual && ['PEDIR', 'SUSTITUIR', 'DISPENSAR_CON_AVISO'].includes(r.decision)) {
+      const prescrita = await this.recetas.med.presentacion(r.evidencias.cn ?? '');
+      if (prescrita && prescrita.fraccionable !== true) {
+        const motivo = prescrita.fraccionable === false ? 'NO_FRACCIONABLE' : 'SIN_DATO_AUTORIZACION';
+        throw fraccionNoValida(motivo, RECHAZO_FRACCION[motivo]);
+      }
     }
     const [lineaDb] = await this.d.db
       .select()
       .from(recetaLinea)
       .where(and(eq(recetaLinea.recetaId, s.recetaId), eq(recetaLinea.orden, s.lineaOrden)));
     if (!lineaDb) throw new DomainError('NO_ENCONTRADO');
+    const bloqueada = !['DISPENSAR', 'DISPENSAR_FRACCION', 'DISPENSAR_CON_AVISO', 'SUSTITUIR'].includes(
+      r.decision,
+    );
+    // Antes que la decisión: tras entregar la fracción, «ya está dispensado» y no «sin existencias».
+    if ((s.fraccion || bloqueada) && lineaDb.estado === 'DISPENSADA')
+      throw new DomainError('CONFLICTO', 'Este medicamento de la receta ya está dispensado');
+    if (bloqueada) {
+      throw new DomainError('DISPENSACION_BLOQUEADA', `La línea está en ${r.decision}`, {
+        decision: r.decision,
+        codigos: r.motivos.filter((m) => m.severidad !== 'AVISO').map((m) => m.code),
+        forzables: r.evidencias.forzable ? codigos(linea.incidencias, 'BLOQUEANTE_FORMA') : [],
+      });
+    }
     const [rec] = await this.d.db.select().from(receta).where(eq(receta.id, s.recetaId));
     const conf = (await this.recetas.obtener(s.recetaId)).confirmacion!;
 
@@ -362,7 +426,9 @@ export class DispensacionesService {
     // Entrega pasada: el stock de hoy no cuenta y la línea sale en DISPENSAR; si se entregó un sustituto ya
     // aprobado, se registra la sustitución (specs/017).
     const sustitucionPasada = pasada && !!s.sustitucionId;
-    if (r.decision === 'DISPENSAR' && !sustitucionPasada) {
+    if (s.fraccion && (sustitucionPasada || !['DISPENSAR', 'DISPENSAR_FRACCION'].includes(r.decision)))
+      throw fraccionNoValida('SOLO_PRESCRITA', 'Solo se fracciona la presentación prescrita');
+    if (['DISPENSAR', 'DISPENSAR_FRACCION'].includes(r.decision) && !sustitucionPasada) {
       cnPermitido = r.evidencias.cn as string;
       max = envasesPrescritos;
       loteRecomendado = r.evidencias.lotes?.recomendado?.lote ?? null;
@@ -426,33 +492,43 @@ export class DispensacionesService {
     const med = pres ? await this.recetas.med.info(pres.nregistro) : null;
     if (!pres || !med) throw new DomainError('NO_ENCONTRADO');
 
-    // 2b. Dispensación fraccionada (guía §5.9): solo la presentación prescrita, autorizada para fraccionar,
-    // en múltiplos de la fracción del laboratorio y sin superar las unidades prescritas pendientes.
-    const { envases: ya, forma: yaForma } = await this.yaDispensado(this.d.db, lineaDb.id);
+    // 2b. Entrega en fracción (guía §5.9, specs/031): solo de la presentación prescrita, sin superar lo recetado.
+    const { envases: ya, forma: yaForma, comparable } = await this.yaDispensado(this.d.db, lineaDb.id);
+    const formatos = r.evidencias.fraccion?.formatos ?? [];
+    const partes = new Map<EnvaseDispensado, ParteFraccion & { sku: string | null }>();
+    let incsFraccion: Incidencia[] = [];
     if (s.fraccion) {
-      if (r.decision !== 'DISPENSAR')
-        throw new DomainError('FRACCION_NO_VALIDA', 'Solo se fracciona la presentación prescrita', {
-          motivo: 'SOLO_PRESCRITA',
-        });
-      if (s.envases.length !== 1)
-        throw new DomainError('FRACCION_NO_VALIDA', 'Una fracción sale de un único envase', {
-          motivo: 'UN_ENVASE',
-        });
-      if (lineaDb.unidadesFormaPrescritas === null) {
-        throw new DomainError('FRACCION_NO_VALIDA', 'La receta no indica unidades de dosificación', {
-          motivo: 'SIN_UNIDADES_PRESCRITAS',
+      for (const e of s.envases) {
+        const f = formatos.find((x) => x.variantId === e.varianteFraccion);
+        if (e.varianteFraccion && !f)
+          throw fraccionNoValida(
+            'PRODUCTO_NO_ES_FRACCION',
+            'El producto elegido no es una fracción de este medicamento en Siweb360',
+          );
+        if (!f && r.decision === 'DISPENSAR_FRACCION')
+          throw fraccionNoValida('SIN_CAJAS', 'No constan cajas de las que tomar la fracción');
+        partes.set(e, {
+          variantId: f?.variantId ?? null,
+          sku: f?.sku ?? null,
+          formato: f?.formato ?? parseFraccion(pres.fracciones)?.unidad ?? 'unidad',
+          cantidad: e.unidades,
+          contenido: f ? f.contenido : 1,
         });
       }
-      const v = validarUnidadesFraccion(
-        pres,
-        s.fraccion.unidadesForma,
-        lineaDb.unidadesFormaPrescritas - yaForma,
-      );
-      if (!v.valida)
-        throw new DomainError('FRACCION_NO_VALIDA', `Fracción no válida: ${v.motivo}`, {
-          motivo: v.motivo,
-          fraccion: parseFraccion(pres.fracciones)?.unidades ?? null,
-        });
+      const v = validarFraccion({
+        presentacion: pres,
+        partes: [...partes.values()],
+        prescrito: { envases: envasesPrescritos, unidadesForma: lineaDb.unidadesFormaPrescritas },
+        entregado: { envases: ya, unidadesForma: yaForma, comparable },
+        psicotropo: med.psicotropo,
+        confirmaNoSupera: s.fraccion.confirmaNoSupera,
+        politica: politica(this.d),
+        linea: s.lineaOrden,
+      });
+      // Alta manual: la entrega ya ocurrió y sus defectos quedan como aviso. La caja entera no: es un error al escribir.
+      const rechazo = manual ? v.rechazos.find((x) => x === 'SUPERA_ENVASE') : v.rechazos[0];
+      if (rechazo) throw fraccionNoValida(rechazo, RECHAZO_FRACCION[rechazo]);
+      incsFraccion = v.incidencias;
     }
 
     // 2c. Psicótropos: identidad de quien retira con DNI/NIE válido (se anota cifrado). En alta manual, aviso.
@@ -463,22 +539,29 @@ export class DispensacionesService {
     // 3. Escaneo y forzado combinado (receta + envase).
     // Entrega pasada (alta manual o modo formación): el lote es el que se entregó; no hay lote recomendado que
     // seguir ni motivo que pedir, y en el registro quedan vacíos.
-    if (pasada) loteRecomendado = null;
+    const loteRecomendadoDe = (e: EnvaseDispensado): string | null =>
+      pasada
+        ? null
+        : e.varianteFraccion
+          ? (formatos.find((f) => f.variantId === e.varianteFraccion)?.lotes.recomendado?.lote ?? null)
+          : loteRecomendado;
     const escaneoVivo = await this.validarEnvases({
       cn: cnPermitido,
       envases: s.envases,
-      loteRecomendado,
+      loteRecomendado: loteRecomendadoDe,
       motivo: s.motivoLoteDistinto,
-      yaDispensadas: ya,
-      max,
-      psicotropo: med.psicotropo,
+      // En fracción, la cantidad ya la ha comprobado `validarFraccion`: aquí no se cuentan cajas.
+      yaDispensadas: s.fraccion ? 0 : ya,
+      max: s.fraccion ? Infinity : max,
+      psicotropo: med.psicotropo && !s.fraccion,
       linea: s.lineaOrden,
       ...(fechaRef ? { hoy: fechaRef } : {}),
     });
+    escaneoVivo.push(...incsFraccion);
     // Alta manual: sin consulta de ventas en Siweb360 (el stock no cuenta) y todo defecto del envase es aviso.
     const escaneo = manual ? comoAvisosAltaManual(escaneoVivo) : escaneoVivo;
     const retro = manual ? null : await this.retrospectivoDe(s, cnPermitido, escaneo);
-    this.comprobarLotesDeVentas(s.envases, retro?.lotes ?? []);
+    if (!retro) this.comprobarLotesDeVentas(s.envases, []);
     if (manual) {
       if (med.psicotropo && !dniValido)
         escaneo.push(incidencia('DNI_RETIRA_NO_INDICADO', politica(this.d), { linea: s.lineaOrden }));
@@ -532,17 +615,22 @@ export class DispensacionesService {
     const ids = await this.d.db.transaction(async (tx) => {
       // Bloquea la línea y comprueba que nadie ha dispensado de ella desde las validaciones (doble clic,
       // dos pestañas, reintento de red): si no, se superarían las unidades prescritas.
-      await tx
-        .select({ id: recetaLinea.id })
+      const [bloqueada] = await tx
+        .select({ estado: recetaLinea.estado })
         .from(recetaLinea)
         .where(eq(recetaLinea.id, lineaDb.id))
         .for('update');
+      // Una fracción cierra la línea aunque falte cantidad: no admite más entregas.
+      if (bloqueada?.estado === 'DISPENSADA')
+        throw new DomainError('CONFLICTO', 'Este medicamento de la receta ya está dispensado');
       const ahoraYa = await this.yaDispensado(tx, lineaDb.id);
       if (ahoraYa.envases !== ya || ahoraYa.forma !== yaForma)
         throw new DomainError('CONFLICTO', 'Se acaba de dispensar esta línea: vuelve a cargar la receta');
       const propietarioId = s.propietario ? await this.guardarPropietario(tx, s.propietario, c) : null;
       const out: string[] = [];
       for (const e of s.envases) {
+        const parte = partes.get(e);
+        const recomendado = loteRecomendadoDe(e);
         const [row] = await tx
           .insert(dispensacion)
           .values({
@@ -559,14 +647,19 @@ export class DispensacionesService {
             lote: e.lote,
             caducidad: e.caducidad,
             // En fraccionada no se entrega ningún envase completo: cuentan las unidades de dosificación.
-            unidades: s.fraccion ? 0 : e.unidades,
-            unidadesForma: s.fraccion?.unidadesForma ?? null,
-            unidadesTexto: s.fraccion
-              ? textoUnidadesDispensadas(pres, {
-                  unidadesForma: s.fraccion.unidadesForma,
-                  unidad: parseFraccion(pres.fracciones)?.unidad ?? pres.unidadContenido ?? 'unidad',
-                })
-              : textoUnidadesDispensadas(pres, { envases: e.unidades }),
+            unidades: parte ? 0 : e.unidades,
+            unidadesForma: parte ? parte.cantidad * (parte.contenido ?? 1) : null,
+            unidadesTexto: textoUnidadesDispensadas(pres, parte ?? { envases: e.unidades }),
+            fraccion:
+              parte && s.fraccion
+                ? {
+                    ...parte,
+                    motivo: s.fraccion.motivo,
+                    acuerdoPropietario: true,
+                    confirmaNoSupera: s.fraccion.confirmaNoSupera,
+                    fraccionAutorizada: pres.fracciones ?? null,
+                  }
+                : null,
             dniRetiraEnc:
               med.psicotropo && dniValido
                 ? this.d.cipher.encrypt(normalizarDni(s.dniRetira as string))
@@ -574,8 +667,8 @@ export class DispensacionesService {
             gtin: e.gtin,
             serial: e.serie,
             metodoCaptura: e.metodoCaptura,
-            loteFefoRecomendado: loteRecomendado,
-            motivoLoteDistinto: loteRecomendado && e.lote !== loteRecomendado ? s.motivoLoteDistinto : null,
+            loteFefoRecomendado: recomendado,
+            motivoLoteDistinto: recomendado && e.lote !== recomendado ? s.motivoLoteDistinto : null,
             esSustitucion: r.decision === 'SUSTITUIR',
             cnPrescrito: lineaDb.cnPrescrito,
             nombrePrescrito: prescrito?.nombre ?? null,
@@ -597,16 +690,17 @@ export class DispensacionesService {
           .returning({ id: dispensacion.id });
         out.push(row!.id);
         if (retro && s.fechaOriginal) {
+          const ventas = retro(e);
           const forzadoRetro = forzados.includes('SIN_MOVIMIENTO_STOCK_RETROSPECTIVO');
           await tx.insert(evidenciaStockRetrospectiva).values({
             dispensacionId: row!.id,
             cn: cnPermitido,
-            variantId: retro.variantId,
+            variantId: ventas.variantId,
             fechaOriginal: s.fechaOriginal,
-            movimientosConsultados: retro.movimientos as never,
-            unidadesRequeridas: retro.unidadesRequeridas,
-            unidadesEncontradas: retro.unidadesEncontradas,
-            resultado: retro.estado,
+            movimientosConsultados: ventas.movimientos as never,
+            unidadesRequeridas: ventas.unidadesRequeridas,
+            unidadesEncontradas: ventas.unidadesEncontradas,
+            resultado: ventas.estado,
             forzado: forzadoRetro,
             motivoForzado: forzadoRetro ? (s.forzado?.motivo.trim() ?? null) : null,
           });
@@ -619,12 +713,11 @@ export class DispensacionesService {
             .onConflictDoNothing();
         }
       }
-      const total = ya + (s.fraccion ? 0 : s.envases.reduce((a, e) => a + e.unidades, 0));
-      const totalForma = yaForma + (s.fraccion?.unidadesForma ?? 0);
+      const total = ya + s.envases.reduce((a, e) => a + e.unidades, 0);
       const completa =
-        s.fraccion || yaForma > 0
-          ? totalForma >= (lineaDb.unidadesFormaPrescritas ?? Infinity) || total >= max
-          : total >= max;
+        !!s.fraccion ||
+        total >= max ||
+        (yaForma > 0 && yaForma >= (lineaDb.unidadesFormaPrescritas ?? Infinity));
       await tx
         .update(recetaLinea)
         .set({ estado: completa ? 'DISPENSADA' : 'PENDIENTE_ENTREGA' })
@@ -684,6 +777,7 @@ export class DispensacionesService {
           decision: r.decision,
           forzado: forzados,
           lotes: s.envases.map((e) => e.lote),
+          ...(s.fraccion ? { fraccion: { ...s.fraccion, partes: [...partes.values()] } } : {}),
         },
         ip: c.ip,
         userAgent: c.userAgent,
@@ -699,6 +793,8 @@ export class DispensacionesService {
         cn: cnPermitido,
         lote: e.lote,
         unidades: e.unidades,
+        sku: partes.get(e)?.sku ?? null,
+        formato: partes.get(e)?.formato ?? null,
         texto: `Cobrar en el TPV seleccionando el lote ${e.lote}`,
       })),
       avisos: [...new Set(avisos)],
@@ -772,6 +868,8 @@ export class DispensacionesService {
         throw new DomainError('FECHA_ORIGINAL_INVALIDA');
     }
     if (!s.envases.length) throw new DomainError('VALIDACION', 'Indica al menos un envase');
+    if (s.envases.some((e) => e.varianteFraccion))
+      throw new DomainError('VALIDACION', 'Solo se fracciona con receta');
     const pres = await this.recetas.med.presentacion(s.cn);
     const med = pres ? await this.recetas.med.info(pres.nregistro) : null;
     if (!pres || !med)
@@ -805,7 +903,7 @@ export class DispensacionesService {
     const escaneo = await this.validarEnvases({
       cn: s.cn,
       envases: s.envases,
-      loteRecomendado: recomendado,
+      loteRecomendado: () => recomendado,
       motivo: s.motivoLoteDistinto,
       yaDispensadas: 0,
       max: total,
@@ -814,7 +912,7 @@ export class DispensacionesService {
       ...(formacion && s.fechaOriginal ? { hoy: s.fechaOriginal } : {}),
     });
     const retro = await this.retrospectivoDe(s, s.cn, escaneo);
-    this.comprobarLotesDeVentas(s.envases, retro?.lotes ?? []);
+    if (!retro) this.comprobarLotesDeVentas(s.envases, []);
     const forzados = this.comprobarBloqueos(productoIncs, escaneo, s.forzado);
     const forma = await this.recetas.med.nombreMaestra(MAESTRA.FORMAS, med.formaId);
     const especie = especieVentaSinReceta(s.especie, await this.recetas.med.nombresEspecies(med.especieIds));
@@ -861,16 +959,17 @@ export class DispensacionesService {
           .returning({ id: dispensacion.id });
         out.push(row!.id);
         if (retro && s.fechaOriginal) {
+          const ventas = retro(e);
           const forzadoRetro = forzados.includes('SIN_MOVIMIENTO_STOCK_RETROSPECTIVO');
           await tx.insert(evidenciaStockRetrospectiva).values({
             dispensacionId: row!.id,
             cn: s.cn,
-            variantId: retro.variantId,
+            variantId: ventas.variantId,
             fechaOriginal: s.fechaOriginal,
-            movimientosConsultados: retro.movimientos as never,
-            unidadesRequeridas: retro.unidadesRequeridas,
-            unidadesEncontradas: retro.unidadesEncontradas,
-            resultado: retro.estado,
+            movimientosConsultados: ventas.movimientos as never,
+            unidadesRequeridas: ventas.unidadesRequeridas,
+            unidadesEncontradas: ventas.unidadesEncontradas,
+            resultado: ventas.estado,
             forzado: forzadoRetro,
             motivoForzado: forzadoRetro ? (s.forzado?.motivo.trim() ?? null) : null,
           });
@@ -980,13 +1079,27 @@ export class DispensacionesService {
    * Ventas del día original en Siweb360 frente a las unidades a dispensar (D-14). Lo usan la consulta y el
    * guardado: la evidencia y el bloqueo salen siempre de esta comprobación, nunca de lo que diga el cliente.
    */
-  private async revisarRetrospectivo(body: ConsultaStockRetrospectivoBody) {
+  private async revisarRetrospectivo(body: ConsultaStockRetrospectivoBody, deUnaCaja = false) {
+    const fracciones =
+      body.variantId !== undefined || deUnaCaja
+        ? await this.d.db
+            .select({ variantId: siwebVarianteFormato.variantId })
+            .from(siwebVarianteFormato)
+            .where(and(eq(siwebVarianteFormato.cn, body.cn), eq(siwebVarianteFormato.tipo, 'fraccion')))
+            .orderBy(siwebVarianteFormato.variantId)
+        : [];
+    if (body.variantId !== undefined && !fracciones.some((f) => f.variantId === body.variantId))
+      throw new DomainError('VALIDACION', 'El producto no es una fracción de este medicamento');
     // Un código nacional puede tener varios artículos en el TPV: cuentan las ventas de todos.
-    const mapas = await this.d.db
+    const cajas = await this.d.db
       .select({ variantId: siwebVariantMap.variantId })
       .from(siwebVariantMap)
       .where(eq(siwebVariantMap.cn, body.cn))
       .orderBy(siwebVariantMap.variantId);
+    const mapas =
+      body.variantId !== undefined
+        ? fracciones.filter((f) => f.variantId === body.variantId)
+        : [...cajas, ...fracciones];
 
     let ventas: StockMovement[] = [];
     const client = this.d.siweb?.client;

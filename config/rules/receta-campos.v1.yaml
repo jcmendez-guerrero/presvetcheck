@@ -171,6 +171,14 @@ incidencias:
   AVISO_FECHA_RETROSPECTIVA_ANTIGUA: AVISO
   LOTE_NO_RECIBIDO: AVISO
   DNI_RETIRA_NO_INDICADO: AVISO
+  # Fracciones (specs/031). Al dispensar, la falta de autorización se rechaza siempre: esta severidad es informativa.
+  FRACCION_SIN_ENVASE_COMPLETO: AVISO
+  FRACCION_NO_AUTORIZADA: AVISO
+  FRACCION_AUTORIZACION_NO_CONSTA: AVISO
+  FRACCIONES_NO_COMPROBADAS: AVISO
+  # TODO(decision D-20): si la veterinaria responsable no lo acepta, BLOQUEANTE_DURO en la que corresponda.
+  FRACCION_DISTINTA_AUTORIZADA: AVISO
+  FRACCION_RECETA_SIN_UNIDADES: AVISO
 
 # Grupo "producto no válido" (SPEC §4.1.6): forzable de forma temporal mientras
 # PRODUCT_VALIDITY_HARD_BLOCK=false. TODO(decision D-05c)

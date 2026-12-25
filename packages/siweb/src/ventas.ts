@@ -1,4 +1,4 @@
-import type { MovimientoVenta } from '@mmx/domain';
+import { esVentaDeFraccion, type MovimientoVenta } from '@mmx/domain';
 import type { SiwebClient } from './client';
 import type { Ticket } from './schemas';
 
@@ -9,7 +9,13 @@ import type { Ticket } from './schemas';
 export interface SalesMovementsSource {
   readonly configurado: boolean;
   /** Movimientos de salida por venta entre dos fechas (AAAA-MM-DD, Europe/Madrid). */
-  movimientos(desde: string, hasta: string, variantes?: Map<string, string>): Promise<MovimientoVenta[]>;
+  movimientos(
+    desde: string,
+    hasta: string,
+    variantes?: Map<string, string>,
+    /** Nombres de los productos de fracción: sus ventas no son de una caja (specs/031). */
+    fracciones?: ReadonlySet<string>,
+  ): Promise<MovimientoVenta[]>;
   buscarTickets?(search: string): Promise<Ticket[]>;
 }
 
@@ -84,6 +90,7 @@ export class TicketsSalesMovementsSource implements SalesMovementsSource {
     desde: string,
     hasta: string,
     variantes?: Map<string, string>,
+    fracciones: ReadonlySet<string> = new Set(),
   ): Promise<MovimientoVenta[]> {
     const { tickets, posiblementeIncompleto } = await this.client.tickets({
       fecha_desde: desde,
@@ -95,6 +102,7 @@ export class TicketsSalesMovementsSource implements SalesMovementsSource {
     for (const t of tickets) {
       const det = t.items ? t : await this.client.ticket(t.id);
       for (const [i, item] of (det.items ?? []).entries()) {
+        if (esVentaDeFraccion(item.nombre, fracciones)) continue;
         const cn = this.cnDeLinea(item.nombre, variantes);
         if (!cn) continue;
         out.push({
