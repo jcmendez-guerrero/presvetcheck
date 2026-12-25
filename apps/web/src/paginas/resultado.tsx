@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Repeat, Search } from 'lucide-react';
+import { estadoRecetaSegunLineas } from '@mmx/domain';
 import type { CodigoIncidencia, RespuestaCompararMedicamentos } from '@mmx/shared';
-import { ApiError, get, post } from '../lib/api';
+import { ApiError, get, post, put } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useBusquedaMedicamentos } from '../lib/busqueda';
 import { guardarForzado } from '../lib/flujo';
@@ -38,6 +39,8 @@ export function Resultado() {
     queryKey: ['receta', id],
     queryFn: () =>
       get<{
+        estado: string;
+        tipo: string;
         confirmacion?: {
           especie?: { texto?: string | null };
           indicacion?: string | null;
@@ -45,6 +48,8 @@ export function Resultado() {
         };
       }>(`/api/recetas/${id}`),
     refetchOnWindowFocus: false,
+    // Entregar o renunciar cambia su estado.
+    staleTime: 0,
   });
   if (q.isLoading) return <Cargando texto="Comprobando la receta…" />;
   if (q.error) return <Mensaje tipo="error">{(q.error as Error).message}</Mensaje>;
@@ -73,6 +78,7 @@ export function Resultado() {
             key={l.orden}
             l={l}
             recetaId={id}
+            receta={qReceta.data}
             todas={e.lineas}
             sinFraccion={sinFraccion}
             onSinFraccion={(quiere) =>
@@ -94,6 +100,7 @@ export function Resultado() {
 export function TarjetaLinea({
   l,
   recetaId,
+  receta,
   todas,
   sinFraccion,
   onSinFraccion,
@@ -103,6 +110,7 @@ export function TarjetaLinea({
 }: {
   l: LineaEvaluada;
   recetaId: string;
+  receta: { estado: string; tipo: string } | undefined;
   todas: LineaEvaluada[];
   sinFraccion: number[];
   /** true = vuelve a ofrecer la fracción; false = el propietario no la quiere. */
@@ -116,6 +124,7 @@ export function TarjetaLinea({
   const { usuario } = useAuth();
   const [forzar, setForzar] = useState(false);
   const [clasificar, setClasificar] = useState(false);
+  const [preguntarNoQuerida, setPreguntarNoQuerida] = useState(false);
   const [msg, setMsg] = useState<{ t: 'ok' | 'error'; m: string } | null>(null);
   const ev = l.resultado.evidencias;
   const decision = l.resultado.decision;
@@ -127,6 +136,7 @@ export function TarjetaLinea({
       (x) =>
         x.orden !== l.orden &&
         x.estado !== 'DISPENSADA' &&
+        x.estado !== 'NO_QUERIDA' &&
         !['DISPENSAR', 'DISPENSAR_FRACCION', 'DISPENSAR_CON_AVISO', 'SUSTITUIR'].includes(
           x.resultado.decision,
         ),
@@ -167,6 +177,44 @@ export function TarjetaLinea({
       setMsg({ t: 'error', m: e instanceof ApiError ? e.message : 'Error' });
     }
   };
+
+  /** El propietario no lo quiere, o se deshace (specs/032). */
+  const marcarNoQuerida = async (noQuerida: boolean) => {
+    setPreguntarNoQuerida(false);
+    setMsg(null);
+    try {
+      await put(`/api/recetas/${recetaId}/lineas/${l.orden}/no-querida`, { noQuerida });
+    } catch (e) {
+      setMsg({ t: 'error', m: e instanceof ApiError ? e.message : 'Error' });
+    }
+    await Promise.all(['evaluacion', 'receta'].map((k) => qc.invalidateQueries({ queryKey: [k, recetaId] })));
+  };
+  // Lo último que falta de una receta ya empezada: renunciar a ello la cierra.
+  const cierra =
+    receta?.estado === 'DISPENSADA_PARCIAL' &&
+    estadoRecetaSegunLineas(
+      todas.map((x) => (x.orden === l.orden ? 'NO_QUERIDA' : (x.estado ?? 'PENDIENTE'))),
+      true,
+    ) === 'DISPENSADA';
+
+  if (l.estado === 'NO_QUERIDA')
+    return (
+      <Tarjeta titulo={`Medicamento ${l.orden}`}>
+        {medicamento && <p className="mb-1 text-base font-semibold">{medicamento}</p>}
+        <p className="font-semibold">No entregado: el propietario no lo quiere</p>
+        {l.noQuerida && (
+          <p className="text-sm text-texto-atenuado">
+            Marcado por {l.noQuerida.porNombre} el {fecha(l.noQuerida.at)}
+          </p>
+        )}
+        {msg && <Mensaje tipo={msg.t}>{msg.m}</Mensaje>}
+        {receta && receta.estado !== 'DISPENSADA' && (
+          <Boton className="mt-2" variante="secundario" onClick={() => void marcarNoQuerida(false)}>
+            Deshacer
+          </Boton>
+        )}
+      </Tarjeta>
+    );
 
   if (l.estado === 'DISPENSADA')
     return (
@@ -360,6 +408,41 @@ export function TarjetaLinea({
           });
         }}
       />
+      {receta && (todas.length > 1 || l.estado === 'PENDIENTE_ENTREGA') && (
+        <Boton className="mt-3" variante="secundario" onClick={() => setPreguntarNoQuerida(true)}>
+          El propietario no lo quiere
+        </Boton>
+      )}
+      {preguntarNoQuerida && (
+        <Dialogo
+          titulo="El propietario no lo quiere"
+          alEscape={() => setPreguntarNoQuerida(false)}
+          pie={
+            <>
+              <Boton variante="secundario" onClick={() => setPreguntarNoQuerida(false)}>
+                Cancelar
+              </Boton>
+              <Boton onClick={() => void marcarNoQuerida(true)}>Confirmar que no lo quiere</Boton>
+            </>
+          }
+        >
+          <p>
+            <strong>{medicamento ?? `El medicamento ${l.orden}`}</strong> constará como recetado y no
+            entregado. Si está pedido, el pedido se cancelará.
+          </p>
+          {receta?.tipo === 'papel' && (
+            <p>
+              La receta en papel se queda en la farmacia al entregar el resto: no servirá para recogerlo más
+              adelante.
+            </p>
+          )}
+          {cierra && (
+            <p className="font-semibold">
+              Es lo último que falta de esta receta: se cerrará y no se podrá deshacer.
+            </p>
+          )}
+        </Dialogo>
+      )}
       {forzar && (
         <ModalForzado
           codigos={forzables}

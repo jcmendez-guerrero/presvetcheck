@@ -230,15 +230,16 @@ describe('specs/033 – US2: fracciones, que cierran el medicamento (specs/031)'
     async () =>
       void (await vivo({ stock: { [BNZ]: [{ lote: 'BNZ', caducidad: '2027-09-30', disponible: 9 }] } })),
   );
-  const benazecare = async (unidadesForma: number, cantidadEnvases: number | null) => {
+  const benazecare = async (unidadesForma: number, cantidadEnvases: number | null, ordenes = [1]) => {
     const id = await crearReceta(e.app);
     await confirmar(e.app, id, (r) => {
       const c = recetaCorrecta()(r);
       return {
         ...c,
         indicacion: 'Insuficiencia renal crónica',
-        lineas: c.lineas.map((l) => ({
-          ...l,
+        lineas: ordenes.map((orden) => ({
+          ...c.lineas[0]!,
+          orden,
           cn: BNZ,
           nregistro: '1865 ESP',
           cantidadEnvases,
@@ -259,6 +260,17 @@ describe('specs/033 – US2: fracciones, que cierran el medicamento (specs/031)'
     expect(await estados(id)).toEqual(['DISPENSADA']);
     for (const o of [fraccion(BNZ, 14, 'BNZ'), { envases: envases(BNZ, 1, 'BNZ') }])
       expect((await entregar(id, BNZ, 1, o)).json.error.code).toBe('CONFLICTO');
+  });
+
+  it('con lo demás marcado como «no lo quiere» (specs/032), la fracción cierra la receta', async () => {
+    const id = await benazecare(28, 1, [1, 2]);
+    const r = await api(e.app, 'dev-empleado', 'PUT', `/api/recetas/${id}/lineas/2/no-querida`, {
+      noQuerida: true,
+    });
+    expect(r.status).toBe(200);
+    expect((await entregar(id, BNZ, 1, fraccion(BNZ, 14, 'BNZ'))).status).toBe(201);
+    expect(await estados(id)).toEqual(['DISPENSADA', 'NO_QUERIDA']);
+    expect(await estadoReceta(id)).toBe('DISPENSADA');
   });
 
   it('tras un envase entero solo se fracciona lo que falta', async () => {

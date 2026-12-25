@@ -55,7 +55,14 @@ describe('fracciones en el resultado (specs/031)', () => {
       },
     } as unknown as LineaEvaluada;
     return renderToString(
-      <TarjetaLinea l={l} recetaId="r" todas={[l]} sinFraccion={sinFraccion} onSinFraccion={vi.fn()} />,
+      <TarjetaLinea
+        l={l}
+        recetaId="r"
+        receta={undefined}
+        todas={[l]}
+        sinFraccion={sinFraccion}
+        onSinFraccion={vi.fn()}
+      />,
     )
       .split(/<[^>]+>/)
       .join('');

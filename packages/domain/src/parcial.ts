@@ -1,4 +1,4 @@
-import type { Decision } from '@mmx/shared';
+import type { Decision, EstadoLinea, EstadoReceta } from '@mmx/shared';
 
 /**
  * Dispensación parcial (SPEC §4.3, D-10): se dispensan las líneas disponibles, la receta en papel
@@ -45,6 +45,16 @@ export function planificarDispensacion(
     // La receta en papel solo admite una dispensación: se retiene desde la primera.
     retenerReceta: tipo === 'papel' && dispensables.length > 0,
   };
+}
+
+/**
+ * Estado de la receta tras entregar, anular, quitar un medicamento o renunciar a él (specs/032). Lo quitado y lo no
+ * querido no impiden cerrarla, pero sin ninguna entrega vigente nunca queda dispensada.
+ */
+export function estadoRecetaSegunLineas(estados: readonly EstadoLinea[], hayEntrega: boolean): EstadoReceta {
+  const abiertas = estados.filter((e) => !['DISPENSADA', 'NO_QUERIDA', 'NO_EN_RECETA'].includes(e));
+  if (hayEntrega) return abiertas.length ? 'DISPENSADA_PARCIAL' : 'DISPENSADA';
+  return abiertas.some((e) => e !== 'PENDIENTE') ? 'DISPENSADA_PARCIAL' : 'EVALUADA';
 }
 
 /** Texto del resguardo para el tutor (nº de receta, pendientes, fecha y teléfono de la farmacia). */

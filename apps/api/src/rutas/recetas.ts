@@ -222,4 +222,18 @@ export async function rutasRecetas(app: App, d: AppDeps) {
     },
     async (req) => svc.sustituirManual(req.params.id, req.params.orden, req.body, ctx(req)),
   );
+
+  app.put(
+    '/api/recetas/:id/lineas/:orden/no-querida',
+    {
+      preHandler: pre,
+      schema: {
+        tags: ['recetas'],
+        summary: 'Marca que el propietario no quiere un medicamento recetado, o lo deshace (specs/032)',
+        params: z.object({ id: z.string().uuid(), orden: z.coerce.number().int().positive() }),
+        body: z.object({ noQuerida: z.boolean() }),
+      },
+    },
+    async (req) => svc.marcarNoQuerida(req.params.id, req.params.orden, req.body.noQuerida, ctx(req)),
+  );
 }

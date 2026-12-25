@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, notInArray } from 'drizzle-orm';
 import {
   appendAudit,
   dispensacion,
@@ -50,7 +50,6 @@ import {
 import {
   DomainError,
   type Canal,
-  type EstadoReceta,
   type FraccionDispensada,
   type MetodoCaptura,
   type TipoDocumento,
@@ -61,10 +60,22 @@ import {
 } from '@mmx/shared';
 import type { StockMovement } from '@mmx/siweb';
 import { ahoraDe, hoyDe, politica, type AppDeps } from '../deps';
-import { RecetasService, exigirAltaManual, fechaOriginalValida, type ContextoPeticion } from './recetas';
+import {
+  RecetasService,
+  estadoRecetaSegunLineas,
+  exigirAltaManual,
+  fechaOriginalValida,
+  type ContextoPeticion,
+} from './recetas';
 import { entregadoPorLinea, prescritoDe, restantesSustituto } from './entregado';
 import { LIMITE_VERIFICACION_MS } from './medicamentos';
-import { ajustarPedidosTrasEntrega, asegurarPedido, entregadoEnLinea } from './pedidos';
+import {
+  NO_DISPENSABLES,
+  ajustarPedidosTrasEntrega,
+  asegurarPedido,
+  entregadoEnLinea,
+  exigirDispensable,
+} from './pedidos';
 import { estadoSustitucion } from './sustituciones';
 
 const RECHAZO_FRACCION: Record<RechazoFraccion, string> = {
@@ -215,16 +226,6 @@ export class DispensacionesService {
     }
   }
 
-  /** Estado de la receta según sus líneas, tras dispensar o anular. */
-  private async estadoRecetaSegunLineas(tx: DbOrTx, recetaId: string): Promise<EstadoReceta> {
-    const lineas = await tx
-      .select({ estado: recetaLinea.estado })
-      .from(recetaLinea)
-      .where(eq(recetaLinea.recetaId, recetaId));
-    if (lineas.every((x) => x.estado === 'DISPENSADA')) return 'DISPENSADA';
-    return lineas.some((x) => x.estado !== 'PENDIENTE') ? 'DISPENSADA_PARCIAL' : 'EVALUADA';
-  }
-
   private async seriesDispensadas(cn: string): Promise<string[]> {
     const rows = await this.d.db
       .select({ s: dispensacion.serial })
@@ -340,6 +341,7 @@ export class DispensacionesService {
       .from(recetaLinea)
       .where(and(eq(recetaLinea.recetaId, s.recetaId), eq(recetaLinea.orden, s.lineaOrden)));
     if (!lineaDb) throw new DomainError('NO_ENCONTRADO', 'Línea de receta no encontrada');
+    exigirDispensable(lineaDb);
     // Se lee antes de evaluar: si entretanto se entrega algo, el máximo calculado ya no vale y la transacción lo rechaza.
     const { envases: ya, forma: yaForma, comparable } = await entregadoEnLinea(this.d.db, lineaDb.id);
     // 1. Evaluación sin forzado para conocer los defectos de la línea; con forzado si procede.
@@ -653,11 +655,13 @@ export class DispensacionesService {
     if (s.propietario) validarPropietario('presencial', s.propietario);
     if (s.pendientes?.lineas.length) {
       const plan = planificarDispensacion(
-        ev.lineas.map((x) => ({
-          orden: x.orden,
-          decision: x.resultado.decision,
-          dispensarAhora: x.orden === s.lineaOrden,
-        })),
+        ev.lineas
+          .filter((x) => x.estado !== 'NO_QUERIDA')
+          .map((x) => ({
+            orden: x.orden,
+            decision: x.resultado.decision,
+            dispensarAhora: x.orden === s.lineaOrden,
+          })),
         this.d.config.ALLOW_PARTIAL_DISPENSATION,
         conf.tipo,
       );
@@ -679,13 +683,15 @@ export class DispensacionesService {
     const prescrito = sust || cambioFormato || cambioConcentracion ? presPrescrita : null;
 
     const ids = await this.d.db.transaction(async (tx) => {
-      // Bloquea la línea y comprueba que nadie ha dispensado de ella desde las validaciones (doble clic,
-      // dos pestañas, reintento de red): si no, se superarían las unidades prescritas.
+      // Bloquea la receta y la línea (siempre en ese orden) y comprueba que nadie ha dispensado de ella desde las
+      // validaciones (doble clic, dos pestañas, reintento de red): si no, se superarían las unidades prescritas.
+      await tx.select({ id: receta.id }).from(receta).where(eq(receta.id, s.recetaId)).for('update');
       const [bloqueada] = await tx
         .select({ estado: recetaLinea.estado })
         .from(recetaLinea)
         .where(eq(recetaLinea.id, lineaDb.id))
         .for('update');
+      exigirDispensable(bloqueada!);
       const ahoraYa = await entregadoEnLinea(tx, lineaDb.id);
       const cerrada = bloqueada?.estado === 'DISPENSADA' && lineaDb.estado !== 'DISPENSADA';
       if (cerrada || ahoraYa.envases !== ya || ahoraYa.forma !== yaForma)
@@ -794,7 +800,7 @@ export class DispensacionesService {
           .select()
           .from(recetaLinea)
           .where(and(eq(recetaLinea.recetaId, s.recetaId), eq(recetaLinea.orden, orden)));
-        if (!lp || lp.estado === 'DISPENSADA') continue;
+        if (!lp || ['DISPENSADA', ...NO_DISPENSABLES].includes(lp.estado)) continue;
         await tx
           .update(recetaLinea)
           .set({ estado: 'PENDIENTE_ENTREGA', esperaDescartadaAt: null })
@@ -816,7 +822,7 @@ export class DispensacionesService {
       await tx
         .update(receta)
         .set({
-          estado: await this.estadoRecetaSegunLineas(tx, s.recetaId),
+          estado: await estadoRecetaSegunLineas(tx, s.recetaId),
           primeraDispensacionAt: primeraDispensacion(rec?.primeraDispensacionAt ?? null, ahora, fechaRef),
         })
         .where(eq(receta.id, s.recetaId));
@@ -860,7 +866,19 @@ export class DispensacionesService {
     });
 
     const apartar = !!sust || forzados.length > 0 || cambioFormato || cambioConcentracion;
-    const pendientes = (s.pendientes?.lineas ?? []).filter((o) => o !== s.lineaOrden);
+    const ordenes = (s.pendientes?.lineas ?? []).filter((o) => o !== s.lineaOrden);
+    const pendientes = ordenes.length
+      ? await this.d.db
+          .select()
+          .from(recetaLinea)
+          .where(
+            and(
+              eq(recetaLinea.recetaId, s.recetaId),
+              inArray(recetaLinea.orden, ordenes),
+              notInArray(recetaLinea.estado, NO_DISPENSABLES),
+            ),
+          )
+      : [];
     return {
       dispensaciones: ids,
       recordatorioTpv: s.envases.map((e) => ({
@@ -897,12 +915,7 @@ export class DispensacionesService {
             numeroReceta: conf.numero,
             fecha: fechaEs(hoyDe(this.d)),
             telefonoFarmacia: this.d.telefonoFarmacia,
-            pendientes: (
-              await this.d.db
-                .select()
-                .from(recetaLinea)
-                .where(and(eq(recetaLinea.recetaId, s.recetaId), inArray(recetaLinea.orden, pendientes)))
-            ).map((l) => ({
+            pendientes: pendientes.map((l) => ({
               nombre: l.textoMedicamento ?? l.textoPrincipioActivo ?? 'Medicamento',
               unidades: l.cantidadEnvases ?? 1,
             })),
@@ -1080,6 +1093,8 @@ export class DispensacionesService {
     const ahora = ahoraDe(this.d);
     try {
       return await this.d.db.transaction(async (tx) => {
+        if (o.recetaId)
+          await tx.select({ id: receta.id }).from(receta).where(eq(receta.id, o.recetaId)).for('update');
         const { id: _id, createdAt: _c, ...copia } = o;
         void _id;
         void _c;
@@ -1104,7 +1119,7 @@ export class DispensacionesService {
         if (o.recetaId)
           await tx
             .update(receta)
-            .set({ estado: await this.estadoRecetaSegunLineas(tx, o.recetaId) })
+            .set({ estado: await estadoRecetaSegunLineas(tx, o.recetaId) })
             .where(eq(receta.id, o.recetaId));
         await appendAudit(tx, {
           actor: c.usuario.id,

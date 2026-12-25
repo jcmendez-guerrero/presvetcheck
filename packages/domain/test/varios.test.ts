@@ -21,7 +21,7 @@ import {
   entradaCaducada,
   type LineaEntrada,
 } from '../src/recepcion';
-import { planificarDispensacion, textoResguardo } from '../src/parcial';
+import { estadoRecetaSegunLineas, planificarDispensacion, textoResguardo } from '../src/parcial';
 import { HOY, RULES, politica } from './builders';
 
 const PATRON = 'CN(\\d{6,7})$';
@@ -255,6 +255,24 @@ describe('dispensación parcial (D-10)', () => {
     expect(
       textoResguardo({ numeroReceta: null, fecha: 'x', telefonoFarmacia: 'y', pendientes: [] }),
     ).toContain('(sin número)');
+  });
+});
+
+describe('estado de la receta según sus líneas (specs/032)', () => {
+  it.each([
+    [['DISPENSADA'], true, 'DISPENSADA'],
+    [['DISPENSADA', 'NO_EN_RECETA'], true, 'DISPENSADA'],
+    [['DISPENSADA', 'NO_QUERIDA'], true, 'DISPENSADA'],
+    [['NO_QUERIDA'], true, 'DISPENSADA'], // entregada en parte y se renuncia al resto
+    [['DISPENSADA', 'PENDIENTE'], true, 'DISPENSADA_PARCIAL'],
+    [['PENDIENTE_ENTREGA', 'NO_QUERIDA'], true, 'DISPENSADA_PARCIAL'],
+    [['PENDIENTE_ENTREGA', 'PENDIENTE'], false, 'DISPENSADA_PARCIAL'],
+    [['PENDIENTE', 'PENDIENTE'], false, 'EVALUADA'],
+    [['PENDIENTE', 'NO_QUERIDA'], false, 'EVALUADA'],
+    [['NO_QUERIDA'], false, 'EVALUADA'],
+    [['NO_QUERIDA', 'NO_QUERIDA', 'NO_EN_RECETA'], false, 'EVALUADA'],
+  ] as const)('%j con entregas=%s → %s', (estados, hayEntrega, esperado) => {
+    expect(estadoRecetaSegunLineas(estados, hayEntrega)).toBe(esperado);
   });
 });
 

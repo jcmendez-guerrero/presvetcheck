@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Search, XCircle } from 'lucide-react';
-import type { AvisoContacto, RecetaConfirmadaInput } from '@mmx/shared';
+import { lineasSinRespuesta, type AvisoContacto, type RecetaConfirmadaInput } from '@mmx/shared';
 import { ApiError, api, get, post, put } from '../lib/api';
-import { CN, type Motivo } from '../lib/textos';
+import { CN, fecha, type Motivo } from '../lib/textos';
 import { ListaMotivos } from '../componentes/estado';
 import { Pagina } from '../componentes/layout';
 import { EstadoBusqueda, ListaResultados } from '../componentes/estado-busqueda';
@@ -33,6 +33,11 @@ interface RecetaApi {
   dudosos: string[];
   /** Resultado de la lectura automática (null si no se pudo leer). */
   extraccion: { ocrTexto: string | null; modelo: string } | null;
+  /** Lo que se leyó, antes de cualquier corrección. */
+  extraido: { lineas?: { orden: number }[] } | null;
+  /** Líneas guardadas; `entregada`, si tienen alguna entrega, aunque sea en parte. */
+  lineas: { orden: number; entregada: boolean }[];
+  correcciones: { campo: string; corregido: unknown; porNombre: string; at: string }[];
 }
 /** Datos de CIMAVet de la presentación elegida (GET /api/medicamentos/presentaciones/:cn/resumen). */
 interface ResumenCimavet {
@@ -116,8 +121,10 @@ export function Revision() {
   });
   const [r, setR] = useState<RecetaConfirmadaInput | null>(null);
   const [msg, setMsg] = useState<{ t: 'ok' | 'error'; m: string } | null>(null);
+  const [sinGuardar, setSinGuardar] = useState<string | null>(null);
   const [faltan, setFaltan] = useState<Motivo[] | null>(null);
   const [comprobando, setComprobando] = useState(false);
+  const [avisarSinRespuesta, setAvisarSinRespuesta] = useState(false);
   const [avisos, setAvisos] = useState<AvisoContacto[]>([]);
   const plataformas = useQuery({
     queryKey: ['plataformas'],
@@ -135,7 +142,7 @@ export function Revision() {
     r.especieProduccion,
     r.cronicoPlanSanitario,
     r.fechaOriginal,
-    (r.lineas ?? []).map((l) => l.nregistro),
+    (r.lineas ?? []).map((l) => [l.nregistro, l.enReceta]),
   ];
   const validez = useQuery({
     queryKey: ['validez', id, JSON.stringify(claveValidez)],
@@ -151,7 +158,23 @@ export function Revision() {
 
   // Borrador en servidor: no se pierden datos al recargar ni al salir de la página (SPEC §8).
   const pendiente = useRef<RecetaConfirmadaInput | null>(null);
-  const enviando = useRef<Promise<unknown>>(Promise.resolve());
+  const enviando = useRef<Promise<boolean>>(Promise.resolve(true));
+  /** Si falla, se avisa y lo escrito se vuelve a enviar con el siguiente cambio o al salir (specs/032). */
+  const guardarYAvisar = useCallback(
+    (x: RecetaConfirmadaInput) =>
+      (enviando.current = guardarBorrador(id, x).then(
+        () => {
+          setSinGuardar(null);
+          return true;
+        },
+        (e: unknown) => {
+          pendiente.current ??= x;
+          setSinGuardar(e instanceof ApiError ? e.message : 'Comprueba la conexión.');
+          return false;
+        },
+      )),
+    [id],
+  );
   useEffect(() => {
     if (!r || !cambiado.current) return;
     pendiente.current = r;
@@ -159,10 +182,10 @@ export function Revision() {
       // Vacío si entretanto se ha confirmado.
       if (!pendiente.current) return;
       pendiente.current = null;
-      enviando.current = guardarBorrador(id, r).catch(() => {});
+      void guardarYAvisar(r);
     }, 1000);
     return () => clearTimeout(t);
-  }, [r, id]);
+  }, [r, guardarYAvisar]);
   useEffect(
     () => () => {
       if (pendiente.current) void guardarBorrador(id, pendiente.current).catch(() => {});
@@ -181,16 +204,26 @@ export function Revision() {
   const setLinea = (i: number, l: Partial<Linea>) =>
     set((x) => ({ ...x, lineas: (x.lineas ?? []).map((y, j) => (j === i ? { ...y, ...l } : y)) }));
   const txt = (s: string) => (s.trim() === '' ? null : s);
+  // Con más de un medicamento leído, la persona dice de cada uno si está en la receta (specs/032).
+  const detectadas = manual ? [] : (q.data.extraido?.lineas ?? []);
+  const sinRespuesta = lineasSinRespuesta(detectadas, r.lineas ?? []);
 
   // Datos obligatorios (firma, fechas, colegiado…) que impiden dispensar: se avisan aquí, antes de seguir,
   // para corregirlos con la receta delante. `continuar` permite ver el resultado igualmente.
   const evaluar = async (continuar = false) => {
+    if (sinRespuesta.length) {
+      setAvisarSinRespuesta(true);
+      document.querySelector<HTMLElement>(`input[name="en-receta-${sinRespuesta[0]}"]`)?.focus();
+      return;
+    }
     setComprobando(true);
     try {
       // Un borrador que llegara después desharía la confirmación.
       pendiente.current = null;
       await enviando.current;
+      pendiente.current = null;
       const nuevos = await guardar(id, r);
+      setSinGuardar(null);
       setAvisos(nuevos);
       if (!continuar) {
         const c = await post<{ incidencias: Motivo[] }>(`/api/recetas/${id}/comprobar`);
@@ -213,7 +246,7 @@ export function Revision() {
       pendiente.current ??= r;
       setMsg({
         t: 'error',
-        m: e instanceof ApiError ? `${e.message} ${JSON.stringify(e.detalles ?? '')}` : 'Error al guardar',
+        m: e instanceof ApiError ? e.message : 'Error al guardar',
       });
     } finally {
       setComprobando(false);
@@ -230,6 +263,11 @@ export function Revision() {
           No se ha podido leer la receta automáticamente (el servicio no ha respondido a tiempo o no está
           configurado). Introduce los datos a mano.
         </Mensaje>
+      )}
+      {sinGuardar && (
+        <div className="sticky top-[calc(var(--altura-cabecera)+8px)] z-10">
+          <Mensaje tipo="error">Lo que escribes no se está guardando. {sinGuardar}</Mensaje>
+        </div>
       )}
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] xl:grid-cols-[minmax(0,8fr)_minmax(0,4fr)]">
         {manual && !q.data.imagenes.length ? (
@@ -592,6 +630,12 @@ export function Revision() {
             </div>
           </Tarjeta>
 
+          {detectadas.length > 1 && (
+            <Mensaje tipo="aviso">
+              Se han detectado {detectadas.length} medicamentos. Indica, para cada uno, si está en la receta.
+              Si está pero el propietario no lo quiere, lo podrás marcar en el paso siguiente.
+            </Mensaje>
+          )}
           {(r.lineas ?? []).map((l, i) => (
             <LineaForm
               key={l.orden}
@@ -600,6 +644,17 @@ export function Revision() {
               dud={dud}
               setLinea={setLinea}
               especie={r.especie?.especieId ?? null}
+              pregunta={
+                detectadas.length > 1 && (
+                  <PreguntaEnReceta
+                    l={l}
+                    entregado={q.data.lineas.some((x) => x.orden === l.orden && x.entregada)}
+                    quitado={q.data.correcciones.findLast((c) => c.campo === `lineas[${i}].enReceta`)}
+                    falta={avisarSinRespuesta && sinRespuesta.includes(l.orden)}
+                    responder={(enReceta) => setLinea(i, { enReceta })}
+                  />
+                )
+              }
               // No autorizado para la especie = uso en cascada: prescripción excepcional.
               onCascada={() =>
                 set((x) => (x.clasePrescripcion ? x : { ...x, clasePrescripcion: 'excepcional' }))
@@ -654,6 +709,11 @@ export function Revision() {
               </span>
             </label>
             {msg && <Mensaje tipo={msg.t}>{msg.m}</Mensaje>}
+            {avisarSinRespuesta && sinRespuesta.length > 0 && (
+              <Mensaje tipo="error">
+                Falta indicar si está en la receta: medicamento {sinRespuesta.join(', ')}.
+              </Mensaje>
+            )}
             <AvisosContacto avisos={avisos} />
             {faltan && (
               <div data-testid="faltan-datos" role="alert" className="mt-4 flex flex-col gap-2">
@@ -684,10 +744,7 @@ export function Revision() {
               <Boton
                 variante="secundario"
                 onClick={() =>
-                  void (enviando.current = guardarBorrador(id, r).then(
-                    () => setMsg({ t: 'ok', m: 'Borrador guardado' }),
-                    () => setMsg({ t: 'error', m: 'No se ha podido guardar el borrador' }),
-                  ))
+                  void guardarYAvisar(r).then((ok) => setMsg(ok ? { t: 'ok', m: 'Borrador guardado' } : null))
                 }
               >
                 Guardar borrador
@@ -842,6 +899,8 @@ export function DatosRegistro({
         />
       </div>
       {(r.lineas ?? []).map((l, i) => {
+        // Quitado de la receta: no va al registro, pero los demás conservan su posición.
+        if (l.enReceta === false) return null;
         const k = (c: string) => dud(`lineas.${i}.${c}`);
         return (
           <fieldset key={l.orden} className="rounded-xl border border-borde p-3">
@@ -924,12 +983,64 @@ export function DatosRegistro({
   );
 }
 
+/** «¿Está en la receta?», sin respuesta marcada de antemano (specs/032). */
+function PreguntaEnReceta({
+  l,
+  entregado,
+  quitado,
+  falta,
+  responder,
+}: {
+  l: Linea;
+  entregado: boolean;
+  /** Última respuesta guardada: quién y cuándo. */
+  quitado: RecetaApi['correcciones'][number] | undefined;
+  falta: boolean;
+  responder: (enReceta: boolean) => void;
+}) {
+  const nota = `en-receta-${l.orden}-nota`;
+  return (
+    <fieldset
+      className={`mb-4 rounded-xl border p-3 ${falta ? 'border-noconforme' : 'border-borde'}`}
+      aria-describedby={entregado || falta ? nota : undefined}
+    >
+      <legend className="px-1 font-semibold">¿Está el medicamento {l.orden} en la receta?</legend>
+      <div className="flex flex-wrap gap-x-6">
+        {[true, false].map((valor) => (
+          <label key={String(valor)} className="flex min-h-11 cursor-pointer items-center gap-3">
+            <input
+              type="radio"
+              name={`en-receta-${l.orden}`}
+              className="h-6 w-6"
+              checked={l.enReceta === valor}
+              disabled={!valor && entregado}
+              onChange={() => responder(valor)}
+            />
+            {valor ? 'Está en la receta' : 'No está en la receta'}
+          </label>
+        ))}
+      </div>
+      {(entregado || falta) && (
+        <p id={nota} className={`text-sm font-semibold ${falta ? 'text-noconforme' : ''}`}>
+          {falta ? 'Elige una de las dos opciones.' : 'Ya se ha entregado: no se puede quitar.'}
+        </p>
+      )}
+      {l.enReceta === false && quitado?.corregido === false && (
+        <p className="text-sm text-texto-atenuado">
+          Quitado por {quitado.porNombre} el {fecha(quitado.at)}
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
 function LineaForm({
   l,
   i,
   dud,
   setLinea,
   especie,
+  pregunta,
   onCascada,
 }: {
   l: Linea;
@@ -937,6 +1048,7 @@ function LineaForm({
   dud: (k: string) => boolean;
   setLinea: (i: number, l: Partial<Linea>) => void;
   especie: number | null;
+  pregunta: ReactNode;
   onCascada: () => void;
 }) {
   const ficha = useQuery({
@@ -979,8 +1091,16 @@ function LineaForm({
     if (buscar && (busqueda === (l.medicamentoTexto ?? '') || !busqueda)) setBusqueda(v);
     setLinea(i, { medicamentoTexto: txt(v) });
   };
+  if (l.enReceta === false)
+    return (
+      <Tarjeta titulo={`Medicamento ${l.orden}`}>
+        {pregunta}
+        <p className="text-texto-atenuado">Quitado: {l.medicamentoTexto ?? 'sin nombre'}</p>
+      </Tarjeta>
+    );
   return (
     <Tarjeta titulo={`Medicamento ${l.orden}`}>
+      {pregunta}
       <div className="mb-4 rounded-xl bg-fondo p-3">
         <p className="font-semibold">
           Medicamento en CIMAVet <Info texto={AYUDA.cimavet} />

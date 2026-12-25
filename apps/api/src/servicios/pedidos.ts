@@ -40,6 +40,22 @@ export async function entregadoPorLinea(tx: DbOrTx, lineas: string[]): Promise<M
 export const entregadoEnLinea = async (tx: DbOrTx, lineaId: string): Promise<Entregado> =>
   (await entregadoPorLinea(tx, [lineaId])).get(lineaId) ?? NADA;
 
+/** ¿Queda alguna entrega sin anular de esta receta? */
+export async function hayEntregas(tx: DbOrTx, recetaId: string): Promise<boolean> {
+  const [x] = await tx
+    .select({ id: dispensacion.id })
+    .from(dispensacion)
+    .where(and(eq(dispensacion.recetaId, recetaId), dispensacionVigente))
+    .limit(1);
+  return !!x;
+}
+
+/** Leída por error, o recetada pero el propietario no la quiere: ni se entrega, ni se pide, ni se sustituye (specs/032). */
+export const NO_DISPENSABLES = ['NO_EN_RECETA', 'NO_QUERIDA'];
+export function exigirDispensable(l: { estado: string }) {
+  if (NO_DISPENSABLES.includes(l.estado)) throw new DomainError('MEDICAMENTO_NO_DISPENSABLE');
+}
+
 /**
  * Lo que falta de una línea sin completar. Al menos 1: con otro formato, los envases entregados pueden igualar a los
  * prescritos sin haber completado la línea.
@@ -82,6 +98,7 @@ export async function asegurarPedido(
   const [l] = await tx.select().from(recetaLinea).where(eq(recetaLinea.id, lineaId)).for('update');
   if (!l) throw new DomainError('NO_ENCONTRADO');
   if (l.estado === 'DISPENSADA') throw new DomainError('CONFLICTO', 'Este medicamento ya está entregado');
+  exigirDispensable(l);
   if (l.cnPrescrito && l.cnPrescrito !== p.cn)
     throw new DomainError('VALIDACION', 'El pedido debe ser del medicamento prescrito en la línea');
   await tx
@@ -140,22 +157,13 @@ export async function ajustarPedidosTrasEntrega(
     );
 }
 
-/** Cancela los pedidos abiertos. `desvincular`: la línea se va a borrar y ningún pedido puede seguir apuntándola. */
-export async function cancelarPedidos(
-  tx: DbOrTx,
-  lineaId: string,
-  c: ContextoPeticion,
-  o: { desvincular?: boolean } = {},
-) {
+/** Cancela los pedidos abiertos y devuelve cuántos eran. */
+export async function cancelarPedidos(tx: DbOrTx, lineaId: string, c: ContextoPeticion): Promise<number> {
   const cancelados = await tx
     .update(pedidoPendiente)
     .set({ estado: 'cancelado' })
     .where(abiertosDe(lineaId))
     .returning({ id: pedidoPendiente.id });
   for (const p of cancelados) await auditar(tx, c, 'pedido_cancelado', p.id);
-  if (o.desvincular)
-    await tx
-      .update(pedidoPendiente)
-      .set({ recetaLineaId: null })
-      .where(eq(pedidoPendiente.recetaLineaId, lineaId));
+  return cancelados.length;
 }

@@ -51,7 +51,16 @@ export const EstadoReceta = z.enum([
 ]);
 export type EstadoReceta = z.infer<typeof EstadoReceta>;
 
-export const EstadoLinea = z.enum(['PENDIENTE', 'DISPENSADA', 'PENDIENTE_ENTREGA', 'NO_CONFORME', 'PEDIDA']);
+export const EstadoLinea = z.enum([
+  'PENDIENTE',
+  'DISPENSADA',
+  'PENDIENTE_ENTREGA',
+  'NO_CONFORME',
+  'PEDIDA',
+  // Detectada por error, o recetada pero el propietario no la quiere (specs/032)
+  'NO_EN_RECETA',
+  'NO_QUERIDA',
+]);
 export type EstadoLinea = z.infer<typeof EstadoLinea>;
 
 /** Estados de la sustitución (SPEC §4.4.3). */

@@ -97,6 +97,10 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
       {
         lista: [
           [
+            { b: 'Varios medicamentos detectados' },
+            ': si la app lee más de uno, indica para cada uno si «Está en la receta» o «No está en la receta». Usa «No está en la receta» solo cuando la app se ha equivocado al leer. Si está recetado pero el propietario no lo quiere, marca «Está en la receta» e indícalo después en el resultado.',
+          ],
+          [
             { b: 'Medicamento' },
             ': el buscador de CIMAVet está arriba de cada medicamento. Lo que escribes ahí rellena también el nombre «como pone la receta». Elige siempre la presentación exacta: la app nunca elige sola. Mientras busca verás «Buscando en CIMAVet…». Si el medicamento no aparece en CIMAVet (no figura entre los veterinarios) puede ser de uso humano: la app no deja dispensarlo y hay que revisarlo con el farmacéutico garante.',
           ],
@@ -160,6 +164,12 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
         ],
       },
       { p: ['Si CIMAVet indica problemas de suministro, se avisa en el medicamento y en sus equivalentes.'] },
+      {
+        p: [
+          { b: 'El propietario no lo quiere' },
+          ': para un medicamento recetado que no se va a llevar, o para lo que falta por entregar. Consta como recetado y no entregado, se cancela su pedido y la receta se cierra al entregar el resto. La receta en papel se queda en la farmacia. Se puede deshacer hasta que la receta se cierra.',
+        ],
+      },
     ],
   },
   {
@@ -227,7 +237,7 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
         lista: [
           [
             { b: 'Recetas a la espera de pedido' },
-            ': recetas a las que les falta algún medicamento. Búscalas por número de receta, medicamento o código nacional y ábrelas para completar la entrega. «Ha llegado» indica que se ha recibido, pero no reserva existencias. Si el cliente ya no lo quiere, pulsa «Ya no se espera».',
+            ': recetas a las que les falta algún medicamento. Búscalas por número de receta, medicamento o código nacional y ábrelas para completar la entrega. «Ha llegado» indica que se ha recibido, pero no reserva existencias. Si aún no se ha entregado nada y ya no hace falta esperar, pulsa «Ya no se espera». Si ya se entregó una parte, pulsa «El propietario no lo quiere»: la receta se cierra cuando no falta nada más.',
           ],
           [
             { b: 'Datos del registro por completar' },

@@ -16,6 +16,7 @@ import {
 import { DomainError, type ModoSustitucion } from '@mmx/shared';
 import { ahoraDe, hoyDe, type AppDeps } from '../deps';
 import { entregadoPorLinea, prescritoDe, restantesSustituto } from './entregado';
+import { exigirDispensable } from './pedidos';
 import { RecetasService, sinDnis, type ContextoPeticion } from './recetas';
 
 /** Reconstruye el estado de la máquina a partir de la fila. */
@@ -64,6 +65,11 @@ export class SustitucionesService {
   /** Inicia la sustitución con uno de los sustitutos que propone el motor (solo si la línea está en SUSTITUIR). */
   async crear(recetaId: string, lineaOrden: number, cn: string, c: ContextoPeticion) {
     await this.recetas.exigirAccesoManual(recetaId, c.usuario);
+    const [linea] = await this.d.db
+      .select()
+      .from(recetaLinea)
+      .where(and(eq(recetaLinea.recetaId, recetaId), eq(recetaLinea.orden, lineaOrden)));
+    if (linea) exigirDispensable(linea);
     const ev = await this.recetas.evaluar(recetaId, c, {}, false, null, undefined, undefined, 'todas');
     const l = ev.lineas.find((x) => x.orden === lineaOrden);
     if (!l || l.resultado.decision !== 'SUSTITUIR')
@@ -78,10 +84,6 @@ export class SustitucionesService {
     const fraccionRechazada = ofreceFraccion(l.resultado.evidencias);
     const proc = await procedimientoVigente(this.d);
     if (!proc && sustituto.modo === 'POST') throw new DomainError('PROCEDIMIENTO_NO_APROBADO');
-    const [linea] = await this.d.db
-      .select()
-      .from(recetaLinea)
-      .where(and(eq(recetaLinea.recetaId, recetaId), eq(recetaLinea.orden, lineaOrden)));
     const st = nuevaSustitucion(sustituto.modo, sustituto.equivalencia.indicacion === 'PROBABLE');
     const ahora = ahoraDe(this.d);
     return this.d.db.transaction(async (tx) => {
