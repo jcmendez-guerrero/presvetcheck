@@ -305,7 +305,8 @@ el informe guardado no cambia y que el siguiente propone las existencias confirm
 
 - **FR-031**: El informe MUST NOT incluir datos de propietarios, veterinarios ni recetas. El nombre del representante
   legal no se guarda: se escribe al firmar en papel. Los DNI y NIE que alguien escriba en una nota, un motivo o la
-  explicación MUST taparse antes de guardarlos (specs/023, FR-012).
+  explicación MUST taparse antes de guardarlos (specs/023, FR-012). Excepción: el NIF del establecimiento
+  MUST salir completo, en pantalla, impreso y en las versiones definitivas, aunque sea el DNI de su titular.
 - **FR-032**: Confirmar existencias y generar el informe MUST NOT modificar ningún registro ni el stock de Siweb360.
 - **FR-033**: Los textos MUST estar en castellano claro, y los términos nuevos MUST añadirse al glosario.
 
