@@ -184,7 +184,7 @@ function TarjetaLinea({
         <p className="font-semibold">No entregado: el propietario no lo quiere</p>
         {l.noQuerida && (
           <p className="text-sm text-texto-atenuado">
-            Marcado por {l.noQuerida.por} el {fecha(l.noQuerida.at)}
+            Marcado por {l.noQuerida.porNombre} el {fecha(l.noQuerida.at)}
           </p>
         )}
         {msg && <Mensaje tipo={msg.t}>{msg.m}</Mensaje>}

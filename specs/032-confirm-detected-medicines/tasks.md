@@ -161,3 +161,9 @@ Polish:        T028, T029 y T030 a la vez
 - [X] T035 Calcular `correcciones` con la receta ya bloqueada, para que dos personas que guardan a la vez no pierdan ni atribuyan mal una respuesta, con una prueba en apps/api/test/medicamentos-detectados.test.ts; en `confirmar`, apps/api/src/servicios/recetas.ts per FR-016 (partial)
 - [X] T036 Usar `estadoRecetaSegunLineas` del dominio para el aviso de que la receta se cerrará, en apps/web/src/paginas/resultado.tsx per plan: cierre de la receta en una función pura (partial)
 - [X] T037 Decidir en una sola función el estado al que vuelve un medicamento recuperado o con la marca deshecha, en apps/api/src/servicios/recetas.ts per Constitution I (partial)
+
+## Phase 9: Convergence
+
+- [X] T038 Avisar enseguida, con el motivo, cuando falle el guardado de un borrador, quitar el aviso al volver a guardar y conservar lo escrito para reintentarlo, con una prueba en apps/web/e2e/medicamentos-detectados.spec.ts; en apps/web/src/paginas/revision.tsx per FR-021 (missing)
+- [X] T039 Guardar el nombre de quien responde o marca y mostrarlo en «Quitado por» y «Marcado por», o su código si no se conoce, con una prueba en apps/api/test/medicamentos-detectados.test.ts; en apps/api/src/servicios/recetas.ts, apps/web/src/paginas/revision.tsx, apps/web/src/paginas/resultado.tsx y contracts/api.md per FR-020 (missing)
+- [X] T040 Quitar de plan.md y research.md (R6 y R7) lo que figura como pendiente del farmacéutico y ya está decidido per spec: Clarifications (contradicts)

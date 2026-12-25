@@ -46,8 +46,8 @@ ya existe. No hay migración ni dependencias nuevas.
 
 Revisión posterior al diseño: sin infracciones. No hace falta ADR: no hay decisión de arquitectura nueva.
 
-**Criterios para el farmacéutico garante** (no bloquean el desarrollo; ver research R6): un antimicrobiano no querido sigue
-contando para la validez, y la renuncia no se comunica al veterinario.
+**Criterios ya decididos** (ver Clarifications de la spec): un antimicrobiano no querido sigue contando para la validez,
+confirmado por el farmacéutico garante, y la renuncia no se comunica al veterinario.
 
 ## Project Structure
 

@@ -55,13 +55,15 @@ Basado en la lectura del código de `main` (3b35074) y de la rama de specs/024.
   propias, incluidos los datos que falten solo en él, no afectan a las demás líneas. Se excluye del resumen y de lo que `comprobar` avisa antes de seguir.
 - **Rationale**: el motor ya reparte las incidencias por línea; solo mezclan líneas `comprobar` y el resumen. Mantenerlo
   en la validez es lo prudente: la receta se emitió con ese medicamento.
-- **Pendiente del garante**: confirmar este criterio y que no hay que avisar al veterinario. Si decide otra cosa, el cambio
-  es local a la evaluación.
+- **Decidido** (2026-12-25): el farmacéutico garante confirma el criterio de validez. No hay que avisar al veterinario de una
+  renuncia, solo de una sustitución por otro laboratorio.
 
 ## R7. Quién y cuándo
 
 - **Decision**: las respuestas quedan en `receta.correcciones` (ya guarda campo, persona y hora) y en `audit_event`. La
   marca se registra en `audit_event` sobre la línea, y la evaluación lee de ahí el último evento para mostrarlo.
+- **Nombre**: ambos guardan el código de la cuenta. Al responder o marcar se apunta el nombre en la tabla `usuario`, que ya
+  existía, y se une al leer. Va fuera de la transacción, para no retener otro bloqueo.
 - **Rationale**: la auditoría es de solo inserción y tiene índice por entidad e identificador. No se duplica el dato.
 
 ## R8. Pedidos y sustituciones abiertos

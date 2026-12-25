@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import {
   appendAudit,
   auditEvent,
@@ -12,6 +12,7 @@ import {
   recetaLinea,
   reglaVersion,
   sustitucion,
+  usuario,
   MAESTRA,
   type DbOrTx,
 } from '@mmx/db';
@@ -54,7 +55,7 @@ import {
 } from '@mmx/shared';
 import { ahoraDe, hoyDe, politica, type AppDeps } from '../deps';
 import { sha256 } from '@mmx/reports';
-import type { Usuario } from '../plugins/auth';
+import { SIN_NOMBRE, type Usuario } from '../plugins/auth';
 import { LIMITE_VERIFICACION_MS, MedicamentosService } from './medicamentos';
 import { cancelarPedidos, entregadoPorLinea, exigirDispensable, hayEntregas } from './pedidos';
 import { procedimientoVigente } from './sustituciones';
@@ -144,7 +145,7 @@ export interface LineaEvaluada {
   /** Estado guardado de la línea: una ya entregada no se vuelve a entregar ni a pedir (specs/024). */
   estado: EstadoLinea | null;
   /** Quién marcó que el propietario no la quiere, y cuándo (specs/032). */
-  noQuerida: { por: string; at: string } | null;
+  noQuerida: { por: string; porNombre: string; at: string } | null;
   resultado: ResultadoDecision;
   incidencias: Incidencia[];
   forzado: ForzadoAceptado | null;
@@ -617,6 +618,15 @@ export class RecetasService {
       this.d.db,
       lineas.map((l) => l.id),
     );
+    const correcciones = (r.correcciones ?? []) as { campo: string; por: string }[];
+    const nombres = new Map(
+      (
+        await this.d.db
+          .select()
+          .from(usuario)
+          .where(inArray(usuario.entraOid, [...new Set(correcciones.map((x) => x.por))]))
+      ).map((x) => [x.entraOid, x.nombre]),
+    );
     const ext = this.extraccion(r.extraccion);
     return {
       id: r.id,
@@ -640,7 +650,7 @@ export class RecetasService {
       dudosos: ext?.dudosos ?? [],
       extraido: ext?.borrador ?? null,
       confirmacion: this.descifrarConfirmacion(r.confirmacion),
-      correcciones: r.correcciones ?? [],
+      correcciones: correcciones.map((x) => ({ ...x, porNombre: nombres.get(x.por) ?? x.por })),
       evaluacion: r.evaluacion,
       lineas: lineas.map((l) => ({ ...l, entregada: entregado.has(l.id) })),
     };
@@ -680,6 +690,7 @@ export class RecetasService {
       if (input.lineas.length && !lineasRecetadas(input.lineas).length)
         throw new DomainError('RECETA_SIN_MEDICAMENTOS');
     }
+    await this.recordarNombre(c.usuario);
     const { correcciones, avisos } = await this.d.db.transaction(async (tx) => {
       // Otra persona puede haber entregado o guardado algo desde la primera lectura.
       const [actual] = await tx
@@ -1264,12 +1275,26 @@ export class RecetasService {
     });
   }
 
+  /** Para mostrar quién lo hizo: el registro solo guarda el código de la cuenta (specs/032). */
+  private async recordarNombre({ id: entraOid, nombre }: Usuario) {
+    if (nombre === SIN_NOMBRE) return;
+    await this.d.db
+      .insert(usuario)
+      .values({ entraOid, nombre })
+      .onConflictDoUpdate({
+        target: usuario.entraOid,
+        set: { nombre },
+        setWhere: ne(usuario.nombre, nombre),
+      });
+  }
+
   /** Último «El propietario no lo quiere» de una línea que sigue marcada. */
   private async quienNoLaQuiso(l: { id: string; estado: string } | undefined) {
     if (l?.estado !== 'NO_QUERIDA') return null;
     const [e] = await this.d.db
-      .select({ por: auditEvent.actor, at: auditEvent.at })
+      .select({ por: auditEvent.actor, nombre: usuario.nombre, at: auditEvent.at })
       .from(auditEvent)
+      .leftJoin(usuario, eq(usuario.entraOid, auditEvent.actor))
       .where(
         and(
           eq(auditEvent.entidad, 'receta_linea'),
@@ -1279,7 +1304,7 @@ export class RecetasService {
       )
       .orderBy(desc(auditEvent.seq))
       .limit(1);
-    return e ? { por: e.por, at: e.at.toISOString() } : null;
+    return e ? { por: e.por, porNombre: e.nombre ?? e.por, at: e.at.toISOString() } : null;
   }
 
   /**
@@ -1287,6 +1312,7 @@ export class RecetasService {
    * línea deja de impedir que la receta se cierre y sus pedidos se cancelan. Repetir la petición no cambia nada.
    */
   async marcarNoQuerida(id: string, orden: number, noQuerida: boolean, c: ContextoPeticion) {
+    await this.recordarNombre(c.usuario);
     return this.d.db.transaction(async (tx) => {
       const [r] = await tx.select().from(receta).where(eq(receta.id, id)).for('update');
       const [l] = await tx

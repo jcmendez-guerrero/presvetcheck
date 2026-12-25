@@ -1,6 +1,14 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
-import { auditEvent, dispensacion, pedidoPendiente, receta, recetaLinea, sustitucion } from '@mmx/db';
+import {
+  auditEvent,
+  dispensacion,
+  pedidoPendiente,
+  receta,
+  recetaLinea,
+  sustitucion,
+  usuario,
+} from '@mmx/db';
 import type { RecetaConfirmadaInput } from '@mmx/shared';
 import type { LineaEvaluada } from '../src/servicios/recetas';
 import {
@@ -502,6 +510,32 @@ describe('el propietario no quiere uno de los recetados', () => {
     expect(error(await noQuerida(borrador, 1))).toEqual([409, 'CONFLICTO']);
     const manual = await altaManual(E.app);
     expect((await noQuerida(manual, 1)).status).toBe(403);
+  });
+
+  it('quién lo quitó o lo marcó sale por su nombre, o por su código si aún no se conoce', async () => {
+    const quitado = await nueva([true, false]);
+    const marcado = await nueva();
+    const olvidar = () => E.h.db.delete(usuario).where(eq(usuario.entraOid, u));
+    await olvidar();
+    await noQuerida(marcado, 2);
+    const nombres = async () => {
+      const { correcciones } = (await api(E.app, u, 'GET', `/api/recetas/${quitado}`)).json;
+      const deLaRespuesta = (x: { campo: string }) => x.campo === 'lineas[1].enReceta';
+      const { noQuerida: marca } = (await evaluar(marcado)).lineas[1]!;
+      return [correcciones.find(deLaRespuesta), marca].map((x) => [x.por, x.porNombre]);
+    };
+    expect(await nombres()).toEqual([
+      [u, 'Empleada de prueba'],
+      [u, 'Empleada de prueba'],
+    ]);
+    await olvidar();
+    expect(await nombres()).toEqual([
+      [u, u],
+      [u, u],
+    ]);
+    // Al volver a guardar una revisión se conoce otra vez.
+    await guardar(quitado, responder([true, false]));
+    expect((await nombres())[0]).toEqual([u, 'Empleada de prueba']);
   });
 
   it('repetir la petición no añade eventos, y el evento no lleva datos personales', async () => {

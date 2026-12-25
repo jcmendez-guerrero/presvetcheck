@@ -25,6 +25,19 @@ Hay dos situaciones que se parecen en pantalla pero significan cosas distintas, 
 | **No está en la receta**        | No                  | Error de lectura: se quita y no cuenta para nada          |
 | **El propietario no lo quiere** | Sí                  | Recetado y no entregado: se conserva, pero no se dispensa |
 
+## Clarifications
+
+### Session 2026-12-25
+
+- Q: Si el propietario no quiere un antimicrobiano recetado, ¿sigue contando para el plazo de validez de la receta? → A: Sí, se
+  mantiene el plazo de 5 días. Confirmado por el farmacéutico garante.
+- Q: Si el propietario no quiere un medicamento recetado, ¿hay que avisar al veterinario que lo recetó? → A: No, tampoco si es
+  un antimicrobiano. Solo se le avisa cuando se sustituye por un medicamento de otro laboratorio, no por entregar menos.
+- Q: ¿Deben «Marcado por» y «Quitado por» mostrar el nombre del empleado en vez del código de su cuenta? → A: Sí, en esos dos
+  avisos. Si aún no se conoce el nombre, se muestra el código.
+- Q: Si no se puede guardar el borrador de una revisión, ¿se avisa enseguida? → A: Sí, con el motivo, en cuanto falle un guardado
+  automático. El aviso se quita cuando se vuelve a guardar.
+
 ## User Scenarios & Testing _(mandatory)_
 
 ### User Story 1 - Quitar un medicamento detectado por error (Priority: P1)
@@ -121,7 +134,8 @@ receta queda cerrada y conserva los dos.
 - **Recetas revisadas antes de este cambio**: se conservan como están y se pueden seguir dispensando. En las que siguen
   abiertas, también en las entregadas en parte, se puede quitar un medicamento sobrante que no se haya entregado o usar
   «El propietario no lo quiere». Así se cierran las que hoy están atascadas.
-- **Dos personas revisan la misma receta**: no se puede quitar un medicamento que otra persona acaba de entregar.
+- **Dos personas revisan la misma receta**: no se puede quitar un medicamento que otra persona acaba de entregar. A
+  quien lo estaba quitando se le avisa enseguida de que su borrador no se guarda y por qué.
 
 ## Requirements _(mandatory)_
 
@@ -136,6 +150,8 @@ receta queda cerrada y conserva los dos.
   cuál. Esto incluye la dispensación con registro diferido. Guardar un borrador sí se permite, pero sus respuestas MUST
   NOT tener efecto sobre los medicamentos, los pedidos ni el estado de la receta hasta darla por revisada. Las recetas ya
   revisadas antes de este cambio quedan exentas mientras no se vuelvan a revisar.
+- **FR-021**: Si falla el guardado automático de un borrador, por cualquier causa, el sistema MUST avisar enseguida con el
+  motivo, sin perder lo escrito en la pantalla, y MUST quitar el aviso cuando se vuelva a guardar.
 - **FR-004**: La imagen de la receta MUST poder consultarse mientras se responde.
 - **FR-005**: Con un solo medicamento detectado, el sistema MUST NOT añadir ningún paso.
 
@@ -155,7 +171,7 @@ receta queda cerrada y conserva los dos.
   sustituirse mientras esté marcado. Sus pedidos abiertos MUST cancelarse.
 - **FR-012**: Los problemas que afecten solo a ese medicamento MUST NOT impedir dispensar los demás. Eso incluye los datos que falten solo en él. Las
   comprobaciones de la receta en su conjunto (validez, duplicados y datos obligatorios de la propia receta) MUST seguir
-  teniéndolo en cuenta, porque está recetado.
+  teniéndolo en cuenta, porque está recetado: un antimicrobiano no querido mantiene el plazo de 5 días.
 - **FR-013**: Una receta MUST quedar dispensada cuando se haya entregado al menos un medicamento y todos los recetados
   estén entregados por completo o marcados como no queridos.
 - **FR-014**: La persona MUST poder deshacer la marca mientras la receta no esté cerrada. Si marcarlo va a cerrar la
@@ -168,6 +184,8 @@ receta queda cerrada y conserva los dos.
 
 - **FR-016**: Cada respuesta, marca y cambio posterior MUST registrar quién, cuándo y sobre qué medicamento, sin datos
   personales del propietario.
+- **FR-020**: Donde se muestre quién quitó un medicamento o lo marcó como no querido, el sistema MUST mostrar el nombre de la
+  persona o, si aún no se conoce, el código de su cuenta. El registro permanente MUST seguir guardando el código.
 - **FR-017**: El sistema MUST conservar lo que se leyó originalmente, incluidos los medicamentos quitados, y permitir
   distinguir un error de lectura de una renuncia del propietario.
 - **FR-018**: Quitar un medicamento MUST NOT hacer que los datos, dudas o correcciones de otro se atribuyan al que no es.
@@ -201,9 +219,10 @@ receta queda cerrada y conserva los dos.
 - «Propietary» es el propietario del animal (el titular de la receta) o quien la recoge en su nombre.
 - Puede responder y marcar cualquier persona que hoy pueda revisar y dispensar recetas. No hace falta aprobación de la
   veterinaria responsable ni escribir un motivo.
-- Que el propietario renuncie a un medicamento recetado no exige avisar al veterinario que lo recetó. **A confirmar con
-  el farmacéutico garante**, igual que el criterio de FR-012: por prudencia, un antimicrobiano no querido sigue contando
-  para el plazo de validez de la receta.
+- Que el propietario renuncie a un medicamento recetado, entero o en parte, no exige avisar al veterinario que lo recetó,
+  tampoco si es un antimicrobiano. El aviso al veterinario es solo para la sustitución por otro laboratorio, que no cambia.
+- Un antimicrobiano no querido sigue contando para el plazo de validez de la receta (FR-012). Criterio confirmado por el
+  farmacéutico garante.
 - «No lo quiere» se aplica al medicamento entero o a lo que falte por entregar. Si el propietario quiere menos envases de
   los recetados, se entregan esos y se marca el resto.
 - La receta en papel admite una sola dispensación (SPEC §4.3), de ahí el aviso de FR-015.

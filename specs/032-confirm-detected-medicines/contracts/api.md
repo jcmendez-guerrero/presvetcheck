@@ -25,6 +25,11 @@ Con `comprobadoConOriginal: false` (borrador) solo se guardan las respuestas: no
 ni el estado de la receta. Con `true` se aplican. Entonces, una línea guardada que se omite y no exige respuesta, como en
 un alta manual, pasa a `NO_EN_RECETA`.
 
+## `GET /api/recetas/:id` (ampliado)
+
+- Cada línea añade `entregada`: si tiene alguna entrega vigente.
+- Cada corrección añade `porNombre`: el nombre de la persona o, si aún no se conoce, su código (`por`).
+
 ## `PUT /api/recetas/:id/lineas/:orden/no-querida` (nuevo)
 
 Cuerpo: `{ "noQuerida": true }` para marcar, `{ "noQuerida": false }` para deshacer. Repetir la misma petición no cambia
@@ -46,7 +51,7 @@ Respuesta 200:
 ## `POST /api/recetas/:id/evaluar` (ampliado)
 
 - No devuelve las líneas con `enReceta: false`.
-- Cada línea añade `estado` (el guardado, o `null`) y `noQuerida: { por, at } | null`.
+- Cada línea añade `estado` (el guardado, o `null`) y `noQuerida: { por, porNombre, at } | null`.
 - `resumen` no tiene en cuenta las líneas no queridas, salvo que lo sean todas.
 
 ## `POST /api/recetas/:id/comprobar` y `/validez` (ampliados)

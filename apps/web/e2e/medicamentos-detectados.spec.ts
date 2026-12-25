@@ -76,13 +76,45 @@ test('quita el medicamento leído por error', async ({ page }) => {
   ).toBeChecked();
   await expect(pregunta(page, 2).getByRole('radio', { name: 'No está en la receta' })).toBeChecked();
 
-  await expect(tarjeta(page, 2)).toContainText(/Quitado por .+ el \d/);
+  await expect(tarjeta(page, 2)).toContainText(/Quitado por Empleada de prueba el \d/);
 
   await page.getByTestId('comprobado').check();
   await resultado(page);
   await expect(tarjeta(page, 1)).toBeVisible();
   await expect(tarjeta(page, 2)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'El propietario no lo quiere' })).toHaveCount(0);
+});
+
+test('si el borrador no se guarda se avisa enseguida, y se reintenta', async ({ page }) => {
+  await hastaRevision(page);
+  const aviso = page.getByRole('alert').filter({ hasText: 'no se está guardando' });
+  const numero = page.getByLabel(/^Nº de receta/).first();
+  await page.route('**/confirmacion', (r) =>
+    r.fulfill({ status: 409, json: { error: { code: 'MEDICAMENTO_YA_ENTREGADO' } } }),
+  );
+  await numero.fill('BORRADOR-1');
+  await expect(aviso).toContainText('Este medicamento ya se ha entregado');
+  await expect(aviso).toBeInViewport();
+  await expect(numero).toHaveValue('BORRADOR-1');
+  await page.route('**/confirmacion', (r) => r.abort());
+  await numero.fill('BORRADOR-2');
+  await expect(aviso).toContainText('Comprueba la conexión');
+  expect(await auditarPantalla(page)).toEqual([]);
+
+  // Al salir sin tocar nada más se vuelve a intentar: lo escrito no se pierde.
+  await page.unroute('**/confirmacion');
+  const url = page.url();
+  const guardado = page.waitForResponse((r) => r.url().endsWith('/confirmacion') && r.ok());
+  await page.getByRole('link', { name: 'Inicio' }).first().click();
+  await guardado;
+  await page.goto(url);
+  await expect(numero).toHaveValue('BORRADOR-2');
+
+  await page.route('**/confirmacion', (r) => r.abort(), { times: 1 });
+  await numero.fill('BORRADOR-3');
+  await expect(aviso).toBeVisible();
+  await numero.fill('BORRADOR-4');
+  await expect(aviso).toHaveCount(0);
 });
 
 test('confirma los dos con el teclado en menos de 15 segundos', async ({ page }) => {

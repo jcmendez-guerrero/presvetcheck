@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Search, XCircle } from 'lucide-react';
@@ -37,7 +37,7 @@ interface RecetaApi {
   extraido: { lineas?: { orden: number }[] } | null;
   /** Líneas guardadas; `entregada`, si tienen alguna entrega, aunque sea en parte. */
   lineas: { orden: number; entregada: boolean }[];
-  correcciones: { campo: string; corregido: unknown; por: string; at: string }[];
+  correcciones: { campo: string; corregido: unknown; porNombre: string; at: string }[];
 }
 /** Datos de CIMAVet de la presentación elegida (GET /api/medicamentos/presentaciones/:cn/resumen). */
 interface ResumenCimavet {
@@ -120,6 +120,7 @@ export function Revision() {
   });
   const [r, setR] = useState<RecetaConfirmadaInput | null>(null);
   const [msg, setMsg] = useState<{ t: 'ok' | 'error'; m: string } | null>(null);
+  const [sinGuardar, setSinGuardar] = useState<string | null>(null);
   const [faltan, setFaltan] = useState<Motivo[] | null>(null);
   const [comprobando, setComprobando] = useState(false);
   const [avisarSinRespuesta, setAvisarSinRespuesta] = useState(false);
@@ -156,7 +157,23 @@ export function Revision() {
 
   // Borrador en servidor: no se pierden datos al recargar ni al salir de la página (SPEC §8).
   const pendiente = useRef<RecetaConfirmadaInput | null>(null);
-  const enviando = useRef<Promise<unknown>>(Promise.resolve());
+  const enviando = useRef<Promise<boolean>>(Promise.resolve(true));
+  /** Si falla, se avisa y lo escrito se vuelve a enviar con el siguiente cambio o al salir (specs/032). */
+  const guardarYAvisar = useCallback(
+    (x: RecetaConfirmadaInput) =>
+      (enviando.current = guardarBorrador(id, x).then(
+        () => {
+          setSinGuardar(null);
+          return true;
+        },
+        (e: unknown) => {
+          pendiente.current ??= x;
+          setSinGuardar(e instanceof ApiError ? e.message : 'Comprueba la conexión.');
+          return false;
+        },
+      )),
+    [id],
+  );
   useEffect(() => {
     if (!r || !cambiado.current) return;
     pendiente.current = r;
@@ -164,10 +181,10 @@ export function Revision() {
       // Vacío si entretanto se ha confirmado.
       if (!pendiente.current) return;
       pendiente.current = null;
-      enviando.current = guardarBorrador(id, r).catch(() => {});
+      void guardarYAvisar(r);
     }, 1000);
     return () => clearTimeout(t);
-  }, [r, id]);
+  }, [r, guardarYAvisar]);
   useEffect(
     () => () => {
       if (pendiente.current) void guardarBorrador(id, pendiente.current).catch(() => {});
@@ -203,7 +220,9 @@ export function Revision() {
       // Un borrador que llegara después desharía la confirmación.
       pendiente.current = null;
       await enviando.current;
+      pendiente.current = null;
       const nuevos = await guardar(id, r);
+      setSinGuardar(null);
       setAvisos(nuevos);
       if (!continuar) {
         const c = await post<{ incidencias: Motivo[] }>(`/api/recetas/${id}/comprobar`);
@@ -243,6 +262,11 @@ export function Revision() {
           No se ha podido leer la receta automáticamente (el servicio no ha respondido a tiempo o no está
           configurado). Introduce los datos a mano.
         </Mensaje>
+      )}
+      {sinGuardar && (
+        <div className="sticky top-[calc(var(--altura-cabecera)+8px)] z-10">
+          <Mensaje tipo="error">Lo que escribes no se está guardando. {sinGuardar}</Mensaje>
+        </div>
       )}
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] xl:grid-cols-[minmax(0,8fr)_minmax(0,4fr)]">
         {manual && !q.data.imagenes.length ? (
@@ -719,10 +743,7 @@ export function Revision() {
               <Boton
                 variante="secundario"
                 onClick={() =>
-                  void (enviando.current = guardarBorrador(id, r).then(
-                    () => setMsg({ t: 'ok', m: 'Borrador guardado' }),
-                    () => setMsg({ t: 'error', m: 'No se ha podido guardar el borrador' }),
-                  ))
+                  void guardarYAvisar(r).then((ok) => setMsg(ok ? { t: 'ok', m: 'Borrador guardado' } : null))
                 }
               >
                 Guardar borrador
@@ -1001,7 +1022,7 @@ function PreguntaEnReceta({
       )}
       {l.enReceta === false && quitado?.corregido === false && (
         <p className="text-sm text-texto-atenuado">
-          Quitado por {quitado.por} el {fecha(quitado.at)}
+          Quitado por {quitado.porNombre} el {fecha(quitado.at)}
         </p>
       )}
     </fieldset>
