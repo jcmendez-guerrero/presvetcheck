@@ -3,6 +3,7 @@ in API GET /api/movil/m/sesion the endpoint scheme security `entra` was removed 
 in API POST /api/movil/m/albaranes the endpoint scheme security `entra` was removed from the API
 in API POST /api/movil/m/codigos the endpoint scheme security `entra` was removed from the API
 in API POST /api/movil/m/recetas the endpoint scheme security `entra` was removed from the API
+in API POST /api/analisis/oposiciones/retirar removed the success response with the status `200`
 in API DELETE /api/recepciones/{id}/lineas/{lineaId} removed the success response with the status `200`
 in API POST /api/recepciones removed the success response with the status `200`
 in API POST /api/recepciones/albaranes removed the success response with the status `200`
