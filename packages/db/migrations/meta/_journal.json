@@ -190,6 +190,27 @@
       "when": 1795000000000,
       "tag": "0026_producto_siweb",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1795100000000,
+      "tag": "0027_purga_retiradas",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1795200000000,
+      "tag": "0028_contactos_veterinarios",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1795300000000,
+      "tag": "0029_receta_linea_espera",
+      "breakpoints": true
     }
   ]
 }

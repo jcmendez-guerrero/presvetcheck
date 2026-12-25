@@ -89,12 +89,16 @@ export function PaginaMovil() {
   return (
     <div className="min-h-screen bg-fondo">
       <header>
-        <div className="flex items-center gap-2 border-b border-acento/40 bg-superficie dark:bg-superficie-elevada px-4 py-2">
-          <img src="/logo-horizontal.png" alt="Mundo Mascotix" className="h-8 w-auto" />
-          <span className="font-titulo font-semibold text-marca dark:text-acento">Móvil</span>
+        <div className="flex items-center gap-2 border-b border-acento/40 bg-superficie px-4 py-2">
+          <img
+            src="/logo-horizontal.png"
+            alt="Mundo Mascotix"
+            className="h-8 w-auto dark:invert dark:hue-rotate-180"
+          />
+          <span className="font-titulo font-semibold text-marca">Móvil</span>
         </div>
         {usuario && (
-          <p className="bg-marca px-4 py-2 text-sm text-white dark:text-mmx-noche font-medium">
+          <p className="bg-accion px-4 py-2 text-sm text-sobre-accion font-medium">
             Conectado al ordenador de {usuario}
           </p>
         )}
@@ -113,7 +117,7 @@ export function PaginaMovil() {
               <EnviarAlbaran token={token} />
             ) : (
               <Tarjeta titulo="Albarán o factura">
-                <p className="text-slate-700">
+                <p className="text-texto">
                   La lectura de albaranes no está configurada: regístralo en el ordenador.
                 </p>
               </Tarjeta>
@@ -244,10 +248,10 @@ function EnviarPaginas({
 
   return (
     <Tarjeta titulo={titulo}>
-      <p className="mb-3 text-slate-700">{explicacion}</p>
+      <p className="mb-3 text-texto">{explicacion}</p>
       <div className="flex flex-wrap gap-3">
         <label
-          className={`inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-marca px-5 py-4 font-semibold text-white ${sinSitio ? 'pointer-events-none opacity-50' : 'cursor-pointer'}`}
+          className={`inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-5 py-4 font-semibold ${paginas.length ? 'bg-secundario text-marca' : 'bg-accion text-sobre-accion'} ${sinSitio ? 'pointer-events-none opacity-50' : 'cursor-pointer'}`}
         >
           <Camera aria-hidden className="h-5 w-5" /> {paginas.length ? 'Otra página' : 'Hacer foto'}
           <input
@@ -260,7 +264,7 @@ function EnviarPaginas({
           />
         </label>
         <label
-          className={`inline-flex items-center gap-2 rounded-xl border-2 border-marca px-4 py-4 font-semibold text-marca ${sinSitio ? 'pointer-events-none opacity-50' : 'cursor-pointer'}`}
+          className={`inline-flex items-center gap-2 rounded-lg border-2 border-marca px-4 py-4 font-semibold text-marca ${sinSitio ? 'pointer-events-none opacity-50' : 'cursor-pointer'}`}
         >
           <ImageIcon aria-hidden className="h-5 w-5" /> Galería
           <input
@@ -300,7 +304,7 @@ function EnviarPaginas({
       {paginas.length > 0 && (
         <ol className="mt-3 grid grid-cols-3 gap-2">
           {paginas.map((p, i) => (
-            <li key={i} className="rounded-lg bg-fondo p-1 text-center text-xs">
+            <li key={i} className="rounded-lg bg-fondo p-1 text-center text-sm">
               {p.vista ? (
                 <img
                   src={p.vista}
@@ -330,7 +334,12 @@ function EnviarPaginas({
         </Mensaje>
       )}
       <div className="mt-3">
-        <Boton className="w-full" disabled={!paginas.length || ocupado} onClick={() => void enviar()}>
+        <Boton
+          className="w-full"
+          variante={paginas.length ? 'principal' : 'secundario'}
+          disabled={!paginas.length || ocupado}
+          onClick={() => void enviar()}
+        >
           <Send aria-hidden className="h-5 w-5" />{' '}
           {estado === 'enviando' ? textoBoton : 'Enviar al ordenador'}
         </Boton>
@@ -394,7 +403,9 @@ function EnviarCodigo({ token }: { token: string }) {
       if (raw) enviar(raw);
       else setError('No se ha encontrado ningún código en la foto: acércate más y enfoca el código');
     } catch {
-      setError('No se ha podido leer el código de la foto: comprueba la conexión del móvil e inténtalo de nuevo');
+      setError(
+        'No se ha podido leer el código de la foto: comprueba la conexión del móvil e inténtalo de nuevo',
+      );
     } finally {
       setLeyendo(false);
     }
@@ -402,7 +413,7 @@ function EnviarCodigo({ token }: { token: string }) {
 
   return (
     <Tarjeta titulo="Código del envase">
-      <p className="mb-3 text-slate-700">
+      <p className="mb-3 text-texto">
         Lee el código del envase (DataMatrix, código QR o código de barras). Llega a la pantalla de escaneo
         abierta en el ordenador.
       </p>
@@ -413,7 +424,7 @@ function EnviarCodigo({ token }: { token: string }) {
           </Boton>
         )}
         <label
-          className={`inline-flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-4 font-semibold ${enVivo ? 'border-2 border-marca text-marca' : 'bg-marca text-white'}`}
+          className={`inline-flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg px-5 py-4 font-semibold ${enVivo ? 'border-2 border-marca text-marca' : 'bg-accion text-sobre-accion'}`}
         >
           <Camera aria-hidden className="h-5 w-5" /> {leyendo ? 'Buscando el código…' : 'Foto del código'}
           <input
@@ -432,19 +443,19 @@ function EnviarCodigo({ token }: { token: string }) {
             l.estado === 'enviada' || l.estado === 'enviando' ? (
               <li key={l.id} className="flex items-center gap-2 text-base">
                 {l.estado === 'enviada' ? (
-                  <Check aria-hidden className="h-5 w-5 text-green-700" />
+                  <Check aria-hidden className="h-5 w-5 text-dispensar" />
                 ) : (
                   <Loader2 aria-hidden className="h-5 w-5 animate-spin text-pedir" />
                 )}
                 <span className="font-semibold">{l.estado === 'enviada' ? 'Enviado' : 'Enviando…'}</span>
                 <span className="font-mono text-sm">{l.raw.slice(0, 24)}</span>
-                <span className="text-sm text-slate-500">{horaDe(l.leidoAt)}</span>
+                <span className="text-sm text-texto-atenuado">{horaDe(l.leidoAt)}</span>
               </li>
             ) : (
               <li
                 key={l.id}
                 role="alert"
-                className="rounded-xl bg-noconforme-bg p-4 text-noconforme ring-2 ring-noconforme dark:bg-noconforme-bg/30"
+                className="rounded-xl bg-noconforme-bg p-4 text-noconforme ring-2 ring-noconforme"
               >
                 <p className="flex items-center gap-2 text-xl font-bold">
                   <AlertTriangle aria-hidden className="h-6 w-6" /> No se ha enviado
@@ -461,7 +472,7 @@ function EnviarCodigo({ token }: { token: string }) {
                   )}
                   <button
                     type="button"
-                    className="rounded-xl border-2 border-current px-4 py-3 font-semibold"
+                    className="rounded-lg border-2 border-current px-4 py-3 font-semibold"
                     onClick={() => setLecturas((ls) => ls.filter((x) => x.id !== l.id))}
                   >
                     Descartar

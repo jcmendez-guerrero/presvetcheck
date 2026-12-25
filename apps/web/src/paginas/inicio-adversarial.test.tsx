@@ -216,7 +216,7 @@ describe('Oráculo Adversarial de Inicio (Dashboard - Milestone 3)', () => {
 
       expect(html).toContain('role="alert"');
       expect(html).toContain('Medicamentos pendientes de entrega');
-      expect(html).toContain('Hay 1 medicamento recibido pendiente de entrega para recetas retenidas.');
+      expect(html).toContain('Hay 1 receta con medicamentos recibidos por entregar.');
       expect(html).not.toContain('Registros oficiales pendientes');
       expect(html).not.toContain('Sin alertas prioritarias de mostrador');
     });
@@ -233,7 +233,7 @@ describe('Oráculo Adversarial de Inicio (Dashboard - Milestone 3)', () => {
 
       const html = renderToString(<Inicio />);
 
-      expect(html).toContain('Hay 5 medicamentos recibidos pendientes de entrega para recetas retenidas.');
+      expect(html).toContain('Hay 5 recetas con medicamentos recibidos por entregar.');
       expect(html).not.toContain('Registros oficiales pendientes');
       expect(html).not.toContain('Sin alertas prioritarias de mostrador');
     });
@@ -290,7 +290,7 @@ describe('Oráculo Adversarial de Inicio (Dashboard - Milestone 3)', () => {
       const alertas = html.match(/role="alert"/g);
       expect(alertas?.length).toBe(2);
 
-      expect(html).toContain('Hay 3 medicamentos recibidos pendientes de entrega para recetas retenidas.');
+      expect(html).toContain('Hay 3 recetas con medicamentos recibidos por entregar.');
       expect(html).toContain('Hay 4 recetas dispensadas con los datos del registro por completar.');
       expect(html).not.toContain('Sin alertas prioritarias de mostrador');
     });
@@ -477,11 +477,8 @@ describe('Oráculo Adversarial de Inicio (Dashboard - Milestone 3)', () => {
     it('las tarjetas tienen estilos calibrados para elevación en modo claro y oscuro', () => {
       const html = renderToString(<Inicio />);
 
-      expect(html).toContain('bg-white');
-      expect(html).toContain('dark:bg-superficie');
-      expect(html).toContain('border-slate-200/90');
-      expect(html).toContain('dark:border-white/10');
-      expect(html).toContain('dark:border-t-white/15');
+      expect(html).toContain('bg-superficie');
+      expect(html).toContain('border-borde');
       expect(html).toContain('shadow-xs');
     });
 

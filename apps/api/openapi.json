@@ -401,7 +401,8 @@
                       "numColegiado": null,
                       "colegio": null,
                       "clinica": null,
-                      "direccion": null
+                      "direccion": null,
+                      "deFicha": []
                     },
                     "type": "object",
                     "properties": {
@@ -446,6 +447,20 @@
                         "type": "string",
                         "minLength": 1,
                         "nullable": true
+                      },
+                      "deFicha": {
+                        "default": [],
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "colegio",
+                            "telefono",
+                            "email",
+                            "clinica",
+                            "direccion"
+                          ]
+                        }
                       }
                     }
                   },
@@ -848,7 +863,8 @@
                       "numColegiado": null,
                       "colegio": null,
                       "clinica": null,
-                      "direccion": null
+                      "direccion": null,
+                      "deFicha": []
                     },
                     "type": "object",
                     "properties": {
@@ -893,6 +909,20 @@
                         "type": "string",
                         "minLength": 1,
                         "nullable": true
+                      },
+                      "deFicha": {
+                        "default": [],
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "colegio",
+                            "telefono",
+                            "email",
+                            "clinica",
+                            "direccion"
+                          ]
+                        }
                       }
                     }
                   },
@@ -1295,7 +1325,8 @@
                       "numColegiado": null,
                       "colegio": null,
                       "clinica": null,
-                      "direccion": null
+                      "direccion": null,
+                      "deFicha": []
                     },
                     "type": "object",
                     "properties": {
@@ -1340,6 +1371,20 @@
                         "type": "string",
                         "minLength": 1,
                         "nullable": true
+                      },
+                      "deFicha": {
+                        "default": [],
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "colegio",
+                            "telefono",
+                            "email",
+                            "clinica",
+                            "direccion"
+                          ]
+                        }
                       }
                     }
                   },
@@ -2228,7 +2273,8 @@
                               "enum": [
                                 "scanner",
                                 "camara",
-                                "manual"
+                                "manual",
+                                "ventas_dia"
                               ]
                             }
                           },
@@ -2556,7 +2602,8 @@
                               "enum": [
                                 "scanner",
                                 "camara",
-                                "manual"
+                                "manual",
+                                "ventas_dia"
                               ]
                             }
                           },
@@ -3991,6 +4038,42 @@
             },
             "in": "path",
             "name": "estado",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/recetas/{id}/lineas/{orden}/dejar-de-esperar": {
+      "post": {
+        "summary": "El medicamento ya no se espera: sale de la lista y se cancela su pedido",
+        "tags": [
+          "pedidos"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": true,
+              "maximum": 9007199254740991,
+              "minimum": 0
+            },
+            "in": "path",
+            "name": "orden",
             "required": true
           }
         ],
@@ -6158,6 +6241,2670 @@
         }
       }
     },
+    "/api/veterinarios/conocido": {
+      "post": {
+        "summary": "Ficha y clínicas vigentes de un veterinario por su número de colegiado",
+        "tags": [
+          "contactos"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "numColegiado": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "colegio": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "nullable": true
+                  }
+                },
+                "required": [
+                  "numColegiado"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "veterinario": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "nombre": {
+                          "type": "string"
+                        },
+                        "numColegiado": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "colegio": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "telefono": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "email": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "clinicas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "nombre": {
+                                "type": "string"
+                              },
+                              "direccion": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nombre",
+                              "direccion"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "nombre",
+                        "numColegiado",
+                        "colegio",
+                        "telefono",
+                        "email",
+                        "clinicas"
+                      ],
+                      "additionalProperties": false,
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "veterinario"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contactos/buscar": {
+      "post": {
+        "summary": "Busca por nombre en la app y en Siweb360",
+        "tags": [
+          "contactos"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "texto": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 200
+                  },
+                  "tipo": {
+                    "type": "string",
+                    "enum": [
+                      "veterinario",
+                      "clinica"
+                    ]
+                  }
+                },
+                "required": [
+                  "texto",
+                  "tipo"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "resultados": {
+                      "maxItems": 10,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "origen": {
+                            "type": "string",
+                            "enum": [
+                              "app",
+                              "siweb"
+                            ]
+                          },
+                          "contactId": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "nullable": true
+                          },
+                          "nombre": {
+                            "type": "string"
+                          },
+                          "telefono": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "email": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "cif": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "direccion": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "ciudad": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "numColegiado": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "colegio": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "tipoRelacion": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "origen",
+                          "contactId",
+                          "nombre",
+                          "telefono",
+                          "email",
+                          "cif",
+                          "direccion",
+                          "ciudad",
+                          "numColegiado",
+                          "colegio",
+                          "tipoRelacion"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "siwebDisponible": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "resultados",
+                    "siwebDisponible"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contactos/{id}/datos": {
+      "get": {
+        "summary": "Datos de un contacto de Siweb360 para rellenar la receta",
+        "tags": [
+          "contactos"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": true,
+              "maximum": 9007199254740991,
+              "minimum": 0
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "origen": {
+                      "type": "string",
+                      "enum": [
+                        "app",
+                        "siweb"
+                      ]
+                    },
+                    "contactId": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "nullable": true
+                    },
+                    "nombre": {
+                      "type": "string"
+                    },
+                    "telefono": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "email": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "cif": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "direccion": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "ciudad": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "numColegiado": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "colegio": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "tipoRelacion": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "origen",
+                    "contactId",
+                    "nombre",
+                    "telefono",
+                    "email",
+                    "cif",
+                    "direccion",
+                    "ciudad",
+                    "numColegiado",
+                    "colegio",
+                    "tipoRelacion"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contactos/pendientes": {
+      "get": {
+        "summary": "Veterinarios y clínicas por revisar, y diferencias abiertas",
+        "tags": [
+          "contactos"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "porRevisar": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "entidad": {
+                            "type": "string",
+                            "enum": [
+                              "veterinario",
+                              "clinica"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "nombre": {
+                            "type": "string"
+                          },
+                          "estado": {
+                            "type": "string",
+                            "enum": [
+                              "sin_registrar",
+                              "incompleto",
+                              "pendiente",
+                              "dudoso",
+                              "por_comprobar",
+                              "fallido",
+                              "registrado",
+                              "no_disponible"
+                            ]
+                          },
+                          "motivo": {
+                            "type": "string",
+                            "enum": [
+                              "FALTA_COLEGIADO",
+                              "FALTA_COLEGIO",
+                              "CLINICA_SIN_DATOS",
+                              "SOLO_NOMBRE",
+                              "VARIAS_COINCIDENCIAS",
+                              "CONTACTO_DE_OTRO",
+                              "CLINICA_POR_CONFIRMAR",
+                              "YA_ES_CLIENTE",
+                              "NOTAS_DANADAS",
+                              "RESPUESTA_DUDOSA",
+                              "RECHAZADO",
+                              "YA_NO_EXISTE",
+                              "INACTIVO"
+                            ],
+                            "nullable": true
+                          },
+                          "contactId": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "nullable": true
+                          },
+                          "notasPendientes": {
+                            "type": "boolean"
+                          },
+                          "falta": {
+                            "type": "string",
+                            "enum": [
+                              "FALTA_COLEGIADO",
+                              "FALTA_COLEGIO",
+                              "CLINICA_SIN_DATOS",
+                              "SOLO_NOMBRE",
+                              "VARIAS_COINCIDENCIAS",
+                              "CONTACTO_DE_OTRO",
+                              "CLINICA_POR_CONFIRMAR",
+                              "YA_ES_CLIENTE",
+                              "NOTAS_DANADAS",
+                              "RESPUESTA_DUDOSA",
+                              "RECHAZADO",
+                              "YA_NO_EXISTE",
+                              "INACTIVO"
+                            ],
+                            "nullable": true
+                          },
+                          "mismas": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "nombre": {
+                                  "type": "string"
+                                },
+                                "direccion": {
+                                  "type": "string",
+                                  "nullable": true
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "nombre",
+                                "direccion"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "entidad",
+                          "id",
+                          "nombre",
+                          "estado",
+                          "motivo",
+                          "contactId",
+                          "notasPendientes",
+                          "falta",
+                          "mismas"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "diferencias": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "entidad": {
+                            "type": "string",
+                            "enum": [
+                              "veterinario",
+                              "clinica"
+                            ]
+                          },
+                          "entidadId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "nombre": {
+                            "type": "string"
+                          },
+                          "campo": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "nombre",
+                                  "telefono",
+                                  "email",
+                                  "cif",
+                                  "direccion",
+                                  "ciudad",
+                                  "provincia",
+                                  "codigoPostal"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "clinica"
+                                ]
+                              }
+                            ]
+                          },
+                          "valorConocido": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "valorNuevo": {
+                            "type": "string"
+                          },
+                          "origen": {
+                            "type": "string",
+                            "enum": [
+                              "receta",
+                              "siweb"
+                            ]
+                          },
+                          "recetaId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "nullable": true
+                          },
+                          "fecha": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "entidad",
+                          "entidadId",
+                          "nombre",
+                          "campo",
+                          "valorConocido",
+                          "valorNuevo",
+                          "origen",
+                          "recetaId",
+                          "fecha"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "porRevisar",
+                    "diferencias"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contactos/{entidad}/{id}/candidatos": {
+      "get": {
+        "summary": "Contactos de Siweb360 que pueden corresponder",
+        "tags": [
+          "contactos"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "veterinario",
+                "clinica"
+              ]
+            },
+            "in": "path",
+            "name": "entidad",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "candidatos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "origen": {
+                            "type": "string",
+                            "enum": [
+                              "app",
+                              "siweb"
+                            ]
+                          },
+                          "contactId": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "nullable": true
+                          },
+                          "nombre": {
+                            "type": "string"
+                          },
+                          "telefono": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "email": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "cif": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "direccion": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "ciudad": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "numColegiado": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "colegio": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "tipoRelacion": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "origen",
+                          "contactId",
+                          "nombre",
+                          "telefono",
+                          "email",
+                          "cif",
+                          "direccion",
+                          "ciudad",
+                          "numColegiado",
+                          "colegio",
+                          "tipoRelacion"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "candidatos"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contactos/{entidad}/{id}/resolver": {
+      "post": {
+        "summary": "Relaciona, crea o reintenta un contacto por revisar",
+        "tags": [
+          "contactos"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "accion": {
+                        "type": "string",
+                        "enum": [
+                          "relacionar"
+                        ]
+                      },
+                      "contactId": {
+                        "type": "integer",
+                        "exclusiveMinimum": true,
+                        "maximum": 9007199254740991,
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "accion",
+                      "contactId"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "accion": {
+                        "type": "string",
+                        "enum": [
+                          "crear_nuevo"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "accion"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "accion": {
+                        "type": "string",
+                        "enum": [
+                          "reintentar"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "accion"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "accion": {
+                        "type": "string",
+                        "enum": [
+                          "escribir_notas"
+                        ]
+                      },
+                      "confirmar": {
+                        "type": "boolean",
+                        "enum": [
+                          true
+                        ]
+                      }
+                    },
+                    "required": [
+                      "accion",
+                      "confirmar"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "accion": {
+                        "type": "string",
+                        "enum": [
+                          "visto"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "accion"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "accion": {
+                        "type": "string",
+                        "enum": [
+                          "es_la_misma"
+                        ]
+                      },
+                      "fichaId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
+                    },
+                    "required": [
+                      "accion",
+                      "fichaId"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "veterinario",
+                "clinica"
+              ]
+            },
+            "in": "path",
+            "name": "entidad",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contactos/{entidad}/{id}": {
+      "put": {
+        "summary": "Completa los datos que faltan",
+        "tags": [
+          "contactos"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "numColegiado": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "colegio": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "telefono": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  },
+                  "cif": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "direccion": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "ciudad": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "provincia": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "codigoPostal": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "veterinario",
+                "clinica"
+              ]
+            },
+            "in": "path",
+            "name": "entidad",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contactos/diferencias/{id}/resolver": {
+      "post": {
+        "summary": "Resuelve una diferencia",
+        "tags": [
+          "contactos"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "decision": {
+                    "type": "string",
+                    "enum": [
+                      "usar_nuevo",
+                      "mantener",
+                      "ha_cambiado",
+                      "trabaja_en_las_dos",
+                      "es_un_error"
+                    ]
+                  }
+                },
+                "required": [
+                  "decision"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contactos/conciliar": {
+      "post": {
+        "summary": "Compara ahora los contactos con Siweb360 (en segundo plano)",
+        "tags": [
+          "contactos"
+        ],
+        "responses": {
+          "202": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contactos/conciliaciones": {
+      "get": {
+        "summary": "Últimas conciliaciones de contactos",
+        "tags": [
+          "contactos"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "conciliaciones": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "origen": {
+                            "type": "string",
+                            "enum": [
+                              "semanal",
+                              "manual"
+                            ]
+                          },
+                          "inicio": {
+                            "type": "string"
+                          },
+                          "fin": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "estado": {
+                            "type": "string",
+                            "enum": [
+                              "en_curso",
+                              "completa",
+                              "incompleta"
+                            ]
+                          },
+                          "resumen": {
+                            "type": "object",
+                            "properties": {
+                              "revisados": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "completados": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "diferencias": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "noDisponibles": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "noComparados": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "noComparables": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "revisados",
+                              "completados",
+                              "diferencias",
+                              "noDisponibles",
+                              "noComparados",
+                              "noComparables"
+                            ],
+                            "additionalProperties": false,
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "origen",
+                          "inicio",
+                          "fin",
+                          "estado",
+                          "resumen"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "conciliaciones"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/trazabilidad/buscar": {
+      "post": {
+        "summary": "Busca lotes por lote, código, medicamento, proveedor, albarán, receta, retirada o serie",
+        "tags": [
+          "trazabilidad"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "q": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 100
+                  },
+                  "desde": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "hasta": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  }
+                },
+                "required": [
+                  "q"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/trazabilidad/recorrido": {
+      "get": {
+        "summary": "Recorrido de un lote, o de todo el medicamento si no se indica: orígenes, destinos, saldo y avisos, sin datos del propietario",
+        "tags": [
+          "trazabilidad"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{6,7}$"
+            },
+            "in": "query",
+            "name": "cn",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "in": "query",
+            "name": "lote",
+            "required": false
+          },
+          {
+            "schema": {
+              "default": "json",
+              "type": "string",
+              "enum": [
+                "json",
+                "xlsx"
+              ]
+            },
+            "in": "query",
+            "name": "formato",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/analisis/actividad": {
+      "get": {
+        "summary": "Recetas, envases dispensados, medicamentos y especies del periodo o de una localidad",
+        "tags": [
+          "analisis"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "in": "query",
+            "name": "desde",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "in": "query",
+            "name": "hasta",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(\\d{6,7}|[0-9a-f]{16})$"
+            },
+            "in": "query",
+            "name": "medicamento",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{16}$"
+            },
+            "in": "query",
+            "name": "especie",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "receta",
+                "presencial",
+                "online"
+              ]
+            },
+            "in": "query",
+            "name": "tipo",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{16}$"
+            },
+            "in": "query",
+            "name": "localidadCliente",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{16}$"
+            },
+            "in": "query",
+            "name": "localidadCentro",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "generadoAt": {
+                      "type": "string"
+                    },
+                    "meses": {
+                      "type": "object",
+                      "properties": {
+                        "desde": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        },
+                        "hasta": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        }
+                      },
+                      "required": [
+                        "desde",
+                        "hasta"
+                      ],
+                      "additionalProperties": false,
+                      "nullable": true
+                    },
+                    "cifras": {
+                      "type": "object",
+                      "properties": {
+                        "recetas": {
+                          "type": "object",
+                          "properties": {
+                            "actual": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "anterior": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991,
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "actual",
+                            "anterior"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "envasesDispensados": {
+                          "type": "object",
+                          "properties": {
+                            "actual": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "anterior": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991,
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "actual",
+                            "anterior"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "fracciones": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "nullable": true
+                        },
+                        "sinEnvases": {
+                          "type": "object",
+                          "properties": {
+                            "actual": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "anterior": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "actual",
+                            "anterior"
+                          ],
+                          "additionalProperties": false,
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "recetas",
+                        "envasesDispensados",
+                        "fracciones",
+                        "sinEnvases"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "granularidad": {
+                      "type": "string",
+                      "enum": [
+                        "dia",
+                        "semana",
+                        "mes"
+                      ]
+                    },
+                    "evolucion": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "tramo": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          },
+                          "recetas": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "envases": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "tramo",
+                          "recetas",
+                          "envases"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "masRecetados": {
+                      "type": "object",
+                      "properties": {
+                        "filas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "clave": {
+                                "type": "string"
+                              },
+                              "nombre": {
+                                "type": "string"
+                              },
+                              "valor": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "porcentaje": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 100
+                              },
+                              "cn": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "acumulado": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 100
+                              }
+                            },
+                            "required": [
+                              "clave",
+                              "nombre",
+                              "valor",
+                              "porcentaje",
+                              "cn",
+                              "acumulado"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "sinIdentificar": {
+                          "type": "object",
+                          "properties": {
+                            "valor": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "porcentaje": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100
+                            }
+                          },
+                          "required": [
+                            "valor",
+                            "porcentaje"
+                          ],
+                          "additionalProperties": false,
+                          "nullable": true
+                        },
+                        "agrupadas": {
+                          "type": "object",
+                          "properties": {
+                            "valor": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "porcentaje": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100
+                            }
+                          },
+                          "required": [
+                            "valor",
+                            "porcentaje"
+                          ],
+                          "additionalProperties": false,
+                          "nullable": true
+                        },
+                        "cobertura": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100,
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "filas",
+                        "sinIdentificar",
+                        "agrupadas",
+                        "cobertura"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "masDispensados": {
+                      "type": "object",
+                      "properties": {
+                        "filas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "clave": {
+                                "type": "string"
+                              },
+                              "nombre": {
+                                "type": "string"
+                              },
+                              "valor": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "porcentaje": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 100
+                              },
+                              "cn": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "acumulado": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 100
+                              }
+                            },
+                            "required": [
+                              "clave",
+                              "nombre",
+                              "valor",
+                              "porcentaje",
+                              "cn",
+                              "acumulado"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "sinIdentificar": {
+                          "type": "object",
+                          "properties": {
+                            "valor": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "porcentaje": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100
+                            }
+                          },
+                          "required": [
+                            "valor",
+                            "porcentaje"
+                          ],
+                          "additionalProperties": false,
+                          "nullable": true
+                        },
+                        "agrupadas": {
+                          "type": "object",
+                          "properties": {
+                            "valor": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "porcentaje": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100
+                            }
+                          },
+                          "required": [
+                            "valor",
+                            "porcentaje"
+                          ],
+                          "additionalProperties": false,
+                          "nullable": true
+                        },
+                        "cobertura": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100,
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "filas",
+                        "sinIdentificar",
+                        "agrupadas",
+                        "cobertura"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "especies": {
+                      "type": "object",
+                      "properties": {
+                        "filas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "clave": {
+                                "type": "string"
+                              },
+                              "nombre": {
+                                "type": "string"
+                              },
+                              "valor": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "porcentaje": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 100
+                              }
+                            },
+                            "required": [
+                              "clave",
+                              "nombre",
+                              "valor",
+                              "porcentaje"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "sinIdentificar": {
+                          "type": "object",
+                          "properties": {
+                            "valor": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "porcentaje": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100
+                            }
+                          },
+                          "required": [
+                            "valor",
+                            "porcentaje"
+                          ],
+                          "additionalProperties": false,
+                          "nullable": true
+                        },
+                        "agrupadas": {
+                          "type": "object",
+                          "properties": {
+                            "valor": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "porcentaje": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100
+                            }
+                          },
+                          "required": [
+                            "valor",
+                            "porcentaje"
+                          ],
+                          "additionalProperties": false,
+                          "nullable": true
+                        },
+                        "cobertura": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100,
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "filas",
+                        "sinIdentificar",
+                        "agrupadas",
+                        "cobertura"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "sustituciones": {
+                      "type": "object",
+                      "properties": {
+                        "si": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "sinClasificar": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "si",
+                        "total",
+                        "sinClasificar"
+                      ],
+                      "additionalProperties": false,
+                      "nullable": true
+                    },
+                    "antibioticos": {
+                      "type": "object",
+                      "properties": {
+                        "si": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "sinClasificar": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "si",
+                        "total",
+                        "sinClasificar"
+                      ],
+                      "additionalProperties": false,
+                      "nullable": true
+                    },
+                    "opciones": {
+                      "type": "object",
+                      "properties": {
+                        "medicamentos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "clave": {
+                                "type": "string"
+                              },
+                              "nombre": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "clave",
+                              "nombre"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "especies": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "clave": {
+                                "type": "string"
+                              },
+                              "nombre": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "clave",
+                              "nombre"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "medicamentos",
+                        "especies"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "generadoAt",
+                    "meses",
+                    "cifras",
+                    "granularidad",
+                    "evolucion",
+                    "masRecetados",
+                    "masDispensados",
+                    "especies",
+                    "sustituciones",
+                    "antibioticos",
+                    "opciones"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/analisis/movimientos": {
+      "get": {
+        "summary": "Envases recibidos, dispensados y retirados del periodo, proveedores y motivos",
+        "tags": [
+          "analisis"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "in": "query",
+            "name": "desde",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "in": "query",
+            "name": "hasta",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(\\d{6,7}|[0-9a-f]{16})$"
+            },
+            "in": "query",
+            "name": "medicamento",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "generadoAt": {
+                      "type": "string"
+                    },
+                    "cifras": {
+                      "type": "object",
+                      "properties": {
+                        "envasesRecibidos": {
+                          "type": "object",
+                          "properties": {
+                            "actual": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "anterior": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991,
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "actual",
+                            "anterior"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "envasesRetirados": {
+                          "type": "object",
+                          "properties": {
+                            "actual": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "anterior": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991,
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "actual",
+                            "anterior"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "envasesRecibidos",
+                        "envasesRetirados"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "granularidad": {
+                      "type": "string",
+                      "enum": [
+                        "dia",
+                        "semana",
+                        "mes"
+                      ]
+                    },
+                    "evolucion": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "tramo": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          },
+                          "recibidos": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "retirados": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "tramo",
+                          "recibidos",
+                          "retirados"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "porMedicamento": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "clave": {
+                            "type": "string"
+                          },
+                          "cn": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "nombre": {
+                            "type": "string"
+                          },
+                          "recibidos": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "dispensados": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "retirados": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "clave",
+                          "cn",
+                          "nombre",
+                          "recibidos",
+                          "dispensados",
+                          "retirados"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "sinEnvases": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "proveedores": {
+                      "type": "object",
+                      "properties": {
+                        "filas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "clave": {
+                                "type": "string"
+                              },
+                              "nombre": {
+                                "type": "string"
+                              },
+                              "valor": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "porcentaje": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 100
+                              }
+                            },
+                            "required": [
+                              "clave",
+                              "nombre",
+                              "valor",
+                              "porcentaje"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "sinIdentificar": {
+                          "type": "object",
+                          "properties": {
+                            "valor": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "porcentaje": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100
+                            }
+                          },
+                          "required": [
+                            "valor",
+                            "porcentaje"
+                          ],
+                          "additionalProperties": false,
+                          "nullable": true
+                        },
+                        "agrupadas": {
+                          "type": "object",
+                          "properties": {
+                            "valor": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "porcentaje": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100
+                            }
+                          },
+                          "required": [
+                            "valor",
+                            "porcentaje"
+                          ],
+                          "additionalProperties": false,
+                          "nullable": true
+                        },
+                        "cobertura": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100,
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "filas",
+                        "sinIdentificar",
+                        "agrupadas",
+                        "cobertura"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "motivos": {
+                      "type": "object",
+                      "properties": {
+                        "filas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "clave": {
+                                "type": "string"
+                              },
+                              "nombre": {
+                                "type": "string"
+                              },
+                              "valor": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "porcentaje": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 100
+                              }
+                            },
+                            "required": [
+                              "clave",
+                              "nombre",
+                              "valor",
+                              "porcentaje"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "sinIdentificar": {
+                          "type": "object",
+                          "properties": {
+                            "valor": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "porcentaje": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100
+                            }
+                          },
+                          "required": [
+                            "valor",
+                            "porcentaje"
+                          ],
+                          "additionalProperties": false,
+                          "nullable": true
+                        },
+                        "agrupadas": {
+                          "type": "object",
+                          "properties": {
+                            "valor": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "porcentaje": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100
+                            }
+                          },
+                          "required": [
+                            "valor",
+                            "porcentaje"
+                          ],
+                          "additionalProperties": false,
+                          "nullable": true
+                        },
+                        "cobertura": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100,
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "filas",
+                        "sinIdentificar",
+                        "agrupadas",
+                        "cobertura"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "generadoAt",
+                    "cifras",
+                    "granularidad",
+                    "evolucion",
+                    "porMedicamento",
+                    "sinEnvases",
+                    "proveedores",
+                    "motivos"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/analisis/localidades": {
+      "get": {
+        "summary": "Entregas por localidad del cliente y recetas por localidad del centro, en meses completos y con un mínimo de 5",
+        "tags": [
+          "analisis"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "in": "query",
+            "name": "desde",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "in": "query",
+            "name": "hasta",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "generadoAt": {
+                      "type": "string"
+                    },
+                    "meses": {
+                      "type": "object",
+                      "properties": {
+                        "desde": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        },
+                        "hasta": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        }
+                      },
+                      "required": [
+                        "desde",
+                        "hasta"
+                      ],
+                      "additionalProperties": false,
+                      "nullable": true
+                    },
+                    "clientes": {
+                      "type": "object",
+                      "properties": {
+                        "filas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "nombre": {
+                                "type": "string"
+                              },
+                              "valor": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "porcentaje": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 100
+                              }
+                            },
+                            "required": [
+                              "nombre",
+                              "valor",
+                              "porcentaje"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "otras": {
+                          "type": "object",
+                          "properties": {
+                            "valor": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "porcentaje": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100
+                            }
+                          },
+                          "required": [
+                            "valor",
+                            "porcentaje"
+                          ],
+                          "additionalProperties": false,
+                          "nullable": true
+                        },
+                        "ocultas": {
+                          "type": "boolean"
+                        },
+                        "cobertura": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100,
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "filas",
+                        "otras",
+                        "ocultas",
+                        "cobertura"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "centros": {
+                      "type": "object",
+                      "properties": {
+                        "filas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "nombre": {
+                                "type": "string"
+                              },
+                              "valor": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "porcentaje": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 100
+                              }
+                            },
+                            "required": [
+                              "nombre",
+                              "valor",
+                              "porcentaje"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "otras": {
+                          "type": "object",
+                          "properties": {
+                            "valor": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "porcentaje": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100
+                            }
+                          },
+                          "required": [
+                            "valor",
+                            "porcentaje"
+                          ],
+                          "additionalProperties": false,
+                          "nullable": true
+                        },
+                        "ocultas": {
+                          "type": "boolean"
+                        },
+                        "cobertura": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100,
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "filas",
+                        "otras",
+                        "ocultas",
+                        "cobertura"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "opciones": {
+                      "type": "object",
+                      "properties": {
+                        "clientes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "clave": {
+                                "type": "string"
+                              },
+                              "nombre": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "clave",
+                              "nombre"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "centros": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "clave": {
+                                "type": "string"
+                              },
+                              "nombre": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "clave",
+                              "nombre"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "clientes",
+                        "centros"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "generadoAt",
+                    "meses",
+                    "clientes",
+                    "centros",
+                    "opciones"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/analisis/descarga": {
+      "get": {
+        "summary": "Tabla de un bloque en Excel, con las mismas cifras que la pantalla. Queda en la auditoría",
+        "tags": [
+          "analisis"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "resumen-actividad",
+                "evolucion-actividad",
+                "recetados",
+                "dispensados",
+                "especies",
+                "resumen-movimientos",
+                "evolucion-movimientos",
+                "movimientos",
+                "proveedores",
+                "motivos",
+                "localidades-clientes",
+                "localidades-centros"
+              ]
+            },
+            "in": "query",
+            "name": "bloque",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "in": "query",
+            "name": "desde",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "in": "query",
+            "name": "hasta",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(\\d{6,7}|[0-9a-f]{16})$"
+            },
+            "in": "query",
+            "name": "medicamento",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{16}$"
+            },
+            "in": "query",
+            "name": "especie",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "receta",
+                "presencial",
+                "online"
+              ]
+            },
+            "in": "query",
+            "name": "tipo",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{16}$"
+            },
+            "in": "query",
+            "name": "localidadCliente",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{16}$"
+            },
+            "in": "query",
+            "name": "localidadCentro",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/api/admin/asistente/consumo": {
       "get": {
         "summary": "Consumo del asistente: mes en curso y meses anteriores",
@@ -6913,6 +9660,19 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/admin/siweb/prueba-contactos": {
+      "post": {
+        "summary": "Prueba de contactos (specs/027): crea o reutiliza un único TEST-PRESVETCHECK y lo relee",
+        "tags": [
+          "admin"
+        ],
         "responses": {
           "200": {
             "description": "Default Response"

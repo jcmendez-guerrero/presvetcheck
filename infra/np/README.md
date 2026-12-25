@@ -95,3 +95,9 @@ Por defecto `escrituraStock = off`: la app no escribe nada en Siweb360. Para enc
 3. Avisar al personal: desde la fecha de corte no se dan entradas de medicamentos a mano en Siweb360.
 
 Marcha atrás: desplegar con `ESCRITURA_STOCK=off`; los envíos pendientes se conservan.
+
+## Alta de veterinarios y clínicas en Siweb360 (specs/027)
+
+Apagada por defecto. Con la escritura de stock ya encendida: superar la prueba de contactos de Administración y desplegar
+con `ESCRITURA_CONTACTOS=true`. Pasos previos en `specs/027-siweb-vet-providers/quickstart.md` («Activación en el entorno
+real»). Marcha atrás: `ESCRITURA_CONTACTOS=false`; lo pendiente se conserva.

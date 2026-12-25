@@ -95,3 +95,12 @@ línea VIGENTE: sin vínculo --conciliación--> VINCULADA
 ```
 
 El borrador solo vive en la UI; no se guarda nada hasta confirmar.
+
+## Retención (`retention-sweep`, migración 0027)
+
+A los 5 años de su `fecha`, la retirada se elimina con sus líneas, su anulación y los `siweb_movimiento` vinculados (con
+sus justificaciones). Se conserva entera mientras algo de eso tenga menos de 5 años, mientras su salida aún se pueda
+enviar o reenviar (outbox `pending`, `needs_reconciliation` o `failed`), o mientras no acabe el año de su número (en una
+importada es el de la importación: borrarla antes permitiría repetir el número).
+
+Los `siweb_movimiento` sin retirada vinculada, y sus justificaciones, no se purgan (decisión del 2026-12-20).

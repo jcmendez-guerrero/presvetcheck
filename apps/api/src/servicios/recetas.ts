@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, ne } from 'drizzle-orm';
+import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
 import {
   appendAudit,
   maskDni,
@@ -12,7 +12,6 @@ import {
   recetaLinea,
   reglaVersion,
   sustitucion,
-  veterinario,
   MAESTRA,
   type DbOrTx,
 } from '@mmx/db';
@@ -50,14 +49,17 @@ import {
   PeticionSobreescribirSustitucion,
   type PeticionAltaManual,
   RecetaConfirmada,
+  type EstadoLinea,
   enParalelo,
   type RecetaConfirmadaInput,
 } from '@mmx/shared';
 import { ahoraDe, hoyDe, politica, type AppDeps } from '../deps';
 import { sha256 } from '@mmx/reports';
 import type { Usuario } from '../plugins/auth';
-import { MedicamentosService } from './medicamentos';
+import { LIMITE_VERIFICACION_MS, MedicamentosService } from './medicamentos';
+import { cancelarPedidos } from './pedidos';
 import { procedimientoVigente } from './sustituciones';
+import { ContactosApp } from './contactos';
 
 /**
  * Alta manual de recetas (specs/011): solo con `MANUAL_PRESCRIPTION_ENTRY=enabled` y para la veterinaria
@@ -182,6 +184,8 @@ export interface LineaEvaluada {
   orden: number;
   /** Id de la línea guardada (para preguntar al asistente sobre ella); null si la línea aún no se ha guardado. */
   lineaId: string | null;
+  /** Estado guardado de la línea: una ya entregada no se vuelve a entregar ni a pedir (specs/024). */
+  estado: EstadoLinea | null;
   resultado: ResultadoDecision;
   incidencias: Incidencia[];
   forzado: ForzadoAceptado | null;
@@ -207,8 +211,10 @@ export interface EvaluacionReceta {
 
 export class RecetasService {
   readonly med: MedicamentosService;
+  private readonly contactos: ContactosApp;
   constructor(private readonly d: AppDeps) {
     this.med = new MedicamentosService(d);
+    this.contactos = new ContactosApp(d);
   }
 
   // ── Alta y extracción ────────────────────────────────────────────────────────
@@ -533,8 +539,7 @@ export class RecetasService {
         estado,
       })
       .where(eq(receta.id, id));
-    await this.sincronizarLineas(this.d.db, id, conf);
-    void c;
+    await this.sincronizarLineas(this.d.db, id, conf, c);
   }
 
   /** Datos del titular cifrados dentro del borrador (SPEC §9.2). */
@@ -566,7 +571,7 @@ export class RecetasService {
     return JSON.parse(this.d.cipher.decrypt(c) as string);
   }
 
-  private async sincronizarLineas(tx: DbOrTx, recetaId: string, conf: RecetaConfirmada) {
+  private async sincronizarLineas(tx: DbOrTx, recetaId: string, conf: RecetaConfirmada, c: ContextoPeticion) {
     const existentes = await tx.select().from(recetaLinea).where(eq(recetaLinea.recetaId, recetaId));
     for (const l of conf.lineas) {
       const valores = {
@@ -587,13 +592,20 @@ export class RecetasService {
       const ex = existentes.find((e) => e.orden === l.orden);
       if (ex) {
         if (ex.estado === 'DISPENSADA') continue; // una línea dispensada no se modifica
-        await tx.update(recetaLinea).set(valores).where(eq(recetaLinea.id, ex.id));
+        // Otro medicamento: lo pedido ya no sirve y la espera empieza de cero (specs/024).
+        const otro = ex.cnPrescrito !== valores.cnPrescrito;
+        if (otro) await cancelarPedidos(tx, ex.id, c);
+        await tx
+          .update(recetaLinea)
+          .set({ ...valores, ...(otro ? { esperaDesde: null, esperaDescartadaAt: null } : {}) })
+          .where(eq(recetaLinea.id, ex.id));
       } else {
         await tx.insert(recetaLinea).values({ recetaId, orden: l.orden, ...valores });
       }
     }
     for (const e of existentes) {
       if (!conf.lineas.some((l) => l.orden === e.orden) && e.estado === 'PENDIENTE') {
+        await cancelarPedidos(tx, e.id, c, { desvincular: true });
         await tx.delete(recetaLinea).where(eq(recetaLinea.id, e.id));
       }
     }
@@ -670,7 +682,10 @@ export class RecetasService {
     if (r.estado === 'DISPENSADA') throw new DomainError('CONFLICTO', 'La receta ya está dispensada');
     const anterior = this.descifrarConfirmacion(r.confirmacion);
     const recibida = conservarDni(entrada, anterior, r.primeraDispensacionAt);
-    const input = r.origen === 'manual' ? await this.datosManuales(r, recibida) : recibida;
+    let input = r.origen === 'manual' ? await this.datosManuales(r, recibida) : recibida;
+    // Ya se ha entregado una parte: un borrador no da por hecho el registro que quedó para después.
+    if (r.estado === 'DISPENSADA_PARCIAL' && !input.comprobadoConOriginal)
+      input = { ...input, registroDiferido: anterior?.registroDiferido ?? false };
     const extraido = this.extraccion(r.extraccion)?.borrador ?? null;
     const base = aplanar(anterior ?? extraido ?? {});
     const nuevo = aplanar(input);
@@ -686,8 +701,10 @@ export class RecetasService {
         por: c.usuario.id,
         at,
       }));
-    await this.d.db.transaction(async (tx) => {
-      const vetId = (await this.guardarVeterinario(tx, input)) ?? r.veterinarioId;
+    const avisos = await this.d.db.transaction(async (tx) => {
+      // Dispensación ágil: aún son los datos leídos por la IA; la persona los comprueba al completar el registro.
+      const comprobada = input.comprobadoConOriginal && !input.registroDiferido;
+      const ficha = await this.registrarContactos(tx, id, input, c, comprobada);
       await tx
         .update(receta)
         .set({
@@ -701,7 +718,7 @@ export class RecetasService {
           tipoDispensacion: input.tipoDispensacion,
           clasePrescripcion: input.clasePrescripcion,
           tipoTratamiento: input.tipoTratamiento,
-          veterinarioId: vetId,
+          veterinarioId: ficha.veterinarioId,
           numColegiado: input.veterinario.numColegiado,
           especieId: input.especie.especieId,
           especieProduccion: input.especieProduccion,
@@ -720,53 +737,34 @@ export class RecetasService {
                 : 'EXTRAIDA',
         })
         .where(eq(receta.id, id));
-      await this.sincronizarLineas(tx, id, input);
+      await this.sincronizarLineas(tx, id, input, c);
       await audit(tx, c, 'receta_confirmar', 'receta', id, null, { cambios: cambios.map((x) => x.campo) });
+      return ficha.avisos;
     });
-    return { correcciones: cambios.length };
+    this.contactos.lanzar();
+    return { correcciones: cambios.length, avisos };
   }
 
-  /** Alta o actualización del veterinario de la receta (por nº de colegiado y colegio). */
-  private async guardarVeterinario(tx: DbOrTx, input: RecetaConfirmada): Promise<string | null> {
-    const v = input.veterinario;
-    if (!v.nombre) return null;
-    const [existente] = v.numColegiado
-      ? await tx
-          .select()
-          .from(veterinario)
-          .where(
-            and(
-              eq(veterinario.numColegiado, v.numColegiado),
-              v.colegio ? eq(veterinario.colegio, v.colegio) : isNull(veterinario.colegio),
-            ),
-          )
-      : [];
-    if (existente) {
-      await tx
-        .update(veterinario)
-        .set({
-          nombre: v.nombre ?? existente.nombre,
-          telefono: v.telefono,
-          email: v.email,
-          clinica: v.clinica,
-          direccion: v.direccion,
-        })
-        .where(eq(veterinario.id, existente.id));
-      return existente.id;
-    }
-    const [nv] = await tx
-      .insert(veterinario)
-      .values({
-        nombre: v.nombre,
-        numColegiado: v.numColegiado,
-        colegio: v.colegio,
-        telefono: v.telefono,
-        email: v.email,
-        clinica: v.clinica,
-        direccion: v.direccion,
-      })
-      .returning();
-    return nv!.id;
+  /**
+   * Veterinario y clínica de la receta (specs/027). No se tocan con el borrador ni en modo formación; las altas manuales
+   * sí cuentan. La receta se bloquea antes que las fichas: dos confirmaciones a la vez no se cruzan.
+   */
+  private async registrarContactos(
+    tx: DbOrTx,
+    id: string,
+    conf: RecetaConfirmada,
+    c: ContextoPeticion,
+    comprobada: boolean,
+  ) {
+    const [r] = await tx
+      .select({ id: receta.id, veterinarioId: receta.veterinarioId, origen: receta.origen })
+      .from(receta)
+      .where(eq(receta.id, id))
+      .for('update');
+    if (!r) throw new DomainError('NO_ENCONTRADO');
+    const formacion = r.origen !== 'manual' && this.entregaPasada(r.origen, conf.modo);
+    if (!comprobada || formacion) return { veterinarioId: r.veterinarioId, avisos: [] };
+    return this.contactos.registrarDeReceta(tx, r, conf, c);
   }
 
   /**
@@ -808,13 +806,13 @@ export class RecetasService {
     const cambios = Object.keys(despues).filter(
       (k) => JSON.stringify(despues[k]) !== JSON.stringify(antes[k]),
     );
-    await this.d.db.transaction(async (tx) => {
-      const vetId = (await this.guardarVeterinario(tx, nuevo)) ?? r.veterinarioId;
+    const avisos = await this.d.db.transaction(async (tx) => {
+      const ficha = await this.registrarContactos(tx, id, nuevo, c, true);
       await tx
         .update(receta)
         .set({
           confirmacion: this.cifrarConfirmacion(nuevo) as never,
-          veterinarioId: vetId,
+          veterinarioId: ficha.veterinarioId,
           indicacion: nuevo.indicacion,
           animalIdentificacion: nuevo.animalIdentificacion,
           numAnimales: nuevo.numAnimales,
@@ -823,8 +821,10 @@ export class RecetasService {
         .where(eq(receta.id, id));
       // Sin datos personales en la traza: solo los nombres de los campos.
       await audit(tx, c, 'receta_completar_registro', 'receta', id, null, { cambios });
+      return ficha.avisos;
     });
-    return { cambios: cambios.length };
+    this.contactos.lanzar();
+    return { cambios: cambios.length, avisos };
   }
 
   // ── Evaluación ───────────────────────────────────────────────────────────────
@@ -846,6 +846,8 @@ export class RecetasService {
     id: string,
     fechaReferencia: string | null = null,
     retrospectivo?: boolean,
+    // Un solo límite para todos los medicamentos de la receta.
+    limite = AbortSignal.timeout(LIMITE_VERIFICACION_MS),
   ) {
     const [r] = await this.d.db.select().from(receta).where(eq(receta.id, id));
     if (!r) throw new DomainError('NO_ENCONTRADO');
@@ -858,17 +860,21 @@ export class RecetasService {
     const especieId = conf.especie.especieId ?? (await this.med.especiePorTexto(conf.especie.texto));
     const receta2 = { ...conf, especie: { ...conf.especie, especieId } };
 
+    const presentaciones = await Promise.all(
+      conf.lineas.map((l) => (l.cn ? this.med.presentacion(l.cn) : null)),
+    );
+    const nregs = conf.lineas.map((l, i) => presentaciones[i]?.nregistro ?? l.nregistro ?? null);
+    // Todos los medicamentos a la vez: de uno en uno no caben en el límite.
+    const fechas = await Promise.all(
+      [...new Set(nregs)].map((nreg) => (nreg ? this.med.verificar(nreg, limite) : null)),
+    );
     let cacheDesde: Date | null = null;
+    for (const desde of fechas) if (desde && (!cacheDesde || desde < cacheDesde)) cacheDesde = desde;
     const lineas = [];
-    for (const l of conf.lineas) {
-      const presentacion = l.cn ? await this.med.presentacion(l.cn) : null;
-      const nreg = presentacion?.nregistro ?? l.nregistro;
-      if (nreg) {
-        const desde = await this.med.verificar(nreg);
-        if (desde && (!cacheDesde || desde < cacheDesde)) cacheDesde = desde;
-      }
+    for (const [i, l] of conf.lineas.entries()) {
+      const nreg = nregs[i];
       const medicamento = nreg ? await this.med.info(nreg) : null;
-      lineas.push({ orden: l.orden, medicamento, presentacion });
+      lineas.push({ orden: l.orden, medicamento, presentacion: presentaciones[i] ?? null });
     }
 
     const yaDispensadaApp =
@@ -971,22 +977,24 @@ export class RecetasService {
     persistir = true,
     fechaReferencia: string | null = null,
     retrospectivo?: boolean,
+    limite?: AbortSignal,
   ): Promise<EvaluacionReceta> {
     const { r, conf, pol, especieId, receta2, lineas, ev } = await this.evaluacionDocumental(
       id,
       fechaReferencia,
       retrospectivo,
+      limite,
     );
     const pasada = this.entregaPasada(r.origen, conf.modo, retrospectivo);
 
     const resultado: LineaEvaluada[] = [];
-    const idsLinea = new Map(
+    const guardadas = new Map(
       (
         await this.d.db
-          .select({ id: recetaLinea.id, orden: recetaLinea.orden })
+          .select({ id: recetaLinea.id, orden: recetaLinea.orden, estado: recetaLinea.estado })
           .from(recetaLinea)
           .where(eq(recetaLinea.recetaId, id))
-      ).map((x) => [x.orden, x.id]),
+      ).map((x) => [x.orden, x]),
     );
     for (const l of conf.lineas) {
       const ctxL = lineas.find((x) => x.orden === l.orden)!;
@@ -1079,7 +1087,8 @@ export class RecetasService {
       const soloPA = incs.some((i) => i.code === 'PRESCRIPCION_SOLO_PA');
       resultado.push({
         orden: l.orden,
-        lineaId: idsLinea.get(l.orden) ?? null,
+        lineaId: guardadas.get(l.orden)?.id ?? null,
+        estado: (guardadas.get(l.orden)?.estado as EstadoLinea | undefined) ?? null,
         resultado: res,
         incidencias: incs,
         forzado,
@@ -1095,9 +1104,11 @@ export class RecetasService {
       });
     }
 
+    // El resumen habla de lo que falta por entregar; si no falta nada, de toda la receta.
+    const porEntregar = resultado.filter((x) => x.estado !== 'DISPENSADA');
     const evaluacion: EvaluacionReceta = {
       recetaId: id,
-      resumen: resumenReceta(resultado.map((x) => x.resultado.decision)),
+      resumen: resumenReceta((porEntregar.length ? porEntregar : resultado).map((x) => x.resultado.decision)),
       validez: ev.validez
         ? { efectiva: ev.validez.efectiva, caso: ev.validez.caso, maximoLegal: ev.validez.maximoLegal }
         : null,
@@ -1205,6 +1216,12 @@ export class RecetasService {
             decision: l.resultado.decision,
             motivos: l.resultado.motivos as never,
             evidencias: l.resultado.evidencias as never,
+            // Se conserva aunque luego haya existencias: abrir la receta no la saca de la lista (specs/024).
+            ...(l.resultado.decision === 'PEDIR'
+              ? {
+                  esperaDesde: sql`coalesce(${recetaLinea.esperaDesde}, ${ahoraDe(this.d).toISOString()}::timestamptz)`,
+                }
+              : {}),
           })
           .where(
             and(

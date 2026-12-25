@@ -45,7 +45,7 @@ This repository implements the prescription verification, dispensing, and stock 
 - `pnpm test` — Vitest across all packages; `pnpm test:int` — integration tests with Testcontainers.
 - `pnpm lint` / `pnpm typecheck` / `pnpm build` — lint / type-check / build.
 - `pnpm eval:extraction` — extraction evaluation bench using `fixtures/recetas/` (real labelled scans are never versioned).
-- `pnpm worker <job>` — run a local job (`cimavet-delta`, `cimavet-full`, `outbox-dispatcher`, `sales-reconciliation`, `weekly-reports`, `nomenclator-import`, `retention-sweep`).
+- `pnpm worker <job>` — run a local job (`cimavet-delta`, `cimavet-full`, `outbox-dispatcher`, `sales-reconciliation`, `weekly-reports`, `siweb-contacts-reconciliation`, `nomenclator-import`, `retention-sweep`).
 
 Before considering a task complete, `pnpm lint && pnpm typecheck && pnpm test` must pass.
 
@@ -64,12 +64,12 @@ Before considering a task complete, `pnpm lint && pnpm typecheck && pnpm test` m
 Document every variable in `.env.example`, including its description and default value. At minimum:
 `DATABASE_URL`, `BLOB_CONNECTION_STRING` (local) / `BLOB_ACCOUNT_URL` (Azure), `KEY_VAULT_URL`,
 `CIMAVET_BASE_URL`, `CIMAVET_RPS`, `CIMAVET_LIVE_CHECK_MAX_AGE_H`, `SIWEB_BASE_URL`,
-`SIWEB_TOKEN` (local only), `SIWEB_STOCK_WRITE_MODE`, `SIWEB_SKU_CN_REGEX`, `SIWEB_CATALOG_WRITE`, `SIWEB_PRODUCT_DATA_WRITE`,
+`SIWEB_TOKEN` (local only), `SIWEB_STOCK_WRITE_MODE`, `SIWEB_SKU_CN_REGEX`, `SIWEB_CATALOG_WRITE`, `SIWEB_PRODUCT_DATA_WRITE`, `SIWEB_CONTACTS_WRITE`,
 `SIWEB_WAREHOUSE_NAME` (default `Farmacia`), `SIWEB_WAREHOUSE_ID` (optional), `EXTRACTOR` (`fake|azure`),
 `DOCINTEL_ENDPOINT`, `DOCINTEL_MODEL_ID`, `EXTRACTION_CONFIDENCE_THRESHOLD`,
 `SUBSTITUTION_APPROVAL_MODE`, `SUBSTITUTION_SIGN_MAX_DAYS`, `ALLOW_PACK_SIZE_CHANGE`,
 `ALLOW_PARTIAL_DISPENSATION`, `ENTRY_MIN_SHELF_LIFE_DAYS`, `SCANNER_GS_SUBSTITUTE`,
-`PRODUCT_VALIDITY_HARD_BLOCK`, `PSYCHOTROPIC_ALLOW_FORCE`, `MANUAL_PRESCRIPTION_ENTRY` (`enabled|disabled`, default `disabled`), `AUTH_MODE` (`entra|dev`),
+`PRODUCT_VALIDITY_HARD_BLOCK`, `PSYCHOTROPIC_ALLOW_FORCE`, `MANUAL_PRESCRIPTION_ENTRY` (`enabled|disabled`, default `disabled`), `ANALYTICS_DASHBOARD` (`enabled|disabled`, default `disabled`; D-16), `AUTH_MODE` (`entra|dev`),
 `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `MAILER` (`smtp|acs|console`), `COLUMN_ENCRYPTION_KEY` (local only).
 
 In production, the app must not start if a required variable is missing (validate with zod at startup).

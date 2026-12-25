@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { sql } from 'drizzle-orm';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { findUp, loadRules } from '@mmx/shared/node';
-import { createDb, runMigrations, type DbHandle } from '../src/client';
+import { MIGRATIONS_DIR, createDb, runMigrations, type DbHandle } from '../src/client';
 import { movimientoJustificacion, siwebMovimiento } from '../src/schema';
 import { seed } from '../src/seed';
 import { estadosLineasRetirada, lineasRetiradaPendientes } from '../src/retiradas';
@@ -142,6 +143,116 @@ describe('PostgreSQL 16', () => {
     expect((priv as unknown as Array<Record<string, boolean>>)[0]).toEqual({ upd: false, ins: true });
   });
 
+  it('retención de retiradas: mmx_app solo las purga con la función, y nunca con menos de 5 años', async () => {
+    const VIEJO = '2019-03-01T10:00:00Z';
+    const AHORA = new Date().toISOString();
+    const anioActual = Number(
+      new Intl.DateTimeFormat('en', { timeZone: 'Europe/Madrid', year: 'numeric' }).format(),
+    );
+    const retirar = async (secuencia: number, o: { fecha?: string; anio?: number } = {}) => {
+      const anio = o.anio ?? 2019;
+      const [r] = (await h.db.execute(sql`
+        with r as (
+          insert into retirada (id, anio, secuencia, numero, fecha, creada_por, confirmada_at)
+          values (gen_random_uuid(), ${anio}, ${secuencia}, ${`P-${anio}-${secuencia}`},
+            ${o.fecha ?? '2019-03-01'}, 'u', ${VIEJO}::timestamptz) returning id)
+        insert into retirada_linea (id, retirada_id, numero, cn, nombre, lote, caducidad, unidades, motivo,
+          origen_datos, actualizar_stock)
+        select gen_random_uuid(), id, 1, '570016', 'X', 'L', '2019-01-31', 1, 'CADUCADO', 'manual', false from r
+        returning id, retirada_id`)) as unknown as Array<{ id: string; retirada_id: string }>;
+      return { id: r!.retirada_id, linea: r!.id };
+    };
+    const mover = (id: number, creado: string) =>
+      h.db
+        .execute(sql`insert into siweb_movimiento (id, variant_id, cn, quantity, reason, created_at_siweb, leido_at)
+        values (${id}, 1, '570016', -1, 'expiry', ${creado}::timestamptz, ${creado}::timestamptz)`);
+    const vincular = async (mov: number, linea: string, o: { at?: string; principal?: string } = {}) =>
+      (
+        (await h.db.execute(sql`insert into movimiento_justificacion
+          (id, movimiento_id, tipo, retirada_linea_id, principal_id, actor, at)
+          values (gen_random_uuid(), ${mov}, 'AUTO_RETIRADA', ${linea}, ${o.principal ?? null}, 'u',
+            ${o.at ?? VIEJO}::timestamptz) returning id`)) as unknown as Array<{ id: string }>
+      )[0]!.id;
+
+    // Se purgan: una sola y dos que comparten un movimiento, con su justificación sustituida.
+    const sola = await retirar(1);
+    const grupoA = await retirar(2);
+    const grupoB = await retirar(3);
+    await mover(81001, VIEJO);
+    const principal = await vincular(81001, grupoA.linea);
+    await vincular(81001, grupoB.linea, { principal });
+    await h.db
+      .execute(sql`insert into movimiento_justificacion (id, movimiento_id, tipo, motivo, nota, sustituye_a, actor, at)
+      values (gen_random_uuid(), 81001, 'MOTIVO', 'CADUCADO', 'corregido', ${principal}, 'u', ${VIEJO}::timestamptz)`);
+    // Se conservan: reciente, anulada hace poco, con el año de numeración abierto y con algo reciente vinculado.
+    const reciente = await retirar(4, { fecha: AHORA.slice(0, 10) });
+    const anulada = await retirar(5);
+    await h.db.execute(sql`insert into retirada_anulacion (id, retirada_id, motivo, actor, at)
+      values (gen_random_uuid(), ${anulada.id}, 'x', 'u', ${AHORA}::timestamptz)`);
+    const anioAbierto = await retirar(6, { anio: anioActual });
+    const justReciente = await retirar(7);
+    await mover(81002, VIEJO);
+    await vincular(81002, justReciente.linea, { at: AHORA });
+    // Cadena: la antigua comparte un movimiento antiguo con una retirada que se conserva.
+    const encadenada = await retirar(8);
+    await mover(81003, VIEJO);
+    const p3 = await vincular(81003, encadenada.linea);
+    await vincular(81003, reciente.linea, { principal: p3 });
+    // Con su salida en la cola, dudosa o fallida (se puede reenviar): sin la retirada, nada explicaría ese envío.
+    const enCola = await retirar(9);
+    const dudosa = await retirar(10);
+    const fallida = await retirar(11);
+    for (const [linea, estado] of [
+      [enCola.linea, 'pending'],
+      [dudosa.linea, 'needs_reconciliation'],
+      [fallida.linea, 'failed'],
+      // Salida terminada: ya no se puede enviar y se purgan.
+      [(await retirar(12)).linea, 'sent'],
+      [(await retirar(13)).linea, 'resolved_manually'],
+      [(await retirar(14)).linea, 'superseded'],
+    ])
+      await h.db
+        .execute(sql`insert into outbox (id, operation, payload, idempotency_key, entidad, entidad_id, status)
+        values (gen_random_uuid(), 'stock_adjustment_withdrawal', '{}'::jsonb, ${`P-${linea}`}, 'retirada_linea', ${linea}, ${estado})`);
+    // Un movimiento antiguo sin retirada no es cosa de esta purga.
+    await mover(81004, VIEJO);
+
+    const comoApp = <T>(q: ReturnType<typeof sql>) =>
+      h.db.transaction(async (tx) => {
+        await tx.execute(sql`set local role mmx_app`);
+        await tx.execute(sql`set local mmx.purga_retencion = 'on'`);
+        return (await tx.execute(q)) as unknown as T;
+      });
+    await expect(comoApp(sql`delete from retirada_linea where id = ${sola.linea}`)).rejects.toThrow();
+    // Ni el dueño de las tablas, con la marca de purga, borra algo reciente.
+    for (const q of [
+      sql`delete from retirada_linea where id = ${reciente.linea}`,
+      sql`delete from retirada_anulacion where retirada_id = ${anulada.id}`,
+      sql`delete from movimiento_justificacion where movimiento_id = 81002`,
+    ])
+      await expect(
+        h.db.transaction(async (tx) => {
+          await tx.execute(sql`set local mmx.purga_retencion = 'on'`);
+          await tx.execute(q);
+        }),
+      ).rejects.toMatchObject({ cause: { code: '23001' } });
+
+    const [res] = await comoApp<Array<{ r: Record<string, unknown> }>>(
+      sql`select mmx_purgar_retiradas(now()) as r`,
+    );
+    expect(res!.r).toMatchObject({ retiradas: 6, movimientos: 1 });
+    const quedan = (await h.db.execute(
+      sql`select id from retirada where numero like 'P-%' order by secuencia`,
+    )) as unknown as Array<{ id: string }>;
+    expect(quedan.map((x) => x.id)).toEqual(
+      [reciente, anulada, anioAbierto, justReciente, encadenada, enCola, dudosa, fallida].map((x) => x.id),
+    );
+    const movs = (await h.db.execute(
+      sql`select id::int as id from siweb_movimiento where id between 81001 and 81004 order by id`,
+    )) as unknown as Array<{ id: number }>;
+    expect(movs.map((x) => x.id)).toEqual([81002, 81003, 81004]);
+  });
+
   it('retiradas: consultas de pendientes con fechas como parámetro (postgres-js)', async () => {
     const filas = (r: unknown) => r as Array<{ id: string }>;
     const ret = filas(
@@ -215,5 +326,58 @@ describe('PostgreSQL 16', () => {
     });
     expect(await lotes('2026-12-17T10:00:00Z')).toEqual([]);
     expect(await estado('2026-12-17T10:00:00Z')).toBe('vinculada');
+  });
+
+  it('0028: se aplica sobre fichas antiguas y sus índices no dejan duplicar', async () => {
+    const filas = (r: unknown) => r as Array<{ id: string }>;
+    // Mismo número y colegio escritos de otra forma: la clave queda nula y la migración no falla.
+    const vet = filas(
+      await h.db.execute(sql`insert into veterinario (id, nombre, num_colegiado, colegio)
+        values (gen_random_uuid(), 'Ana Prueba', '28/9001', 'Madrid'),
+          (gen_random_uuid(), 'Ana Prueba', '28/9001', 'MADRID ') returning id`),
+    )[0]!.id;
+    const migracion = readFileSync(resolve(MIGRATIONS_DIR, '0028_contactos_veterinarios.sql'), 'utf8').split(
+      '--> statement-breakpoint',
+    );
+    for (const s of migracion) await h.db.execute(sql.raw(s));
+    const [ficha] = (await h.db.execute(
+      sql`select clave, siweb_estado from veterinario where id = ${vet}`,
+    )) as unknown as unknown[];
+    expect(ficha).toEqual({ clave: null, siweb_estado: 'sin_registrar' });
+
+    const cli = filas(
+      await h.db.execute(
+        sql`insert into clinica (id, nombre, nombre_clave) values (gen_random_uuid(), 'A', 'a') returning id`,
+      ),
+    )[0]!.id;
+    const relacion = (hasta: string | null) =>
+      h.db
+        .execute(sql`insert into veterinario_clinica (id, veterinario_id, clinica_id, desde, hasta, origen, creada_por)
+        values (gen_random_uuid(), ${vet}, ${cli}, '2026-01-01', ${hasta}, 'receta', 'u')`);
+    await relacion('2026-02-01');
+    await relacion(null);
+    await expect(relacion(null)).rejects.toThrow();
+
+    const diferencia = (estado: string, clave = 'b') =>
+      h.db.execute(sql`insert into contacto_diferencia
+        (id, entidad, entidad_id, campo, valor_nuevo, valor_clave, origen, estado)
+        values (gen_random_uuid(), 'veterinario', ${vet}, 'clinica', 'B', ${clave}, 'receta', ${estado})`);
+    await diferencia('resuelta');
+    await diferencia('abierta');
+    await diferencia('abierta', 'c');
+    await expect(diferencia('abierta')).rejects.toThrow();
+
+    const conciliacion = (estado: string) =>
+      h.db.execute(sql`insert into contacto_conciliacion (id, origen, iniciada_por, inicio, estado)
+        values (gen_random_uuid(), 'manual', 'u', now(), ${estado})`);
+    await conciliacion('completa');
+    await conciliacion('en_curso');
+    await expect(conciliacion('en_curso')).rejects.toThrow();
+
+    // La aplicación puede leerlas y escribirlas por los permisos predeterminados de la 0010.
+    const priv = await h.db.execute(sql`select bool_and(has_table_privilege('mmx_app', t, p)) as ok
+      from unnest(array['clinica', 'veterinario_clinica', 'contacto_diferencia', 'contacto_conciliacion']) t,
+        unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) p`);
+    expect((priv as unknown as { ok: boolean }[])[0]!.ok).toBe(true);
   });
 });

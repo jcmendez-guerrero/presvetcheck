@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { auditarPantalla, recetaHastaResultado } from './helpers';
 
 test.describe('Navegación por Teclado y Foco Visible (AC 2.3)', () => {
   test.beforeEach(async ({ page }) => {
@@ -103,5 +104,111 @@ test.describe('Navegación por Teclado y Foco Visible (AC 2.3)', () => {
         ).toBe(true);
       }
     }
+  });
+
+  test('en Trazabilidad, del campo de búsqueda a las fechas, con el foco visible', async ({ page }) => {
+    await page.goto('/trazabilidad');
+    await page.getByTestId('campo-escaneo').focus();
+    const conAnillo = () =>
+      page.evaluate(() => {
+        const cs = getComputedStyle(document.activeElement!);
+        return (parseFloat(cs.outlineWidth) >= 1 && cs.outlineStyle !== 'none') || cs.boxShadow !== 'none';
+      });
+    const desde = page.getByLabel('Desde');
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press('Tab');
+      expect(await conAnillo(), `pulsación ${i + 1}`).toBe(true);
+      if (await desde.evaluate((el) => el === document.activeElement)) return;
+    }
+    throw new Error('No se llega a «Desde» con el teclado');
+  });
+});
+
+test.describe('Diálogos: el foco no sale y vuelve a quien los abrió (specs/023, FR-019)', () => {
+  /** Recorre el diálogo con el tabulador en los dos sentidos y comprueba Escape y la vuelta del foco. */
+  async function comprobar(
+    page: Page,
+    nombre: string,
+    abrir: Locator,
+    cerrar: string,
+    escapeCierra: boolean,
+  ) {
+    await abrir.focus();
+    await page.keyboard.press('Enter');
+    const dialogo = page.getByRole('dialog', { name: nombre });
+    await expect(dialogo).toBeVisible();
+    const dentro = () => dialogo.evaluate((el) => el.contains(document.activeElement));
+    await expect.poll(dentro).toBe(true);
+    for (const tecla of [...Array(8).fill('Tab'), ...Array(8).fill('Shift+Tab')] as string[]) {
+      await page.keyboard.press(tecla);
+      expect(await dentro(), `${tecla} saca el foco de «${nombre}»`).toBe(true);
+    }
+    expect.soft(await auditarPantalla(page), nombre).toEqual([]);
+    await page.keyboard.press('Escape');
+    if (!escapeCierra) {
+      await expect(dialogo).toBeVisible();
+      await dialogo.getByRole('button', { name: cerrar }).click();
+    }
+    await expect(dialogo).toBeHidden();
+    await expect(abrir).toBeFocused();
+  }
+
+  test('forzado y sustitución manual: Escape no los cierra', async ({ page }) => {
+    await recetaHastaResultado(page, { firma: false });
+    const forzar = page.getByRole('button', { name: 'Dispensar igualmente' });
+    await comprobar(page, 'Dispensar igualmente', forzar, 'Cancelar y no dispensar', false);
+
+    await page.getByTestId('btn-buscar-sustituto-1').click();
+    await page.getByTestId('input-busqueda-sust-1').fill('clavubay');
+    await page.locator('[data-testid^="btn-seleccionar-"]').first().click();
+    const sustituir = page.getByTestId('btn-sustituir-motivo-1');
+    await comprobar(page, 'Confirmar sustitución por falta de existencias', sustituir, 'Cancelar', false);
+  });
+
+  test('ticket con varias recetas: Escape no lo cierra', async ({ page }) => {
+    const salida = { id: 's1', cn: '570016', nombre: 'Medicamento', lote: 'L-1', unidades: 1 };
+    await page.route('**/api/pendientes', async (r) => {
+      const respuesta = await r.fetch();
+      const sinConciliar = {
+        configurado: true,
+        salidas: [{ ...salida, fecha: '2026-01-10', recetaId: null, fraccion: false }],
+      };
+      await r.fulfill({ response: respuesta, json: { ...(await respuesta.json()), sinConciliar } });
+    });
+    const ticket = { id: 7, numero: 'T-0007', fecha: '2026-01-10', estado: 'pagado', total: 10 };
+    await page.route('**/api/conciliacion/tickets?*', (r) => r.fulfill({ json: { tickets: [ticket] } }));
+    await page.route('**/api/conciliacion/tickets/7', (r) =>
+      r.fulfill({
+        json: {
+          ticketId: '7',
+          ticketNumero: 'T-0007',
+          estado: 'pendiente',
+          puedeConfirmar: true,
+          recetas: [{ recetaId: 'r1', numeroReceta: 'R-1', fecha: '2026-01-10' }],
+          conciliacionLineas: [
+            {
+              cn: '570016',
+              nombre: 'Medicamento',
+              unidadesTicket: 1,
+              unidadesDispensadasTotal: 1,
+              estadoLinea: 'COINCIDE',
+            },
+          ],
+          bloqueos: [],
+        },
+      }),
+    );
+    await page.goto('/pendientes');
+    await page.getByRole('button', { name: 'Indicar ticket' }).click();
+    await page.getByPlaceholder(/Buscar por nº de ticket/).fill('T-0007');
+    await page.keyboard.press('Enter');
+    const abrir = page.getByRole('button', { name: 'Ver conciliación multi-receta' });
+    await comprobar(page, 'Conciliación consolidada de ticket', abrir, 'Cerrar', false);
+  });
+
+  test('cámara: Escape la cierra', async ({ page }) => {
+    await page.goto('/retiradas/nueva');
+    const abrir = page.getByRole('button', { name: 'Cámara' });
+    await comprobar(page, 'Escanear con la cámara', abrir, 'Cerrar', true);
   });
 });

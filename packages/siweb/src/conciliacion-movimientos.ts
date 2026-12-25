@@ -345,11 +345,12 @@ export async function justificarMovimiento(
   ahora: Date,
 ): Promise<Justificacion> {
   return db.transaction(async (tx) => {
-    const [m] = await tx
-      .select()
-      .from(siwebMovimiento)
-      .where(eq(siwebMovimiento.id, movimientoId))
-      .for('update');
+    // Dos personas a la vez: la segunda espera y sustituye a la primera. No vale FOR UPDATE: exige permiso de UPDATE,
+    // que la app no tiene en este registro (specs/029).
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`siweb_movimiento:${movimientoId}`}, 0))`,
+    );
+    const [m] = await tx.select().from(siwebMovimiento).where(eq(siwebMovimiento.id, movimientoId));
     if (!m) throw new DomainError('NO_ENCONTRADO', 'Movimiento de Siweb360 no encontrado');
     if (body.tipo === 'MOTIVO') exigirMotivoCompatible(body.motivo, m.quantity);
     let reparto: { id: string; unidades: number }[] = [];

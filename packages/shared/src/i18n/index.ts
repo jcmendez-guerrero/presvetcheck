@@ -2,6 +2,7 @@ import defectos from './defectos.es.json';
 import errores from './errores.es.json';
 import type { CodigoEquivalencia, CodigoIncidencia } from '../codes';
 import type { CodigoError } from '../errors';
+import type { MotivoContacto } from '../schemas/contactos';
 
 export interface TextoDefecto {
   titulo: string;
@@ -55,3 +56,22 @@ const TEXTOS_EQUIVALENCIA: Record<CodigoEquivalencia, string> = {
 export function textoEquivalencia(code: CodigoEquivalencia): string {
   return TEXTOS_EQUIVALENCIA[code] ?? code;
 }
+
+const TEXTOS_MOTIVO_CONTACTO: Record<MotivoContacto, string> = {
+  FALTA_COLEGIADO: 'Falta el número de colegiado.',
+  FALTA_COLEGIO: 'Falta el colegio de veterinarios.',
+  CLINICA_SIN_DATOS: 'Falta la dirección, el teléfono o el CIF de la clínica.',
+  SOLO_NOMBRE: 'Hay otro con el mismo nombre y no se puede saber si es el mismo.',
+  VARIAS_COINCIDENCIAS: 'Hay varios contactos posibles en Siweb360.',
+  CONTACTO_DE_OTRO: 'El contacto que coincide en Siweb360 ya corresponde a otra ficha.',
+  CLINICA_POR_CONFIRMAR: 'Hay que confirmar si el veterinario trabaja en esta clínica.',
+  YA_ES_CLIENTE: 'Ya es cliente en Siweb360. No se ha cambiado su tipo.',
+  NOTAS_DANADAS: 'Los datos de la app en sus notas de Siweb360 están dañados: revísalas.',
+  RESPUESTA_DUDOSA: 'Siweb360 no confirmó el envío: comprueba si se ha guardado.',
+  RECHAZADO: 'Siweb360 no ha aceptado los datos.',
+  YA_NO_EXISTE: 'El contacto ya no existe en Siweb360.',
+  INACTIVO: 'El contacto está desactivado en Siweb360.',
+};
+
+/** Por qué un veterinario o una clínica está por revisar (specs/027). */
+export const textoMotivoContacto = (m: MotivoContacto): string => TEXTOS_MOTIVO_CONTACTO[m] ?? m;

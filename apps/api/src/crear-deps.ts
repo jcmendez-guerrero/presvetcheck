@@ -19,6 +19,7 @@ import { findUp, loadRules, secretoKeyVault, tokenPostgresEntra } from '@mmx/sha
 import {
   IndiceCatalogo,
   BandejaSiweb,
+  ContactosService,
   DemoSalesMovementsSource,
   NotConfiguredSalesMovementsSource,
   OutboxService,
@@ -29,6 +30,7 @@ import {
   VariantResolver,
   crearCatalogWriter,
   resolverAlmacen,
+  ultimaPruebaContactos,
   ultimaPruebaEscritura,
 } from '@mmx/siweb';
 import { politica, type AppDeps } from './deps';
@@ -41,6 +43,7 @@ import {
   type Mailer,
 } from '@mmx/reports';
 import { DemoStockPort, SiwebStockPort } from './puertos/stock';
+import { LIMITE_VERIFICACION_MS } from './servicios/medicamentos';
 import { procedimientoVigente } from './servicios/sustituciones';
 import { ContextoLineaService, type DepsContexto } from './servicios/asistente-contexto';
 
@@ -74,7 +77,13 @@ export async function crearDeps(
   if (!claveCifrado)
     throw new Error('Falta la clave de cifrado de columnas (COLUMN_ENCRYPTION_KEY o Key Vault)');
   const cimavet = new CimavetRepository(db);
-  const client = new CimavetClient({ baseUrl: config.CIMAVET_BASE_URL, rps: config.CIMAVET_RPS });
+  // Solo para la verificación en vivo: espera corta y sin reintentos (los jobs usan el cliente del worker).
+  const client = new CimavetClient({
+    baseUrl: config.CIMAVET_BASE_URL,
+    rps: config.CIMAVET_RPS,
+    timeoutMs: LIMITE_VERIFICACION_MS,
+    maxRetries: 0,
+  });
 
   const tokenSiweb =
     config.SIWEB_TOKEN ??
@@ -86,7 +95,7 @@ export async function crearDeps(
   let ventas: AppDeps['ventas'] = new NotConfiguredSalesMovementsSource();
   const deps0 = { config, rules: { bundle: rules.bundle, files: rules.files } };
   if (tokenSiweb) {
-    const sc = new SiwebClient({ baseUrl: config.SIWEB_BASE_URL, token: tokenSiweb });
+    const sc = new SiwebClient({ baseUrl: config.SIWEB_BASE_URL, token: tokenSiweb, log });
     let almacen: number | null = null;
     const almacenId = async () =>
       (almacen ??= (
@@ -114,8 +123,19 @@ export async function crearDeps(
         datosProducto: config.SIWEB_PRODUCT_DATA_WRITE,
       }),
       stockActual: (id) => sc.stock(id),
-      proveedores: async () =>
-        (await sc.proveedores()).map((c) => c.nombre_empresa?.trim() ?? '').filter(Boolean),
+      proveedores: async (limite) =>
+        (await sc.proveedores(undefined, limite))
+          .map((c) => ({ id: c.id, nombre: c.nombre_empresa?.trim() ?? '' }))
+          .filter((c) => c.nombre),
+      contactos: new ContactosService(
+        db,
+        sc,
+        {
+          activo: config.SIWEB_CONTACTS_WRITE && config.SIWEB_STOCK_WRITE_MODE !== 'off',
+          pruebaSuperada: async () => (await ultimaPruebaContactos(db)) !== null,
+        },
+        { log: (m, x) => log(`${m} ${JSON.stringify(x ?? {})}`) },
+      ),
     };
     stock = new SiwebStockPort(resolver, new StockService(sc, almacenId), () => politica(deps0));
     // TODO(decision D-02b): validar con tickets reales que las líneas llevan el CN en el nombre.
@@ -146,8 +166,8 @@ export async function crearDeps(
     clock,
     rules,
     cimavet,
-    verificarEnVivo: (nregistro) =>
-      verificarEnVivo({ client, repo: cimavet }, nregistro, config.CIMAVET_LIVE_CHECK_MAX_AGE_H),
+    verificarEnVivo: (nregistro, limite) =>
+      verificarEnVivo({ client, repo: cimavet }, nregistro, config.CIMAVET_LIVE_CHECK_MAX_AGE_H, limite),
     stock,
     siweb,
     ventas,

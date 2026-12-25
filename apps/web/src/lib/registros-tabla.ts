@@ -1,4 +1,4 @@
-import { normalizeText, type FichaMedicamento, type TotalesFicha } from '@mmx/shared';
+import { columnaMedicamento, normalizeText, type FichaMedicamento, type TotalesFicha } from '@mmx/shared';
 import { fecha } from './textos';
 
 /** Tabla de Registros en pantalla (specs/020): filtrar, ordenar y copiar, sin E/S. */
@@ -37,6 +37,25 @@ export function filtrar(indice: string[][], f: Filtros): number[] {
     columnas.every(([c, v]) => (fila[c] ?? '').includes(v))
       ? [i]
       : [],
+  );
+}
+
+/** Filtros que están actuando, la búsqueda primero (`columna: null`). Los que no filtran nada no cuentan. */
+export function filtrosActivos(
+  columnas: string[],
+  f: Filtros,
+): { columna: number | null; nombre: string; texto: string }[] {
+  return [
+    { columna: null, nombre: 'Búsqueda', texto: f.general },
+    ...columnas.map((nombre, columna) => ({ columna, nombre, texto: f.porColumna[columna] ?? '' })),
+  ].filter((x) => normalizeText(x.texto));
+}
+
+/** Índices que se pintan: el medicamento (o la primera columna, si no lo hay) y el resto sin las ocultas. */
+export function enPantalla(columnas: string[], ocultas: string[]): number[] {
+  const fija = Math.max(0, columnaMedicamento(columnas));
+  return [fija, ...columnas.keys()].filter(
+    (i, k) => k === 0 || (i !== fija && !ocultas.includes(columnas[i]!)),
   );
 }
 

@@ -1,8 +1,8 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ExcelJS from 'exceljs';
-import { eq, sql } from 'drizzle-orm';
+import { eq, like, sql } from 'drizzle-orm';
 import { CimavetClient, CimavetRepository } from '@mmx/cimavet';
 import {
   ColumnCipher,
@@ -21,8 +21,19 @@ import {
   recepcionLinea,
   reportRun,
   appendAudit,
-  auditEvent,
   usuario,
+  retirada,
+  retiradaAnulacion,
+  retiradaLinea,
+  siwebMovimiento,
+  movimientoJustificacion,
+  auditEvent,
+  clinica,
+  contactoConciliacion,
+  contactoDiferencia,
+  outbox,
+  veterinario,
+  veterinarioClinica,
   type DbHandle,
 } from '@mmx/db';
 import { createTestDb } from '@mmx/db/testing';
@@ -115,6 +126,7 @@ describe('worker', () => {
       'procedimiento-cargar',
       'retention-sweep',
       'sales-reconciliation',
+      'siweb-contacts-reconciliation',
       'weekly-reports',
     ]);
     expect(parsearArgs(['weekly-reports', '--', '--desde', '2026-10-01', '--muestra'])).toEqual({
@@ -265,15 +277,40 @@ describe('worker', () => {
       reintentarProveedoresPendientes: async () => 0,
       despachar: async () => ({ sent: 0, failed: 0, needs_reconciliation: 0 }),
     };
+    const contactos = {
+      despachar: vi.fn(async () => ({
+        sent: 1,
+        failed: 0,
+        needs_reconciliation: 0,
+        por_revisar: 0,
+        aplazados: 0,
+      })),
+    };
     const r = await JOBS['outbox-dispatcher']!(
       {
         ...ctx,
         config: { ...ctx.config, SIWEB_STOCK_WRITE_MODE: 'entries_and_withdrawals' },
-        siweb: { outbox } as never,
+        siweb: { outbox, contactos } as never,
       },
       {},
     );
-    expect(r).toMatchObject({ sent: 0, failed: 0, needs_reconciliation: 0 });
+    // Los contactos no dependen de que se haya enviado stock.
+    expect(r).toMatchObject({ sent: 0, failed: 0, needs_reconciliation: 0, contactos: { sent: 1 } });
+  });
+
+  it('siweb-contacts-reconciliation concilia, después envía y avisa si queda incompleta', async () => {
+    const job = JOBS['siweb-contacts-reconciliation']!;
+    expect(await job(ctx, {})).toEqual({ inactivo: 'Siweb360 no configurado' });
+    const pasos: string[] = [];
+    const contactos = {
+      iniciarConciliacion: async (origen: string) => (pasos.push(origen), 'id-1'),
+      conciliar: async (id: string) => (pasos.push(id), { revisados: 2, noComparados: 1 }),
+      despachar: async () => (pasos.push('enviar'), { sent: 0 }),
+    };
+    const log = vi.fn();
+    expect(await job({ ...ctx, log, siweb: { contactos } as never }, {})).toMatchObject({ revisados: 2 });
+    expect(pasos).toEqual(['semanal', 'id-1', 'enviar']);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('ALERTA'), { noComparados: 1 });
   });
 
   it('retention-sweep ELIMINA lo de más de 5 años (salidas, recetas con imágenes, propietarios, entradas) y deja lo reciente', async () => {
@@ -426,6 +463,175 @@ describe('worker', () => {
         await tx.delete(dispensacion).where(eq(dispensacion.id, x!.id));
       }),
     ).rejects.toThrow();
+  });
+
+  // Retirada antigua de una línea; `importacionId` si viene de un fichero.
+  async function retiradaVieja(secuencia: number, importacionId: string | null = null) {
+    const viejo = new Date('2020-01-10T10:00:00Z');
+    const [r] = await h.db
+      .insert(retirada)
+      .values({
+        anio: 2020,
+        secuencia,
+        numero: `RET-2020-${secuencia}`,
+        fecha: '2020-01-10',
+        importacionId,
+        creadaPor: 'e',
+        confirmadaAt: viejo,
+      })
+      .returning();
+    const [l] = await h.db
+      .insert(retiradaLinea)
+      .values({
+        retiradaId: r!.id,
+        numero: 1,
+        cn: '570016',
+        nombre: 'X',
+        lote: 'L',
+        caducidad: '2019-12-31',
+        unidades: 1,
+        motivo: 'CADUCADO',
+        origenDatos: 'manual',
+        actualizarStock: false,
+      })
+      .returning();
+    return { id: r!.id, lineaId: l!.id };
+  }
+
+  it('retention-sweep elimina las retiradas de más de 5 años con su anulación y su movimiento vinculado', async () => {
+    const viejo = new Date('2020-01-11T10:00:00Z');
+    const r = await retiradaVieja(1);
+    await h.db.insert(retiradaAnulacion).values({ retiradaId: r.id, motivo: 'x', actor: 'e', at: viejo });
+    await h.db.insert(siwebMovimiento).values({
+      id: 1,
+      variantId: 1,
+      cn: '570016',
+      quantity: -1,
+      reason: 'expiry',
+      createdAtSiweb: viejo,
+      leidoAt: viejo,
+    });
+    await h.db.insert(movimientoJustificacion).values({
+      movimientoId: 1,
+      tipo: 'AUTO_RETIRADA',
+      retiradaLineaId: r.lineaId,
+      actor: 'sales-reconciliation',
+      at: viejo,
+    });
+    const res = await JOBS['retention-sweep']!(ctx, {});
+    expect(await h.db.select().from(retirada).where(eq(retirada.id, r.id))).toEqual([]);
+    expect(await h.db.select().from(siwebMovimiento)).toEqual([]);
+    expect(res).toMatchObject({ retiradas: 1, movimientosRetirada: 1 });
+  });
+
+  it('retention-sweep elimina veterinarios y clínicas de más de 5 años sin uso, y conserva los que lo tienen', async () => {
+    const viejo = new Date('2020-01-10T10:00:00Z');
+    const nuevoVet = async (nombre: string, createdAt = viejo) =>
+      (await h.db.insert(veterinario).values({ nombre, createdAt }).returning())[0]!.id;
+    const nuevaClinica = async (nombre: string, createdAt = viejo) =>
+      (await h.db.insert(clinica).values({ nombre, nombreClave: nombre, createdAt }).returning())[0]!.id;
+    const [sinUso, conReceta, reciente] = [
+      await nuevoVet('v sin uso'),
+      await nuevoVet('v con receta'),
+      await nuevoVet('v reciente', new Date('2026-01-01T00:00:00Z')),
+    ];
+    const [huerfana, vigente, cerrada, propuesta] = [
+      await nuevaClinica('c huerfana'),
+      await nuevaClinica('c vigente'),
+      await nuevaClinica('c cerrada'),
+      await nuevaClinica('c propuesta'),
+    ];
+    await h.db.insert(receta).values({ tipo: 'papel', veterinarioId: conReceta, creadaPor: 'e' });
+    const rel = { desde: '2020-01-10', origen: 'receta' as const, creadaPor: 'e' };
+    await h.db.insert(veterinarioClinica).values([
+      { ...rel, veterinarioId: sinUso, clinicaId: huerfana },
+      { ...rel, veterinarioId: conReceta, clinicaId: vigente },
+      { ...rel, veterinarioId: conReceta, clinicaId: cerrada, hasta: '2020-06-01' },
+    ]);
+    const dif = { campo: 'telefono' as const, valorNuevo: '1', origen: 'receta' as const };
+    await h.db.insert(contactoDiferencia).values([
+      { ...dif, entidad: 'veterinario', entidadId: sinUso, valorClave: 'a' },
+      {
+        ...dif,
+        entidad: 'veterinario',
+        entidadId: conReceta,
+        valorClave: 'b',
+        estado: 'resuelta',
+        resueltaAt: viejo,
+      },
+      {
+        ...dif,
+        entidad: 'veterinario',
+        entidadId: conReceta,
+        campo: 'clinica',
+        valorClave: 'c',
+        clinicaId: propuesta,
+      },
+    ]);
+    await h.db.insert(contactoConciliacion).values([
+      { origen: 'semanal', iniciadaPor: 'x', inicio: viejo, estado: 'completa' },
+      { origen: 'semanal', iniciadaPor: 'x', inicio: new Date('2026-10-01T00:00:00Z'), estado: 'completa' },
+    ]);
+    const fila = (
+      clave: string,
+      entidadId: string,
+      status: 'pending' | 'resolved_manually',
+      createdAt: Date,
+    ) => ({
+      operation: 'siweb_sincronizar_contacto',
+      payload: {},
+      idempotencyKey: clave,
+      entidad: 'veterinario',
+      entidadId,
+      status,
+      createdAt,
+    });
+    await h.db
+      .insert(outbox)
+      .values([
+        fila('ret-1', sinUso, 'pending', viejo),
+        fila('ret-2', conReceta, 'resolved_manually', viejo),
+        fila('ret-3', conReceta, 'pending', viejo),
+      ]);
+
+    const res = await JOBS['retention-sweep']!(ctx, {});
+    expect(res).toMatchObject({ veterinarios: 1, clinicas: 2 });
+    const vets = (await h.db.select({ id: veterinario.id }).from(veterinario)).map((x) => x.id);
+    expect(vets).toEqual(expect.arrayContaining([conReceta, reciente]));
+    expect(vets).not.toContain(sinUso);
+    expect((await h.db.select().from(clinica)).map((x) => x.nombre).sort()).toEqual([
+      'c propuesta',
+      'c vigente',
+    ]);
+    expect((await h.db.select().from(contactoDiferencia)).map((x) => x.valorClave)).toEqual(['c']);
+    expect(await h.db.select().from(contactoConciliacion)).toHaveLength(1);
+    expect(
+      (await h.db.select().from(outbox).where(like(outbox.idempotencyKey, 'ret-%'))).map(
+        (x) => x.idempotencyKey,
+      ),
+    ).toEqual(['ret-3']);
+  });
+
+  it('retention-sweep conserva la importación de una retirada que sigue guardada', async () => {
+    const [imp] = await h.db
+      .insert(importacion)
+      .values({
+        tipo: 'retiradas',
+        fichero: 'retiradas.xlsx',
+        sha256: 'r',
+        filas: 1,
+        creadaPor: 'e',
+        createdAt: new Date('2020-01-10T10:00:00Z'),
+      })
+      .returning();
+    const r = await retiradaVieja(2, imp!.id);
+    // Anulada hace menos de 5 años: la retirada y su anulación se conservan, y con ellas la importación.
+    await h.db
+      .insert(retiradaAnulacion)
+      .values({ retiradaId: r.id, motivo: 'x', actor: 'e', at: new Date('2026-01-01T00:00:00Z') });
+    await JOBS['retention-sweep']!(ctx, {});
+    expect(await h.db.select().from(retirada).where(eq(retirada.id, r.id))).toHaveLength(1);
+    expect(await h.db.select().from(importacion).where(eq(importacion.id, imp!.id))).toHaveLength(1);
   });
 
   it('nomenclator-import exige fichero o muestra', async () => {

@@ -37,48 +37,46 @@ export function Topbar({ alAbrirMenuMovil, tema, alCambiarTema }: PropsTopbar) {
 
   return (
     <>
-      <header className="h-16 sticky top-0 z-30 flex items-center justify-between gap-2 sm:gap-4 px-3 sm:px-6 bg-white/95 dark:bg-superficie/95 backdrop-blur-md border-b border-slate-200/90 dark:border-white/10 shrink-0">
+      <header className="h-14 sticky top-0 z-30 flex items-center justify-between gap-2 sm:gap-4 px-3 sm:px-6 bg-menu border-b border-borde shrink-0">
         {/* Zona Izquierda: Botón hamburguesa en móvil/tablet (< 1024px) o contexto en escritorio */}
         <div className="flex items-center gap-3 shrink-0">
           <button
             type="button"
-            className="inline-flex lg:hidden h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-texto hover:bg-slate-100 dark:border-superficie-borde dark:text-acento cursor-pointer"
+            className="inline-flex lg:hidden h-11 w-11 items-center justify-center rounded-lg border border-borde text-texto hover:bg-fondo cursor-pointer"
             aria-label="Abrir menú de navegación"
             onClick={alAbrirMenuMovil}
           >
             <Menu className="h-5 w-5" />
           </button>
 
-          {/* Contexto normativo en escritorio (>= 1024px) */}
-          <div className="hidden lg:flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-400">
+          {/* Contexto normativo cuando sobra ancho */}
+          <div className="hidden 2xl:flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-texto-atenuado">
             <span>Farmacia Veterinaria</span>
-            <span className="text-slate-300 dark:text-white/20">/</span>
-            <span className="text-marca dark:text-acento font-bold">Mundo Mascotix</span>
+            <span className="text-texto-atenuado">/</span>
+            <span className="text-marca font-bold">Mundo Mascotix</span>
           </div>
 
           {/* Identidad móvil compacta (< 1024px) */}
           <div className="flex lg:hidden items-center gap-2">
             <img src="/favicon.png" alt="Mascotix" className="h-6 w-6" />
-            <span className="font-titulo text-sm font-bold text-marca dark:text-acento hidden xs:inline">
-              Mascotix
-            </span>
+            <span className="font-titulo text-sm font-bold text-marca hidden xs:inline">Mascotix</span>
           </div>
         </div>
 
         {/* Zona Central: Buscador rápido / Paleta de comandos ⌘K */}
-        <div className="hidden md:flex flex-1 justify-center max-w-[180px] lg:max-w-xs mx-1 sm:mx-2">
+        <div className="hidden md:flex flex-1 max-w-md min-w-0">
           <button
             type="button"
             data-testid="busqueda-rapida"
             onClick={() => setComandoAbierto(true)}
             aria-label="Buscar o saltar a pantalla (⌘K)"
-            className="w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50/80 hover:bg-slate-100 hover:border-slate-300 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10 text-xs font-medium text-slate-500 dark:text-slate-400 transition-all cursor-pointer shadow-2xs"
+            className="w-full flex items-center justify-between gap-2 px-3 rounded-lg border border-borde bg-fondo hover:border-borde-campo text-sm font-medium text-texto-atenuado transition-colors cursor-pointer"
           >
             <span className="flex items-center gap-2 truncate">
-              <Search className="h-4 w-4 shrink-0 text-slate-400 dark:text-slate-400" aria-hidden="true" />
+              <Search className="h-4 w-4 shrink-0 text-texto-atenuado" aria-hidden="true" />
               <span className="truncate">Ir a una pantalla…</span>
             </span>
-            <kbd className="inline-flex items-center gap-0.5 rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-500 shadow-2xs dark:border-white/10 dark:bg-superficie dark:text-slate-400 shrink-0">
+            <kbd className="inline-flex items-center gap-0.5 rounded border border-borde bg-superficie px-1.5 py-0.5 font-mono text-xs text-texto-atenuado shadow-xs shrink-0">
               ⌘K
             </kbd>
           </button>
@@ -88,7 +86,7 @@ export function Topbar({ alAbrirMenuMovil, tema, alCambiarTema }: PropsTopbar) {
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 ml-auto">
           {/* Selector de tema de 3 posiciones */}
           <div
-            className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-0.5 dark:bg-black/30 dark:border-superficie-borde"
+            className="inline-flex items-center rounded-lg bg-fondo"
             role="radiogroup"
             aria-label="Preferencia de tema visual"
           >
@@ -99,10 +97,8 @@ export function Topbar({ alAbrirMenuMovil, tema, alCambiarTema }: PropsTopbar) {
               aria-checked={tema === 'claro'}
               role="radio"
               onClick={() => alCambiarTema('claro')}
-              className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition-all cursor-pointer ${
-                tema === 'claro'
-                  ? 'bg-white text-marca shadow-xs dark:bg-superficie dark:text-acento'
-                  : 'text-slate-500 hover:text-texto dark:text-slate-400'
+              className={`inline-flex h-11 w-11 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                tema === 'claro' ? 'bg-secundario text-marca' : 'text-texto-atenuado hover:text-texto'
               }`}
             >
               <Sun className="h-4 w-4" />
@@ -114,10 +110,8 @@ export function Topbar({ alAbrirMenuMovil, tema, alCambiarTema }: PropsTopbar) {
               aria-checked={tema === 'oscuro'}
               role="radio"
               onClick={() => alCambiarTema('oscuro')}
-              className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition-all cursor-pointer ${
-                tema === 'oscuro'
-                  ? 'bg-white text-marca shadow-xs dark:bg-superficie dark:text-acento'
-                  : 'text-slate-500 hover:text-texto dark:text-slate-400'
+              className={`inline-flex h-11 w-11 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                tema === 'oscuro' ? 'bg-secundario text-marca' : 'text-texto-atenuado hover:text-texto'
               }`}
             >
               <Moon className="h-4 w-4" />
@@ -129,10 +123,8 @@ export function Topbar({ alAbrirMenuMovil, tema, alCambiarTema }: PropsTopbar) {
               aria-checked={tema === 'sistema'}
               role="radio"
               onClick={() => alCambiarTema('sistema')}
-              className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition-all cursor-pointer ${
-                tema === 'sistema'
-                  ? 'bg-white text-marca shadow-xs dark:bg-superficie dark:text-acento'
-                  : 'text-slate-500 hover:text-texto dark:text-slate-400'
+              className={`inline-flex h-11 w-11 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                tema === 'sistema' ? 'bg-secundario text-marca' : 'text-texto-atenuado hover:text-texto'
               }`}
             >
               <Laptop className="h-4 w-4" />
@@ -155,7 +147,7 @@ export function Topbar({ alAbrirMenuMovil, tema, alCambiarTema }: PropsTopbar) {
               <select
                 id="usuario-dev"
                 data-testid="usuario-dev"
-                className="h-9 rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-semibold text-texto dark:bg-superficie dark:border-superficie-borde dark:text-texto cursor-pointer"
+                className="h-11 rounded-lg border border-borde-campo bg-superficie px-2.5 text-sm font-semibold text-texto cursor-pointer"
                 value={usuario?.id ?? ''}
                 onChange={(e) => cambiarUsuarioDev(e.target.value)}
               >
@@ -166,7 +158,7 @@ export function Topbar({ alAbrirMenuMovil, tema, alCambiarTema }: PropsTopbar) {
                 ))}
               </select>
               <label
-                className="flex items-center gap-1 text-xs font-medium cursor-pointer"
+                className="flex min-h-11 min-w-11 items-center gap-1 text-sm font-medium cursor-pointer"
                 title="Simula la autenticación multifactor (solo desarrollo)"
               >
                 <input
@@ -180,10 +172,10 @@ export function Topbar({ alAbrirMenuMovil, tema, alCambiarTema }: PropsTopbar) {
             </div>
           ) : (
             usuario && (
-              <div className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-xl bg-slate-100/70 dark:bg-white/5 border border-slate-200/60 dark:border-white/10">
-                <span className="text-xs font-semibold text-texto dark:text-slate-200">{usuario.nombre}</span>
+              <div className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-fondo border border-borde">
+                <span className="text-sm font-semibold text-texto">{usuario.nombre}</span>
                 {usuario.roles && usuario.roles.length > 0 && (
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400">
+                  <span className="text-xs font-bold uppercase tracking-wider text-texto-atenuado">
                     {usuario.roles.join(', ')}
                   </span>
                 )}
@@ -201,7 +193,7 @@ export function Topbar({ alAbrirMenuMovil, tema, alCambiarTema }: PropsTopbar) {
             <button
               type="button"
               onClick={() => void salir()}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-texto hover:bg-slate-100 dark:hover:bg-superficie-borde/40 cursor-pointer transition-colors"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-semibold text-texto hover:bg-fondo cursor-pointer transition-colors"
               title="Cerrar la sesión en este equipo"
             >
               <LogOut aria-hidden="true" className="h-4 w-4" />

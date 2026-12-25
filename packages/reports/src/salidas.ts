@@ -92,6 +92,10 @@ export interface Salida {
   registro?: 'completo' | 'pendiente' | 'no aplica';
   /** Conciliación con el ticket del TPV. */
   conciliacion?: 'conciliada' | 'pendiente' | 'discrepancia' | 'no aplica';
+  /** Enlace a la receta, serie del envase y cuándo se anuló: para la trazabilidad, no se exportan (specs/022). */
+  recetaId?: string | null;
+  serie?: string | null;
+  fechaAnulacion?: Date | string | null;
   /** Alta manual (specs/011): cuándo se dio de alta, por qué y dónde está el papel (sin datos personales). */
   altaManualDetalle?: { fecha: Date | string; motivo: string | null; custodia: string | null } | null;
 }

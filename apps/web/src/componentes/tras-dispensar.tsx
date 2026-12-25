@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { RecetaConfirmadaInput } from '@mmx/shared';
+import type { AvisoContacto, RecetaConfirmadaInput } from '@mmx/shared';
 import { ApiError, get, post, put } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { CN } from '../lib/textos';
 import { DatosRegistro } from '../paginas/revision';
+import { AvisosContacto } from './avisos-contacto';
 import { Boton, Campo, Mensaje, Tarjeta } from './ui';
 import { TicketMultiRxModal } from './ticket-multi-rx';
 
@@ -56,6 +57,7 @@ export function TrasDispensar({
   });
   const [r, setR] = useState<RecetaConfirmadaInput | null>(null);
   const [estado, setEstado] = useState<'editando' | 'guardado' | 'pendiente'>('editando');
+  const [avisos, setAvisos] = useState<AvisoContacto[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
   const [numTicket, setNumTicket] = useState('');
   const [vinculando, setVinculando] = useState(false);
@@ -92,7 +94,8 @@ export function TrasDispensar({
   const guardar = async () => {
     setMsg(null);
     try {
-      await put(`/api/recetas/${recetaId}/registro`, r);
+      const g = await put<{ avisos?: AvisoContacto[] }>(`/api/recetas/${recetaId}/registro`, r);
+      setAvisos(g.avisos ?? []);
       setEstado('guardado');
       await qc.invalidateQueries({ queryKey: ['conciliacion', recetaId] });
     } catch (e) {
@@ -110,13 +113,14 @@ export function TrasDispensar({
       )}
       {pendienteRegistro && r && (
         <Tarjeta titulo="Datos para el registro de salidas">
-          <p className="mb-3 text-slate-700">
+          <p className="mb-3 text-texto">
             Ya está dispensado. Transcribe ahora los datos de la receta o déjalo pendiente para más tarde.
           </p>
           <DatosRegistro
             r={r}
             set={(f) => setR((x) => (x ? f(x) : x))}
             dud={(k) => q.data?.dudosos.includes(k) ?? false}
+            numFijo
           />
           {msg && <Mensaje tipo="error">{msg}</Mensaje>}
           <div className="mt-4 flex flex-wrap gap-3">
@@ -130,6 +134,7 @@ export function TrasDispensar({
         </Tarjeta>
       )}
       {estado === 'guardado' && <Mensaje tipo="ok">Registro guardado.</Mensaje>}
+      <AvisosContacto avisos={avisos} />
       {estado === 'pendiente' && (
         <Mensaje tipo="aviso">
           Registro pendiente: lo tienes en{' '}
@@ -163,8 +168,8 @@ export function TrasDispensar({
           >
             Comprobar ahora
           </Boton>
-          <div className="mt-4 border-t border-slate-200 pt-3">
-            <p className="mb-2 text-sm font-medium text-slate-700">
+          <div className="mt-4 border-t border-borde pt-3">
+            <p className="mb-2 text-sm font-medium text-texto">
               Vincular a ticket de venta (soporta multi-receta):
             </p>
             <div className="flex flex-wrap items-end gap-2">
@@ -220,7 +225,7 @@ function CobroDemo({
   const [hecho, setHecho] = useState<string | null>(null);
   return (
     <Tarjeta titulo="Demo: cobro en el TPV" className="border-2 border-dashed border-dorado">
-      <p className="mb-2 text-sm text-slate-700">
+      <p className="mb-2 text-sm text-texto">
         En la tienda esto lo hace el TPV de Siweb360. Aquí puedes simular el ticket (cambia las unidades para
         provocar una discrepancia).
       </p>
@@ -239,6 +244,7 @@ function CobroDemo({
         </div>
       ))}
       <Boton
+        variante="secundario"
         className="mt-3"
         data-testid="simular-cobro"
         disabled={!!hecho}

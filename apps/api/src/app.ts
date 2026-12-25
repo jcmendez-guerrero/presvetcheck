@@ -19,12 +19,15 @@ import { registrarErrores } from './plugins/errores';
 import { rutasAdmin } from './rutas/admin';
 import { rutasAsistente } from './rutas/asistente';
 import { rutasConsultaDni } from './rutas/consulta-dni';
+import { rutasContactos } from './rutas/contactos';
 import { rutasMedicamentos } from './rutas/medicamentos';
 import { rutasMovil } from './rutas/movil';
 import { rutasOperativa } from './rutas/operativa';
 import { rutasRecetas } from './rutas/recetas';
 import { rutasRegistros } from './rutas/registros';
 import { rutasRetiradas } from './rutas/retiradas';
+import { rutasTrazabilidad } from './rutas/trazabilidad';
+import { rutasAnalisis } from './rutas/analisis';
 import { rutasReportes } from './rutas/reportes';
 import { rutasSistema } from './rutas/sistema';
 
@@ -116,6 +119,9 @@ export async function buildApp({ deps, auth, logger }: BuildAppOptions): Promise
   await rutasRegistros(app, deps);
   await rutasConsultaDni(app, deps);
   await rutasRetiradas(app, deps);
+  await rutasContactos(app, deps);
+  await rutasTrazabilidad(app, deps);
+  await rutasAnalisis(app, deps);
   await rutasAdmin(app, deps);
   await rutasReportes(app, deps);
   await rutasMovil(app, deps);

@@ -43,15 +43,15 @@ const APUNTE = {
 async function abrir(
   page: Page,
   usuario: 'dev-admin' | 'dev-veterinaria' | 'dev-empleado',
-  o: { mfa?: boolean; consultas?: object[] } = {},
+  o: { dobleFactor?: boolean; consultas?: object[] } = {},
 ) {
   const pedidas: { ruta: string; cuerpo: Record<string, unknown> | null }[] = [];
   await page.addInitScript(
-    ([u, mfa]) => {
-      localStorage.setItem('mmx.devUser', u!);
-      localStorage.setItem('mmx.devMfa', mfa!);
+    ([u, doble]) => {
+      localStorage.setItem('mmx.devUser', u);
+      if (doble) localStorage.setItem('mmx.devMfa', '1');
     },
-    [usuario, o.mfa === false ? '0' : '1'],
+    [usuario, o.dobleFactor !== false] as const,
   );
   await page.route('**/api/registros/**', async (route) => {
     const ruta = new URL(route.request().url()).pathname.replace('/api/registros/', '');
@@ -183,7 +183,7 @@ test('el error sale junto a su campo y la explicación solo se pide si el motivo
 });
 
 test('sin doble factor, la acción y la tarjeta solo enseñan el aviso', async ({ page }) => {
-  await abrir(page, 'dev-admin', { mfa: false });
+  await abrir(page, 'dev-admin', { dobleFactor: false });
   const aviso = 'Para ver el DNI completo tienes que entrar con doble factor.';
   await expect(tarjeta(page).getByText(aviso)).toBeVisible();
   await expect(tarjeta(page).getByRole('button', { name: 'Comprobar' })).toHaveCount(0);

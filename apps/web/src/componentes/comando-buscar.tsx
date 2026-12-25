@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import {
+  BarChart3,
   BookOpen,
   Clock,
   FileText,
@@ -10,12 +11,15 @@ import {
   MessageSquare,
   Package,
   PackageMinus,
+  Route,
   Search,
   Settings,
   ShoppingBag,
+  Users,
   X,
 } from 'lucide-react';
 import { useFocusTrap } from '../lib/a11y';
+import { pantallaActiva } from '../lib/analisis';
 import { useAuth } from '../lib/auth';
 
 export interface DestinoComando {
@@ -86,6 +90,15 @@ export const DESTINOS_COMANDO: DestinoComando[] = [
     roles: ['empleado', 'veterinaria_responsable'],
   },
   {
+    id: 'contactos',
+    titulo: 'Veterinarios y clínicas',
+    seccion: 'Operaciones / Recepción y Stock',
+    descripcion: 'Datos por completar, coincidencias y cambios de clínica en Siweb360',
+    ruta: '/contactos',
+    icono: Users,
+    roles: ['empleado', 'veterinaria_responsable', 'admin'],
+  },
+  {
     id: 'retiradas',
     titulo: 'Retiradas',
     seccion: 'Operaciones / Recepción y Stock',
@@ -102,6 +115,24 @@ export const DESTINOS_COMANDO: DestinoComando[] = [
     ruta: '/registros',
     icono: BookOpen,
     roles: ['empleado', 'veterinaria_responsable', 'admin'],
+  },
+  {
+    id: 'trazabilidad',
+    titulo: 'Trazabilidad',
+    seccion: 'Registros y Consultas',
+    descripcion: 'De dónde vino un lote y a dónde ha ido',
+    ruta: '/trazabilidad',
+    icono: Route,
+    roles: ['empleado', 'veterinaria_responsable', 'admin'],
+  },
+  {
+    id: 'analisis',
+    titulo: 'Análisis',
+    seccion: 'Registros y Consultas',
+    descripcion: 'Totales de entradas y salidas: medicamentos, centros, profesionales y especies',
+    ruta: '/analisis',
+    icono: BarChart3,
+    roles: ['veterinaria_responsable', 'admin'],
   },
   {
     id: 'vademecum',
@@ -146,7 +177,7 @@ interface Props {
 }
 
 export function ComandoBuscar({ abierto, alCerrar }: Props) {
-  const { tiene } = useAuth();
+  const { tiene, config } = useAuth();
   const navigate = useNavigate();
   const [consulta, setConsulta] = useState('');
   const [indiceActivo, setIndiceActivo] = useState(0);
@@ -157,8 +188,8 @@ export function ComandoBuscar({ abierto, alCerrar }: Props) {
 
   // Filtrar destinos accesibles para el usuario según sus roles
   const destinosAutorizados = useMemo(() => {
-    return DESTINOS_COMANDO.filter((d) => !d.roles || tiene(...d.roles));
-  }, [tiene]);
+    return DESTINOS_COMANDO.filter((d) => (!d.roles || tiene(...d.roles)) && pantallaActiva(d.id, config));
+  }, [tiene, config]);
 
   // Filtrar por término de búsqueda
   const destinosFiltrados = useMemo(() => {
@@ -218,18 +249,18 @@ export function ComandoBuscar({ abierto, alCerrar }: Props) {
       role="dialog"
       aria-modal="true"
       aria-label="Ir a una pantalla"
-      className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-16 sm:pt-24 bg-black/60 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-16 sm:pt-24 bg-black/60"
       onClick={(e) => {
         if (e.target === e.currentTarget) alCerrar();
       }}
     >
       <div
         ref={dialogoRef}
-        className="w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-superficie-borde dark:bg-superficie dark:text-texto flex flex-col"
+        className="w-full max-w-xl overflow-hidden rounded-xl border border-borde bg-superficie shadow-2xl flex flex-col"
       >
         {/* Cabecera del buscador */}
-        <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-3.5 dark:border-superficie-borde">
-          <Search className="h-5 w-5 text-slate-400 dark:text-slate-400 shrink-0" aria-hidden="true" />
+        <div className="flex items-center gap-3 border-b border-borde px-4 py-3.5">
+          <Search className="h-5 w-5 text-texto-atenuado shrink-0" aria-hidden="true" />
           <input
             ref={inputRef}
             type="search"
@@ -240,13 +271,13 @@ export function ComandoBuscar({ abierto, alCerrar }: Props) {
             }}
             onKeyDown={manejarTeclado}
             placeholder="Ir a una pantalla o buscar comando… (ej. Recetas, Stock, Libros)"
-            className="flex-1 bg-transparent text-sm sm:text-base font-medium outline-hidden placeholder:text-slate-400 dark:placeholder:text-slate-400 text-texto"
+            className="flex-1 bg-transparent text-sm sm:text-base font-medium outline-hidden placeholder:text-texto-atenuado text-texto"
             aria-label="Buscar pantalla"
           />
           <button
             type="button"
             onClick={alCerrar}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-texto dark:hover:bg-white/10 cursor-pointer"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-texto-atenuado hover:bg-fondo hover:text-texto cursor-pointer"
             aria-label="Cerrar diálogo de búsqueda"
           >
             <X className="h-5 w-5" />
@@ -256,7 +287,7 @@ export function ComandoBuscar({ abierto, alCerrar }: Props) {
         {/* Lista de resultados */}
         <div className="max-h-[60vh] overflow-y-auto p-2" role="listbox" aria-label="Pantallas encontradas">
           {destinosFiltrados.length === 0 ? (
-            <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+            <div className="p-8 text-center text-sm text-texto-atenuado">
               No se han encontrado pantallas que coincidan con «{consulta}».
             </div>
           ) : (
@@ -271,16 +302,12 @@ export function ComandoBuscar({ abierto, alCerrar }: Props) {
                   onClick={() => ejecutarDestino(d)}
                   onMouseEnter={() => setIndiceActivo(idx)}
                   className={`flex items-center gap-3.5 rounded-xl px-3.5 py-3 transition-colors cursor-pointer text-left ${
-                    activo
-                      ? 'bg-pedir-bg text-marca dark:bg-acento/15 dark:text-acento'
-                      : 'text-texto hover:bg-slate-100/70 dark:text-slate-200 dark:hover:bg-white/5'
+                    activo ? 'bg-secundario text-marca' : 'text-texto hover:bg-fondo'
                   }`}
                 >
                   <div
                     className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                      activo
-                        ? 'bg-marca/10 text-marca dark:bg-acento/20 dark:text-acento'
-                        : 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300'
+                      activo ? 'bg-marca/10 text-marca' : 'bg-fondo text-texto-atenuado'
                     }`}
                   >
                     <Icono className="h-5 w-5" />
@@ -288,14 +315,12 @@ export function ComandoBuscar({ abierto, alCerrar }: Props) {
                   <div className="flex flex-1 flex-col overflow-hidden">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-sm truncate text-texto">{d.titulo}</span>
-                      <span className="text-[11px] font-medium uppercase tracking-wide text-texto-muted dark:text-slate-400 shrink-0">
+                      <span className="text-xs font-medium uppercase tracking-wide text-texto-atenuado shrink-0">
                         {d.seccion}
                       </span>
                     </div>
                     {d.descripcion && (
-                      <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                        {d.descripcion}
-                      </span>
+                      <span className="text-sm text-texto-atenuado truncate">{d.descripcion}</span>
                     )}
                   </div>
                 </div>
@@ -305,26 +330,26 @@ export function ComandoBuscar({ abierto, alCerrar }: Props) {
         </div>
 
         {/* Pie con atajos informativos */}
-        <div className="flex items-center justify-between border-t border-slate-100 px-4 py-2.5 text-[11px] text-slate-400 dark:border-superficie-borde dark:text-slate-400 bg-slate-50/50 dark:bg-black/10">
+        <div className="flex items-center justify-between border-t border-borde px-4 py-2.5 text-sm text-texto-atenuado bg-fondo">
           <div className="flex items-center gap-3">
             <span>
-              <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] shadow-2xs dark:border-white/10 dark:bg-superficie">
+              <kbd className="rounded border border-borde bg-superficie px-1.5 py-0.5 font-mono text-xs shadow-xs">
                 ↑
               </kbd>{' '}
-              <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] shadow-2xs dark:border-white/10 dark:bg-superficie">
+              <kbd className="rounded border border-borde bg-superficie px-1.5 py-0.5 font-mono text-xs shadow-xs">
                 ↓
               </kbd>{' '}
               Navegar
             </span>
             <span>
-              <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] shadow-2xs dark:border-white/10 dark:bg-superficie">
+              <kbd className="rounded border border-borde bg-superficie px-1.5 py-0.5 font-mono text-xs shadow-xs">
                 ↵
               </kbd>{' '}
               Seleccionar
             </span>
           </div>
           <span>
-            <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] shadow-2xs dark:border-white/10 dark:bg-superficie">
+            <kbd className="rounded border border-borde bg-superficie px-1.5 py-0.5 font-mono text-xs shadow-xs">
               esc
             </kbd>{' '}
             Cerrar

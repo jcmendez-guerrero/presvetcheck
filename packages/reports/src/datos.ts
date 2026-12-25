@@ -2,12 +2,14 @@ import { and, asc, eq, gt, gte, inArray, lt, lte, or, sql } from 'drizzle-orm';
 import {
   cimavetMedicamento,
   entradaImportada,
+  filas as filasDe,
   importacion,
   salidaImportada,
   conciliacion,
   cimavetPresentacion,
   discrepancia,
   dispensacion,
+  dispensacionVigente,
   movimientoJustificacion,
   siwebMovimiento,
   distribuidor,
@@ -25,7 +27,16 @@ import {
 } from '@mmx/db';
 import type { ColumnCipher, Db } from '@mmx/db';
 import { ocultarConocidos, taparDnis } from '@mmx/domain';
-import { fechaEntrada, type Baja, type Entrada, type MovimientoPsicotropo } from './entradas';
+import type { AnyPgColumn } from 'drizzle-orm/pg-core';
+import {
+  fechaEntrada,
+  type Baja,
+  type Entrada,
+  type JustificacionStock,
+  type MovimientoPsicotropo,
+} from './entradas';
+import type { EnvasesDispensados, SalidaAnalisis } from './analisis';
+import type { EntregaTitular } from './localidades';
 import {
   DomainError,
   TEXTO_MOTIVO,
@@ -48,16 +59,21 @@ import type { Salida } from './salidas';
  * siempre en ese mismo día en Madrid); si no, la de la venta.
  */
 const fechaRegistro = sql`coalesce((${dispensacion.fechaOriginal} + time '12:00') at time zone 'UTC', ${dispensacion.fechaVenta})`;
+/** Día de Madrid de `fechaRegistro`, como texto. */
+const diaRegistro = sql<string>`coalesce(${dispensacion.fechaOriginal}, (${dispensacion.fechaVenta} at time zone 'Europe/Madrid')::date)::text`;
 /** Libro de psicótropos: la salida cuenta en su fecha de registro; una anulación, el día en que se anula. */
 const fechaMovimiento = sql`case when ${dispensacion.anulaDispensacionId} is null then ${fechaRegistro} else ${dispensacion.fechaVenta} end`;
+
+/** Recepciones cuyas líneas son entradas en los registros: ni las abiertas ni las descartadas (conservan sus líneas). */
+const ESTADOS_CON_ENTRADA = ['FINALIZADA', 'SINCRONIZADA', 'ERROR_SINCRONIZACION'];
 
 // Se mantiene la exportación desde @mmx/reports (la usan el worker y la API).
 export { rangoMadrid };
 
-/** DNI del titular tal como está guardado en la receta (cifrado), sin descifrarlo. */
-function dniTitularEnc(conf: unknown): string | null {
+/** Datos del titular tal como están guardados en la receta (cifrados), sin descifrarlos. */
+function titularCifrado(conf: unknown) {
   const c = conf as { _cifrado?: boolean; titular?: Record<string, string | null> } | null;
-  return c?._cifrado ? (c.titular?.dni ?? null) : null;
+  return c?._cifrado ? (c.titular ?? null) : null;
 }
 
 /** Lo que se enseña en lugar de un dato cifrado dañado: uno solo no puede impedir ver el resto del registro. */
@@ -108,20 +124,176 @@ function titularDeReceta(
   { propietario }: ReturnType<typeof lector>,
   retiraEnc: string | null,
 ): Salida['propietario'] {
-  const t = (conf as { _cifrado?: boolean; titular?: Record<string, string | null> } | null)?.titular;
-  if (!t || !(conf as { _cifrado?: boolean })._cifrado) return null;
+  const t = titularCifrado(conf);
+  if (!t) return null;
   return propietario({ nombre: t.nombre, movil: t.telefono, dni: t.dni, direccion: t.direccion }, retiraEnc);
 }
+
+/**
+ * Datos del veterinario que constan en la receta (specs/027): su ficha cambia con el tiempo, la receta no. Lo
+ * rellenado desde la ficha (`deFicha`) no consta en el documento y sale vacío.
+ */
+function veterinarioDeReceta(
+  conf: unknown,
+  ficha: typeof veterinario.$inferSelect | null | undefined,
+): Pick<Salida, 'veterinario' | 'numColegiado' | 'clinica' | 'direccionVeterinario'> {
+  const v = conf
+    ? ((conf as { veterinario?: Record<string, unknown> }).veterinario ?? {})
+    : ((ficha ?? {}) as Record<string, unknown>);
+  const deFicha = Array.isArray(v.deFicha) ? v.deFicha : [];
+  const dato = (k: string) => (deFicha.includes(k) ? null : ((v[k] as string | null | undefined) ?? null));
+  return {
+    veterinario: dato('nombre'),
+    numColegiado: dato('numColegiado'),
+    clinica: dato('clinica'),
+    direccionVeterinario: dato('direccion'),
+  };
+}
+
+/** Limita una consulta a unos medicamentos (specs/022). Sin `cns`, todos. */
+export interface FiltroRegistros {
+  /** Códigos nacionales de seis cifras. */
+  cns?: string[] | undefined;
+}
+
+/** Pareja medicamento + lote que coincide con una búsqueda (specs/022). */
+export interface LoteEncontrado {
+  /** Código de seis cifras y `claveLote`; nulos si el movimiento no los tiene. */
+  cn: string | null;
+  lote: string | null;
+  nombre: string;
+  /** De los movimientos que coinciden, no de todo el recorrido. */
+  caducidades: string[];
+  primero: string;
+  ultimo: string;
+}
+
+/** Comparación sin tildes ni mayúsculas. `unaccent` no está en todas las bases de datos (research R7). */
+const CON_TILDE = 'áéíóúüñÁÉÍÓÚÜÑ';
+const SIN_TILDE = 'aeiouunaeiouun';
+const MAX_LOTES = 50;
+
+/**
+ * Todos los movimientos conservados, con los criterios de los registros y lo que se puede buscar de cada uno. Sin
+ * datos del propietario: no se puede buscar por ellos (FR-006).
+ */
+const MOVIMIENTOS_CONSERVADOS = sql`
+  select l.cn, l.lote, l.nombre_farmaco as nombre, l.caducidad, coalesce(r.fecha_recepcion, r.fecha_compra) as fecha,
+    di.nombre as proveedor, r.albaran as referencia, l.seriales
+  from recepcion_linea l join recepcion r on r.id = l.recepcion_id join distribuidor di on di.id = r.distribuidor_id
+  where r.estado in ${ESTADOS_CON_ENTRADA} and l.tipo = 'medicamento'
+  union all
+  select e.cn, e.lote, e.nombre_farmaco, e.caducidad, coalesce(e.fecha_recepcion, e.fecha),
+    e.distribuidor, e.albaran, null
+  from entrada_importada e join importacion i on i.id = e.importacion_id where i.anulada_at is null
+  union all
+  select d.cn, d.lote, d.nombre_farmaco, d.caducidad,
+    coalesce(d.fecha_original, (d.fecha_venta at time zone 'Europe/Madrid')::date), null, r.numero, array[d.serial]
+  from dispensacion d left join receta r on r.id = d.receta_id where d.anula_dispensacion_id is null
+  union all
+  select s.cn, s.lote, s.nombre_farmaco, s.caducidad, s.fecha, null, s.numero_receta, null
+  from salida_importada s join importacion i on i.id = s.importacion_id where i.anulada_at is null
+  union all
+  select l.cn, l.lote, l.nombre, l.caducidad, r.fecha, coalesce(di.nombre, l.proveedor_texto), r.numero, null
+  from retirada_linea l join retirada r on r.id = l.retirada_id left join distribuidor di on di.id = l.distribuidor_id
+  union all
+  select m.cn, m.batch_number, coalesce(p.nombre, ''), null,
+    (m.created_at_siweb at time zone 'Europe/Madrid')::date, null, null, null
+  from siweb_movimiento m left join cimavet_presentacion p on p.cn = m.cn
+  where m.cn is not null and m.quantity <> 0 and exists (
+    select 1 from movimiento_justificacion j where j.movimiento_id = m.id and j.tipo = 'MOTIVO')`;
+
+/** El 7.º dígito es de control: el medicamento lo identifican los seis primeros. */
+const cn6 = (columna: AnyPgColumn) => sql<string>`left(trim(${columna}), 6)`;
+const soloCns = (columna: AnyPgColumn, { cns }: FiltroRegistros) =>
+  cns && (cns.length ? inArray(cn6(columna), cns) : sql`false`);
+
+const recetaIdPropia = sql<
+  string | null
+>`coalesce(${dispensacion.recetaId}, case when ${dispensacion.conReceta} then ${dispensacion.id} end)`;
+/** Un número de receta solo es único para quien la firma; sin número, cada fila es una receta. */
+const recetaIdImportada = (
+  s: Pick<
+    typeof salidaImportada.$inferSelect,
+    'id' | 'plantilla' | 'numeroReceta' | 'numColegiado' | 'veterinario'
+  >,
+) => {
+  if (s.plantilla !== 'A') return null;
+  const numero = s.numeroReceta?.trim();
+  return numero
+    ? `importada|${numero}|${(s.numColegiado ?? s.veterinario ?? '').trim()}`.toLowerCase()
+    : s.id;
+};
+
+/**
+ * Envases de una salida importada (specs/026). La importación guarda en `unidades` la primera cifra del texto
+ * («1 caja 20 comprimidos» → 1, «10 comprimidos» → 10): solo son envases si la cantidad era un número sin más.
+ */
+const envasesImportados = sql<number | null>`case
+  when ${salidaImportada.unidadesTexto} is null or ${salidaImportada.unidadesTexto} ~ '^ *[0-9]+ *$'
+  then ${salidaImportada.unidades} end`;
 
 /** Consultas de los registros de entradas y salidas (API y reportes semanales). */
 export class RegistrosService {
   constructor(private readonly d: { db: Db; cipher: ColumnCipher }) {}
 
+  /**
+   * Lotes con algún movimiento que coincide con el texto, el más reciente primero (specs/022). Las fechas limitan el
+   * movimiento que coincide. `hayMas` si pasan de 50.
+   */
+  async buscarLotes(o: {
+    q: string;
+    desde?: string | undefined;
+    hasta?: string | undefined;
+  }): Promise<{ lotes: LoteEncontrado[]; hayMas: boolean }> {
+    const q = o.q.trim();
+    const contiene = `%${q.toLowerCase().replace(/[\\%_]/g, '\\$&')}%`;
+    const sinTildes = [...contiene].map((c) => SIN_TILDE[CON_TILDE.indexOf(c)] ?? c).join('');
+    const r = await this.d.db.execute(sql`
+      with m as (${MOVIMIENTOS_CONSERVADOS}),
+      hallados as (
+        select nullif(left(trim(cn), 6), '') as cn, nullif(lower(trim(lote)), '') as lote, nombre, caducidad, fecha
+        from m
+        where (
+          ${/^\d{6,7}$/.test(q) ? sql`left(trim(cn), 6) = ${q.slice(0, 6)}::text or` : sql``}
+          ${q}::text = any(seriales)
+          or lower(lote) like ${contiene}::text
+          or lower(referencia) like ${contiene}::text
+          or translate(lower(nombre), ${CON_TILDE}::text, ${SIN_TILDE}::text) like ${sinTildes}::text
+          or translate(lower(proveedor), ${CON_TILDE}::text, ${SIN_TILDE}::text) like ${sinTildes}::text
+        )
+        ${o.desde ? sql`and fecha >= ${o.desde}::date` : sql``}
+        ${o.hasta ? sql`and fecha <= ${o.hasta}::date` : sql``}
+      )
+      select cn, lote, max(nombre) as nombre, min(fecha)::text as primero, max(fecha)::text as ultimo,
+        coalesce(string_agg(distinct caducidad::text, ','), '') as caducidades
+      from hallados
+      -- Sin código nacional, el nombre es lo único que distingue un medicamento de otro.
+      group by cn, lote, case when cn is null then lower(nombre) end
+      order by max(fecha) desc, cn, lote
+      limit ${MAX_LOTES + 1}`);
+    const filas = filasDe<Omit<LoteEncontrado, 'caducidades'> & { caducidades: string }>(r);
+    return {
+      lotes: filas
+        .slice(0, MAX_LOTES)
+        .map((f) => ({ ...f, caducidades: f.caducidades ? f.caducidades.split(',').sort() : [] })),
+      hayMas: filas.length > MAX_LOTES,
+    };
+  }
+
+  /** Fecha del movimiento más antiguo que se conserva, o `null` si no hay ninguno. */
+  async registrosDesde(): Promise<string | null> {
+    const r = await this.d.db.execute(
+      sql`with m as (${MOVIMIENTOS_CONSERVADOS}) select min(fecha)::text as desde from m`,
+    );
+    return filasDe<{ desde: string | null }>(r)[0]?.desde ?? null;
+  }
+
   /** Salidas del periodo, con anulaciones marcadas. Datos del propietario solo si se piden. */
   async salidas(
     desde: string,
     hasta: string,
-    opts: { incluirPropietario: boolean; dniCompleto: boolean },
+    opts: { incluirPropietario: boolean; dniCompleto: boolean } & FiltroRegistros,
   ): Promise<Salida[]> {
     const [ini, fin] = rangoMadrid(desde, hasta);
     const filas = await this.d.db
@@ -147,16 +319,17 @@ export class RegistrosService {
           gte(fechaRegistro, ini.toISOString()),
           lt(fechaRegistro, fin.toISOString()),
           sql`${dispensacion.anulaDispensacionId} is null`,
+          soloCns(dispensacion.cn, opts),
         ),
       )
       .orderBy(asc(fechaRegistro));
-    const anuladas = new Set(
+    const anuladas = new Map(
       (
         await this.d.db
-          .select({ id: dispensacion.anulaDispensacionId })
+          .select({ id: dispensacion.anulaDispensacionId, fecha: dispensacion.fechaVenta })
           .from(dispensacion)
-          .where(sql`${dispensacion.anulaDispensacionId} is not null`)
-      ).map((x) => x.id),
+          .where(and(sql`${dispensacion.anulaDispensacionId} is not null`, soloCns(dispensacion.cn, opts)))
+      ).map((x) => [x.id, x.fecha]),
     );
     const conDiscrepancia = new Set(
       (
@@ -170,6 +343,7 @@ export class RegistrosService {
     );
     const lee = lector(this.d.cipher, opts.dniCompleto);
     const propias: Salida[] = filas.map(({ d, r, v, p, pl, s, cc }) => {
+      const datosVet = veterinarioDeReceta(r?.confirmacion, v);
       const firma = (s?.autorizacion as { firma?: { garante?: string } } | null)?.firma?.garante ?? null;
       return {
         id: d.id,
@@ -188,10 +362,8 @@ export class RegistrosService {
         unidadesTexto: d.unidadesTexto,
         fechaReceta: r?.fechaEmision ?? null,
         numeroReceta: r?.numero ?? null,
-        veterinario: v?.nombre ?? null,
-        numColegiado: v?.numColegiado ?? r?.numColegiado ?? null,
-        clinica: v?.clinica ?? null,
-        direccionVeterinario: v?.direccion ?? null,
+        ...datosVet,
+        numColegiado: datosVet.numColegiado ?? r?.numColegiado ?? null,
         propietario: !opts.incluirPropietario
           ? null
           : p
@@ -201,7 +373,7 @@ export class RegistrosService {
               )
             : titularDeReceta(r?.confirmacion, lee, d.dniRetiraEnc),
         dniRetira: opts.incluirPropietario ? lee.leerDni(d.dniRetiraEnc) : null,
-        tieneDni: !!(d.dniRetiraEnc || (p ? p.dniEnc : dniTitularEnc(r?.confirmacion))),
+        tieneDni: !!(d.dniRetiraEnc || (p ? p.dniEnc : titularCifrado(r?.confirmacion)?.dni)),
         tipoReceta: r?.tipo ?? null,
         plataforma: pl?.nombre ?? null,
         esSustitucion: d.esSustitucion,
@@ -221,6 +393,9 @@ export class RegistrosService {
         empleado: d.empleado,
         metodoCaptura: d.metodoCaptura,
         anulada: anuladas.has(d.id),
+        recetaId: d.recetaId,
+        serie: d.serial,
+        fechaAnulacion: anuladas.get(d.id) ?? null,
         registro: !r
           ? 'no aplica'
           : (r.confirmacion as { registroDiferido?: boolean } | null)?.registroDiferido &&
@@ -259,7 +434,11 @@ export class RegistrosService {
           .innerJoin(importacion, eq(importacion.id, salidaImportada.importacionId))
           .where(and(eq(salidaImportada.id, id), sql`${importacion.anuladaAt} is null`));
     if (!propia && !importada) return null;
-    const enc = propia ? (propia.propietarioId ? propia.dni : dniTitularEnc(propia.conf)) : importada!.dni;
+    const enc = propia
+      ? propia.propietarioId
+        ? propia.dni
+        : titularCifrado(propia.conf)?.dni
+      : importada!.dni;
     try {
       return {
         propietario: this.d.cipher.decrypt(enc),
@@ -274,7 +453,7 @@ export class RegistrosService {
   private async salidasImportadas(
     desde: string,
     hasta: string,
-    opts: { incluirPropietario: boolean; dniCompleto: boolean },
+    opts: { incluirPropietario: boolean; dniCompleto: boolean } & FiltroRegistros,
   ): Promise<Salida[]> {
     const filas = await this.d.db
       .select({ s: salidaImportada, i: importacion })
@@ -284,6 +463,7 @@ export class RegistrosService {
         and(
           gte(salidaImportada.fecha, desde),
           sql`${salidaImportada.fecha} <= ${hasta}`,
+          soloCns(salidaImportada.cn, opts),
           sql`${importacion.anuladaAt} is null`,
         ),
       )
@@ -337,7 +517,7 @@ export class RegistrosService {
     });
   }
 
-  async entradas(desde: string, hasta: string): Promise<Entrada[]> {
+  async entradas(desde: string, hasta: string, filtro: FiltroRegistros = {}): Promise<Entrada[]> {
     const filas = await this.d.db
       .select({ l: recepcionLinea, r: recepcion, dist: distribuidor })
       .from(recepcionLinea)
@@ -348,8 +528,9 @@ export class RegistrosService {
         and(
           sql`${fechaEntradaRecepcion} >= ${desde}`,
           sql`${fechaEntradaRecepcion} <= ${hasta}`,
-          inArray(recepcion.estado, ['FINALIZADA', 'SINCRONIZADA', 'ERROR_SINCRONIZACION']),
+          inArray(recepcion.estado, ESTADOS_CON_ENTRADA),
           eq(recepcionLinea.tipo, 'medicamento'),
+          soloCns(recepcionLinea.cn, filtro),
         ),
       )
       .orderBy(asc(fechaEntradaRecepcion), asc(recepcionLinea.numero));
@@ -384,6 +565,7 @@ export class RegistrosService {
         and(
           sql`${fechaEntradaImportada} >= ${desde}`,
           sql`${fechaEntradaImportada} <= ${hasta}`,
+          soloCns(entradaImportada.cn, filtro),
           sql`${importacion.anuladaAt} is null`,
         ),
       )
@@ -416,11 +598,16 @@ export class RegistrosService {
    * Bajas: salidas de medicamentos en Siweb360 justificadas con un motivo (specs/011, FR-009d), por fecha del
    * movimiento. Una justificación sustituida aparece como baja y como anulación; la vigente, como baja.
    */
-  async bajas(desde: string, hasta: string): Promise<Baja[]> {
+  async bajas(desde: string, hasta: string, filtro: FiltroRegistros = {}): Promise<Baja[]> {
     return [
-      ...((await this.justificadosConMotivo(desde, hasta, 'salida')) as Baja[]),
-      ...(await this.retiradasComoBajas(desde, hasta)),
+      ...((await this.justificadosConMotivo(desde, hasta, 'salida', filtro)) as Baja[]),
+      ...(await this.retiradasComoBajas(desde, hasta, filtro)),
     ];
+  }
+
+  /** Entradas de stock justificadas con un motivo, de cualquier medicamento (trazabilidad, specs/022). */
+  async altas(desde: string, hasta: string, filtro: FiltroRegistros = {}): Promise<JustificacionStock[]> {
+    return this.justificadosConMotivo(desde, hasta, 'entrada', filtro);
   }
 
   /**
@@ -428,7 +615,11 @@ export class RegistrosService {
    * una ANULACIÓN BAJA en la fecha de la anulación. El movimiento de Siweb360 que la vincula (AUTO_RETIRADA) no
    * añade otra baja: solo cuentan las justificaciones con MOTIVO.
    */
-  private async retiradasComoBajas(desde: string, hasta: string): Promise<Baja[]> {
+  private async retiradasComoBajas(
+    desde: string,
+    hasta: string,
+    filtro: FiltroRegistros = {},
+  ): Promise<Baja[]> {
     const [ini, fin] = rangoMadrid(desde, hasta);
     const filas = await this.d.db
       .select({ l: retiradaLinea, r: retirada, a: retiradaAnulacion, dist: distribuidor.nombre })
@@ -437,9 +628,12 @@ export class RegistrosService {
       .leftJoin(retiradaAnulacion, eq(retiradaAnulacion.retiradaId, retirada.id))
       .leftJoin(distribuidor, eq(distribuidor.id, retiradaLinea.distribuidorId))
       .where(
-        or(
-          and(gte(retirada.fecha, desde), lte(retirada.fecha, hasta)),
-          and(gte(retiradaAnulacion.at, ini), lt(retiradaAnulacion.at, fin)),
+        and(
+          or(
+            and(gte(retirada.fecha, desde), lte(retirada.fecha, hasta)),
+            and(gte(retiradaAnulacion.at, ini), lt(retiradaAnulacion.at, fin)),
+          ),
+          soloCns(retiradaLinea.cn, filtro),
         ),
       );
     return filas.flatMap(({ l, r, a, dist }) => {
@@ -460,10 +654,14 @@ export class RegistrosService {
         referencia: r.numero,
         orden: l.numero,
         origen: r.importacionId ? 'importado' : 'app',
+        retiradaId: r.id,
+        empleado: r.creadaPor,
       };
       const enRango = r.fecha >= desde && r.fecha <= hasta;
       const anulada =
-        a && a.at >= ini && a.at < fin ? [{ ...baja, tipo: 'ANULACIÓN BAJA' as const, fecha: a.at }] : [];
+        a && a.at >= ini && a.at < fin
+          ? [{ ...baja, tipo: 'ANULACIÓN BAJA' as const, fecha: a.at, empleado: a.actor }]
+          : [];
       return [...(enRango ? [baja] : []), ...anulada];
     });
   }
@@ -476,7 +674,8 @@ export class RegistrosService {
     desde: string,
     hasta: string,
     sentido: 'salida' | 'entrada',
-  ): Promise<(Omit<Baja, 'tipo'> & { tipo: Baja['tipo'] | 'ALTA' | 'ANULACIÓN ALTA' })[]> {
+    filtro: FiltroRegistros = {},
+  ): Promise<JustificacionStock[]> {
     const [ini, fin] = rangoMadrid(desde, hasta);
     const [tipo, anulacion] =
       sentido === 'salida' ? (['BAJA', 'ANULACIÓN BAJA'] as const) : (['ALTA', 'ANULACIÓN ALTA'] as const);
@@ -491,6 +690,7 @@ export class RegistrosService {
           sentido === 'salida' ? lt(siwebMovimiento.quantity, 0) : gt(siwebMovimiento.quantity, 0),
           gte(siwebMovimiento.createdAtSiweb, ini),
           lt(siwebMovimiento.createdAtSiweb, fin),
+          soloCns(siwebMovimiento.cn, filtro),
         ),
       );
     // Todas las justificaciones de esos movimientos (también vínculos), para saber cuáles se sustituyeron y en qué
@@ -498,12 +698,17 @@ export class RegistrosService {
     const movs = [...new Set(filas.map((f) => f.m.id))];
     const cadena = movs.length
       ? await this.d.db
-          .select({ id: movimientoJustificacion.id, sustituyeA: movimientoJustificacion.sustituyeA })
+          .select({
+            id: movimientoJustificacion.id,
+            sustituyeA: movimientoJustificacion.sustituyeA,
+            actor: movimientoJustificacion.actor,
+          })
           .from(movimientoJustificacion)
           .where(inArray(movimientoJustificacion.movimientoId, movs))
       : [];
     const anterior = new Map(cadena.map((c) => [c.id, c.sustituyeA]));
-    const sustituidas = new Set(cadena.map((c) => c.sustituyeA).filter(Boolean));
+    // Justificación sustituida → quién la sustituyó.
+    const sustituidas = new Map(cadena.map((c) => [c.sustituyeA, c.actor]));
     const orden = (id: string): number => {
       let n = 0;
       for (let a = anterior.get(id); a; a = anterior.get(a)) n++;
@@ -522,9 +727,296 @@ export class RegistrosService {
         nota: textoSinDni(j.nota),
         referencia: j.id,
         orden: orden(j.id),
+        empleado: j.actor,
       };
-      return sustituidas.has(j.id) ? [baja, { ...baja, tipo: anulacion }] : [baja];
+      return sustituidas.has(j.id)
+        ? [baja, { ...baja, tipo: anulacion, empleado: sustituidas.get(j.id)! }]
+        : [baja];
     });
+  }
+
+  /** Retiradas y bajas justificadas que siguen vigentes, aunque se anularan fuera del periodo (specs/026, R3). */
+  async bajasVigentes(desde: string, hasta: string): Promise<Baja[]> {
+    const [todas, anulaciones] = await Promise.all([
+      this.bajas(desde, hasta),
+      this.d.db.select({ id: retiradaAnulacion.retiradaId }).from(retiradaAnulacion),
+    ]);
+    const retiradas = new Set(anulaciones.map((a) => a.id));
+    const sustituidas = new Set(todas.filter((b) => b.tipo !== 'BAJA').map((b) => b.referencia));
+    return todas.filter(
+      (b) =>
+        b.tipo === 'BAJA' && !sustituidas.has(b.referencia) && !(b.retiradaId && retiradas.has(b.retiradaId)),
+    );
+  }
+
+  /**
+   * Salidas vigentes del periodo para el panel de análisis (specs/026), con los criterios de `salidas()`. Columnas
+   * elegidas una a una: ninguna del titular ni la confirmación de la receta.
+   */
+  async salidasAnalisis(desde: string, hasta: string): Promise<SalidaAnalisis[]> {
+    const [ini, fin] = rangoMadrid(desde, hasta);
+    const [propias, importadas, catalogo] = await Promise.all([
+      this.d.db
+        .select({
+          id: dispensacion.id,
+          fecha: diaRegistro,
+          recetaId: recetaIdPropia,
+          conReceta: dispensacion.conReceta,
+          canal: dispensacion.canal,
+          cn: dispensacion.cn,
+          nombre: dispensacion.nombreFarmaco,
+          cnPrescrito: dispensacion.cnPrescrito,
+          nombrePrescrito: dispensacion.nombrePrescrito,
+          unidades: dispensacion.unidades,
+          unidadesForma: dispensacion.unidadesForma,
+          sustitucion: dispensacion.esSustitucion,
+          especie: dispensacion.especieTxt,
+        })
+        .from(dispensacion)
+        .where(
+          and(
+            gte(fechaRegistro, ini.toISOString()),
+            lt(fechaRegistro, fin.toISOString()),
+            dispensacionVigente,
+          ),
+        ),
+      this.d.db
+        .select({
+          id: salidaImportada.id,
+          fecha: salidaImportada.fecha,
+          plantilla: salidaImportada.plantilla,
+          cn: salidaImportada.cn,
+          nombre: salidaImportada.nombreFarmaco,
+          envases: envasesImportados,
+          especie: salidaImportada.especie,
+          numeroReceta: salidaImportada.numeroReceta,
+          veterinario: salidaImportada.veterinario,
+          numColegiado: salidaImportada.numColegiado,
+        })
+        .from(salidaImportada)
+        .innerJoin(importacion, eq(importacion.id, salidaImportada.importacionId))
+        .where(
+          and(
+            gte(salidaImportada.fecha, desde),
+            lte(salidaImportada.fecha, hasta),
+            sql`${importacion.anuladaAt} is null`,
+          ),
+        ),
+      this.d.db
+        .select({
+          cn: cimavetPresentacion.cn,
+          nombre: cimavetPresentacion.nombre,
+          antibiotico: cimavetMedicamento.antibiotico,
+        })
+        .from(cimavetPresentacion)
+        .leftJoin(cimavetMedicamento, eq(cimavetMedicamento.nregistro, cimavetPresentacion.nregistro)),
+    ]);
+    const presentacion = new Map(catalogo.map((p) => [p.cn, p]));
+    return [
+      ...propias.map((d): SalidaAnalisis => {
+        const cnPrescrito = d.cnPrescrito?.trim();
+        const ficha = presentacion.get((cnPrescrito || d.cn).slice(0, 6));
+        const dispensado = { cn: d.cn, nombre: d.nombre };
+        const fraccion = Boolean(d.unidadesForma);
+        return {
+          id: d.id,
+          fecha: d.fecha,
+          recetaId: d.recetaId,
+          tipo: d.conReceta ? 'receta' : d.canal === 'online' ? 'online' : 'presencial',
+          dispensado,
+          prescrito: cnPrescrito
+            ? { cn: cnPrescrito, nombre: d.nombrePrescrito ?? ficha?.nombre ?? cnPrescrito }
+            : dispensado,
+          antibiotico: ficha?.antibiotico ?? null,
+          envases: fraccion ? 0 : d.unidades,
+          fraccion,
+          sustitucion: d.sustitucion,
+          especie: d.especie,
+        };
+      }),
+      ...importadas.map((s): SalidaAnalisis => {
+        const medicamento = { cn: s.cn, nombre: s.nombre };
+        const conReceta = s.plantilla === 'A';
+        return {
+          id: s.id,
+          fecha: s.fecha,
+          recetaId: recetaIdImportada(s),
+          tipo: conReceta ? 'receta' : s.plantilla === 'C' ? 'online' : 'presencial',
+          dispensado: medicamento,
+          prescrito: medicamento,
+          antibiotico: presentacion.get(s.cn?.trim().slice(0, 6) ?? '')?.antibiotico ?? null,
+          envases: s.envases,
+          fraccion: false,
+          sustitucion: null,
+          especie: s.especie,
+        };
+      }),
+    ];
+  }
+
+  /**
+   * Envases dispensados por medicamento en el periodo (specs/026). Se suma en la base de datos: el panel ya lee las
+   * salidas una a una para la actividad y no hace falta repetirlo.
+   */
+  async envasesDispensados(desde: string, hasta: string): Promise<EnvasesDispensados[]> {
+    const [ini, fin] = rangoMadrid(desde, hasta);
+    const sinCantidad = sql<number>`(count(*) filter (where ${envasesImportados} is null))::int`;
+    const [propias, importadas] = await Promise.all([
+      this.d.db
+        .select({
+          cn: dispensacion.cn,
+          nombre: dispensacion.nombreFarmaco,
+          // Una fracción no suma envases.
+          envases: sql<number>`coalesce(sum(${dispensacion.unidades}) filter (where ${dispensacion.unidadesForma} is null), 0)::int`,
+          sinEnvases: sql<number>`0::int`,
+        })
+        .from(dispensacion)
+        .where(
+          and(
+            gte(fechaRegistro, ini.toISOString()),
+            lt(fechaRegistro, fin.toISOString()),
+            dispensacionVigente,
+          ),
+        )
+        .groupBy(dispensacion.cn, dispensacion.nombreFarmaco),
+      this.d.db
+        .select({
+          cn: salidaImportada.cn,
+          nombre: salidaImportada.nombreFarmaco,
+          envases: sql<number>`coalesce(sum(${envasesImportados}), 0)::int`,
+          sinEnvases: sinCantidad,
+        })
+        .from(salidaImportada)
+        .innerJoin(importacion, eq(importacion.id, salidaImportada.importacionId))
+        .where(
+          and(
+            gte(salidaImportada.fecha, desde),
+            lte(salidaImportada.fecha, hasta),
+            sql`${importacion.anuladaAt} is null`,
+          ),
+        )
+        .groupBy(salidaImportada.cn, salidaImportada.nombreFarmaco),
+    ]);
+    return [...propias, ...importadas].map(({ cn, nombre, envases, sinEnvases }) => ({
+      medicamento: { cn, nombre },
+      envases,
+      sinEnvases,
+    }));
+  }
+
+  /**
+   * Titular y dirección de cada salida vigente, descifrados en memoria. Solo para `localidades.ts` (specs/026,
+   * US4): no debe devolverse, guardarse ni escribirse en trazas.
+   */
+  async titularesAnalisis(desde: string, hasta: string): Promise<EntregaTitular[]> {
+    const [ini, fin] = rangoMadrid(desde, hasta);
+    const delPeriodo = and(
+      gte(fechaRegistro, ini.toISOString()),
+      lt(fechaRegistro, fin.toISOString()),
+      dispensacionVigente,
+    );
+    const [propias, titulares, importadas, veterinarios] = await Promise.all([
+      this.d.db
+        .select({
+          id: dispensacion.id,
+          fecha: diaRegistro,
+          recetaId: recetaIdPropia,
+          veterinarioId: receta.veterinarioId,
+          numColegiado: receta.numColegiado,
+          propietarioId: dispensacion.propietarioId,
+          // Solo su parte de la confirmación: lo demás pesa y aquí no hace falta.
+          prescriptor: sql<unknown>`case when ${receta.confirmacion} is not null
+            then jsonb_build_object('veterinario', ${receta.confirmacion} -> 'veterinario') end`,
+          confirmacion: sql<unknown>`case when ${dispensacion.propietarioId} is null then ${receta.confirmacion} end`,
+        })
+        .from(dispensacion)
+        .leftJoin(receta, eq(receta.id, dispensacion.recetaId))
+        .where(delPeriodo),
+      // Aparte: cada titular se lee y se descifra una vez, no en cada entrega.
+      this.d.db
+        .select({
+          id: propietario.id,
+          nombre: propietario.nombreEnc,
+          movil: propietario.movilEnc,
+          dni: propietario.dniEnc,
+          direccion: propietario.direccionEnc,
+        })
+        .from(propietario)
+        .where(
+          inArray(
+            propietario.id,
+            this.d.db.select({ id: dispensacion.propietarioId }).from(dispensacion).where(delPeriodo),
+          ),
+        ),
+      this.d.db
+        .select({
+          id: salidaImportada.id,
+          fecha: salidaImportada.fecha,
+          nombre: salidaImportada.propietarioNombreEnc,
+          movil: salidaImportada.propietarioMovilEnc,
+          dni: salidaImportada.propietarioDniEnc,
+          direccion: salidaImportada.propietarioDireccionEnc,
+          plantilla: salidaImportada.plantilla,
+          numeroReceta: salidaImportada.numeroReceta,
+          veterinario: salidaImportada.veterinario,
+          numColegiado: salidaImportada.numColegiado,
+          centro: salidaImportada.clinica,
+          direccionCentro: salidaImportada.direccionVeterinario,
+        })
+        .from(salidaImportada)
+        .innerJoin(importacion, eq(importacion.id, salidaImportada.importacionId))
+        .where(
+          and(
+            gte(salidaImportada.fecha, desde),
+            lte(salidaImportada.fecha, hasta),
+            sql`${importacion.anuladaAt} is null`,
+          ),
+        ),
+      // Se repiten en casi todas las salidas: se leen una vez y se enlazan aquí, no con un join por fila (SC-005).
+      this.d.db.select().from(veterinario),
+    ]);
+    const c = this.d.cipher;
+    type Titular = Pick<EntregaTitular, 'dni' | 'nombre' | 'telefono' | 'direccion'>;
+    const abrir = (f: Record<'nombre' | 'movil' | 'dni' | 'direccion', string | null>): Titular => ({
+      dni: c.decrypt(f.dni),
+      nombre: c.decrypt(f.nombre),
+      telefono: c.decrypt(f.movil),
+      direccion: c.decrypt(f.direccion),
+    });
+    const vet = new Map(veterinarios.map((v) => [v.id, v]));
+    const conFicha = new Map(titulares.map((t) => [t.id, abrir(t)]));
+    const deReceta = (confirmacion: unknown): Titular => {
+      const t = titularCifrado(confirmacion);
+      return abrir({
+        dni: t?.dni ?? null,
+        nombre: t?.nombre ?? null,
+        movil: t?.telefono ?? null,
+        direccion: t?.direccion ?? null,
+      });
+    };
+    return [
+      ...propias.map((d) => {
+        const v = veterinarioDeReceta(d.prescriptor, d.veterinarioId ? vet.get(d.veterinarioId) : null);
+        return {
+          id: d.id,
+          fecha: d.fecha,
+          recetaId: d.recetaId,
+          prescriptor: {
+            numColegiado: v.numColegiado ?? d.numColegiado,
+            centro: v.clinica,
+            direccion: v.direccionVeterinario,
+          },
+          ...((d.propietarioId && conFicha.get(d.propietarioId)) || deReceta(d.confirmacion)),
+        };
+      }),
+      ...importadas.map((f) => ({
+        id: f.id,
+        fecha: f.fecha,
+        recetaId: recetaIdImportada(f),
+        prescriptor: { numColegiado: f.numColegiado, centro: f.centro, direccion: f.direccionCentro },
+        ...abrir(f),
+      })),
+    ];
   }
 
   /** Movimientos de psicótropos (entradas, salidas, anulaciones) para el registro del garante. TODO(decision D-06b) */
@@ -556,7 +1048,7 @@ export class RegistrosService {
           inArray(recepcionLinea.nregistro, psico),
           sql`${fechaEntradaRecepcion} >= ${desde}`,
           sql`${fechaEntradaRecepcion} <= ${hasta}`,
-          sql`${recepcion.estado} <> 'ABIERTA'`,
+          inArray(recepcion.estado, ESTADOS_CON_ENTRADA),
         ),
       );
     const bajas = [

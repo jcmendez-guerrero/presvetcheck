@@ -2,12 +2,13 @@ import { diaMadrid, type LoteFicha, type MovimientoFicha, type TotalesFicha } fr
 import { fechaEntrada, type Baja, type Entrada, type MovimientoPsicotropo } from './entradas';
 import { plantillaDe, type Salida } from './salidas';
 
-const TIPO_SALIDA = { A: 'salida_con_receta', B: 'salida_presencial', C: 'salida_online' } as const;
+export const TIPO_SALIDA = { A: 'salida_con_receta', B: 'salida_presencial', C: 'salida_online' } as const;
 
-const dia = (f: Date | string) =>
+/** Día natural de Madrid. */
+export const dia = (f: Date | string) =>
   typeof f === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(f) ? f : diaMadrid(new Date(f));
 
-function totalesDe(movimientos: MovimientoFicha[]): TotalesFicha {
+export function totalesDe(movimientos: MovimientoFicha[]): TotalesFicha {
   const t: TotalesFicha = { entradas: 0, salidas: 0, bajas: 0, altas: 0, conFracciones: false };
   for (const m of movimientos) {
     if (m.anulado) continue;

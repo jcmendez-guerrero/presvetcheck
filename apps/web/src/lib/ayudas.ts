@@ -26,6 +26,8 @@ export const AYUDA = {
   vetClinica: 'Nombre de la clínica u hospital veterinario.',
   vetDireccion:
     'Dirección profesional del veterinario prescriptor (la de la clínica que figura en la receta). Va en el registro de salidas.',
+  deFicha:
+    'Este dato viene de la ficha del veterinario, no de la receta: sigue contando como que falta y no sale en el registro de salidas. Si lo ves en la receta, marca «Consta en la receta».',
   talonario:
     'Márcalo si la receta es de un talonario oficial del colegio con numeración que incluye el nº de colegiado.',
   firma:

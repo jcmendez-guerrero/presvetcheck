@@ -70,6 +70,11 @@ export const envSchema = z
     SIWEB_CATALOG_WRITE: bool(false),
     /** Añadir a un producto de Siweb360 el código de barras que le falta (specs/019). Apagado: tarea manual. */
     SIWEB_PRODUCT_DATA_WRITE: bool(true),
+    /**
+     * Dar de alta y completar veterinarios y clínicas como proveedores (specs/027). Además exige
+     * SIWEB_STOCK_WRITE_MODE distinto de off y una prueba de contactos superada.
+     */
+    SIWEB_CONTACTS_WRITE: bool(false),
     SIWEB_PRICE_WRITE: bool(false),
     SIWEB_WAREHOUSE_NAME: z.string().default('Farmacia'),
     SIWEB_WAREHOUSE_ID: optStr.pipe(z.string().regex(/^\d+$/).transform(Number).optional()),
@@ -135,6 +140,8 @@ export const envSchema = z
     RETROSPECTIVE_MAX_AGE_DAYS: num(90),
     /** Alta manual de recetas sin imagen, con dispensación en su fecha original (specs/011-manual-prescription-entry). */
     MANUAL_PRESCRIPTION_ENTRY: z.enum(['enabled', 'disabled']).default('disabled'),
+    /** Panel de análisis (specs/026). TODO(decision D-16): apagado hasta que protección de datos lo confirme. */
+    ANALYTICS_DASHBOARD: z.enum(['enabled', 'disabled']).default('disabled'),
 
     AUTH_MODE: z.enum(['entra', 'dev']).default('entra'),
     ENTRA_TENANT_ID: optStr,

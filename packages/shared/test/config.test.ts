@@ -11,6 +11,7 @@ describe('loadConfig', () => {
   it('aplica los valores por defecto documentados', () => {
     const c = loadConfig(base);
     expect(c.SIWEB_STOCK_WRITE_MODE).toBe('off');
+    expect(c.SIWEB_CONTACTS_WRITE).toBe(false);
     expect(c.SUBSTITUTION_APPROVAL_MODE).toBe('POST');
     expect(c.PRODUCT_VALIDITY_HARD_BLOCK).toBe(false);
     expect(c.PSYCHOTROPIC_ALLOW_FORCE).toBe(false);
@@ -21,6 +22,7 @@ describe('loadConfig', () => {
     expect(c.EXTRACTOR).toBe('fake');
     expect(c.CIMAVET_RPS).toBe(3);
     expect(c.MANUAL_PRESCRIPTION_ENTRY).toBe('disabled');
+    expect(c.ANALYTICS_DASHBOARD).toBe('disabled');
   });
 
   it('prohíbe AUTH_MODE=dev en producción', () => {

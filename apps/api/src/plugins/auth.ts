@@ -159,4 +159,6 @@ export const ROLES = {
   admin: ['admin'] as Rol[],
   /** Alta manual de recetas sin imagen (specs/011): solo la veterinaria responsable. */
   altaManual: ['veterinaria_responsable'] as Rol[],
+  /** Panel de análisis (specs/026). */
+  analisis: ['veterinaria_responsable', 'admin'] as Rol[],
 };

@@ -5,6 +5,7 @@ import { ApiError, get, post } from '../lib/api';
 import { CN, fecha } from '../lib/textos';
 import { Pagina } from '../componentes/layout';
 import { Boton, Cargando, Campo, Mensaje, Tarjeta } from '../componentes/ui';
+import { RecetasEnEspera, type RecetaEnEspera } from '../componentes/recetas-en-espera';
 import { TicketMultiRxModal } from '../componentes/ticket-multi-rx';
 import {
   MOTIVOS_JUSTIFICACION,
@@ -16,6 +17,9 @@ import {
 } from '@mmx/shared';
 
 interface Pendientes {
+  enEspera: RecetaEnEspera[];
+  /** Veterinarios y clínicas por revisar, más sus diferencias abiertas (specs/027). */
+  contactos: number;
   registros: Array<{ id: string; numero: string | null; fecha: string | null; estado: string }>;
   sinConciliar: {
     configurado: boolean;
@@ -74,7 +78,11 @@ const TIPO: Record<string, string> = {
  */
 export function PaginaPendientes() {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['pendientes'], queryFn: () => get<Pendientes>('/api/pendientes') });
+  const q = useQuery({
+    queryKey: ['pendientes'],
+    queryFn: () => get<Pendientes>('/api/pendientes'),
+    staleTime: 0,
+  });
   const [notas, setNotas] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
@@ -106,7 +114,16 @@ export function PaginaPendientes() {
     }>
   >([]);
 
-  if (!q.data) return <Cargando />;
+  // También si falla una recarga: la lista anterior podría decir que no hay recetas cuando sí las hay.
+  if (!q.data || q.error)
+    return q.error ? (
+      <Pagina titulo="Pendientes">
+        <Mensaje tipo="error">No se han podido cargar los pendientes. {q.error.message}</Mensaje>
+        <Boton onClick={() => void q.refetch()}>Reintentar</Boton>
+      </Pagina>
+    ) : (
+      <Cargando />
+    );
 
   const buscarTickets = async () => {
     if (ticketSearch.trim().length < 3) return;
@@ -180,8 +197,9 @@ export function PaginaPendientes() {
     <Pagina titulo="Pendientes">
       {msg && <Mensaje tipo="error">{msg}</Mensaje>}
       {ok && <Mensaje tipo="ok">{ok}</Mensaje>}
+      <RecetasEnEspera recetas={p.enEspera} />
       <Tarjeta titulo={`Datos del registro por completar (${p.registros.length})`}>
-        {p.registros.length === 0 && <p>No hay recetas con el registro pendiente.</p>}
+        {p.registros.length === 0 && <Mensaje tipo="info">No hay recetas con el registro pendiente.</Mensaje>}
         <ul className="divide-y">
           {p.registros.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
@@ -199,12 +217,24 @@ export function PaginaPendientes() {
           ))}
         </ul>
       </Tarjeta>
+      <Tarjeta titulo={`Veterinarios y clínicas (${p.contactos})`}>
+        <p>
+          {p.contactos === 0
+            ? 'No hay ninguno por revisar.'
+            : 'Hay datos por completar, coincidencias por decidir o cambios por confirmar.'}{' '}
+          <Link to="/contactos" className="font-semibold text-marca underline">
+            Abrir veterinarios y clínicas
+          </Link>
+        </p>
+      </Tarjeta>
       <Tarjeta titulo={`Salidas pendientes de conciliar con el TPV (${p.sinConciliar.salidas.length})`}>
         {!p.sinConciliar.configurado && (
-          <p>No hay fuente de tickets configurada (Siweb360): la conciliación está desactivada.</p>
+          <Mensaje tipo="info">
+            No hay fuente de tickets configurada (Siweb360): la conciliación está desactivada.
+          </Mensaje>
         )}
         {p.sinConciliar.configurado && p.sinConciliar.salidas.length === 0 && (
-          <p>Todas las salidas recientes están conciliadas.</p>
+          <Mensaje tipo="info">Todas las salidas recientes están conciliadas.</Mensaje>
         )}
         <ul className="divide-y">
           {p.sinConciliar.salidas.map((s) => (
@@ -218,7 +248,7 @@ export function PaginaPendientes() {
               </div>
               <Boton
                 variante="secundario"
-                className="!px-3 !py-1 text-xs self-start sm:self-auto"
+                className="!px-3 !py-1 text-sm self-start sm:self-auto"
                 onClick={() => {
                   setSalidaAAsociar(s);
                   setTicketSearch('');
@@ -233,25 +263,25 @@ export function PaginaPendientes() {
         </ul>
 
         {salidaAAsociar && (
-          <div className="mt-4 rounded-xl border-2 border-marca/30 bg-slate-50 p-4">
+          <div className="mt-4 rounded-xl border-2 border-marca/30 bg-fondo p-4">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-marca">
                 Asociar ticket del TPV para: {salidaAAsociar.nombre} ({CN} {salidaAAsociar.cn})
               </h3>
               <button
                 type="button"
-                className="text-xs font-semibold text-slate-500 hover:text-slate-800"
+                className="text-sm font-semibold text-texto-atenuado hover:text-texto"
                 onClick={() => setSalidaAAsociar(null)}
               >
                 ✕ Cancelar
               </button>
             </div>
-            <p className="mt-1 text-xs text-slate-600">
+            <p className="mt-1 text-sm text-texto-atenuado">
               Salida del {fecha(salidaAAsociar.fecha.slice(0, 10))} · Lote {salidaAAsociar.lote} ·{' '}
               {salidaAAsociar.unidades} envase(s)
             </p>
 
-            {asociarError && <div className="mt-2 text-xs font-semibold text-noconforme">{asociarError}</div>}
+            {asociarError && <Mensaje tipo="error">{asociarError}</Mensaje>}
 
             <div className="mt-3 flex gap-2">
               <input
@@ -265,9 +295,10 @@ export function PaginaPendientes() {
                     void buscarTickets();
                   }
                 }}
-                className="min-h-10 flex-1 rounded-lg border border-borde bg-superficie px-3 text-sm text-texto"
+                className="min-h-11 min-w-0 flex-1 rounded-lg border px-3 text-sm"
               />
               <Boton
+                variante="secundario"
                 disabled={buscandoTickets || ticketSearch.trim().length < 3}
                 onClick={() => void buscarTickets()}
               >
@@ -289,7 +320,7 @@ export function PaginaPendientes() {
                       <span>{t.total.toFixed(2)} €</span>
                     </div>
                     {t.items && t.items.length > 0 && (
-                      <ul className="divide-y border-t pt-1 text-xs text-slate-600">
+                      <ul className="divide-y border-t pt-1 text-sm text-texto-atenuado">
                         {t.items.map((it) => (
                           <li key={it.id} className="flex justify-between py-1">
                             <span>
@@ -301,16 +332,12 @@ export function PaginaPendientes() {
                       </ul>
                     )}
                     <div className="flex justify-end gap-2 pt-1">
-                      <Boton
-                        variante="secundario"
-                        className="!px-3 !py-1 text-xs"
-                        onClick={() => setVerTicketId(String(t.id))}
-                      >
+                      <Boton variante="contorno" tamano="sm" onClick={() => setVerTicketId(String(t.id))}>
                         Ver conciliación multi-receta
                       </Boton>
                       <Boton
-                        variante="principal"
-                        className="!px-3 !py-1 text-xs"
+                        variante="secundario"
+                        tamano="sm"
                         disabled={asociandoId === t.id}
                         onClick={() => void asociarTicket(t)}
                       >
@@ -340,7 +367,9 @@ export function PaginaPendientes() {
         titulo={`Retiradas pendientes de dar de baja en Siweb360 (${p.retiradasSiweb.length})`}
         subtitulo="Da de baja estas unidades en Siweb360, salvo las que están en cola: el vínculo se hace solo en la conciliación de la noche."
       >
-        {p.retiradasSiweb.length === 0 && <p>No hay retiradas pendientes en Siweb360.</p>}
+        {p.retiradasSiweb.length === 0 && (
+          <Mensaje tipo="info">No hay retiradas pendientes en Siweb360.</Mensaje>
+        )}
         <ul className="divide-y">
           {p.retiradasSiweb.map((r) => (
             <li key={r.lineaId} className="py-2">
@@ -366,7 +395,7 @@ export function PaginaPendientes() {
         </ul>
       </Tarjeta>
       <Tarjeta titulo={`Sustituciones en curso (${p.sustituciones.length})`}>
-        {p.sustituciones.length === 0 && <p>No hay sustituciones pendientes.</p>}
+        {p.sustituciones.length === 0 && <Mensaje tipo="info">No hay sustituciones pendientes.</Mensaje>}
         <ul className="divide-y">
           {p.sustituciones.map((s) => (
             <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
@@ -392,7 +421,7 @@ export function PaginaPendientes() {
         </ul>
       </Tarjeta>
       <Tarjeta titulo={`Discrepancias con el TPV (${p.discrepancias.length})`}>
-        {p.discrepancias.length === 0 && <p>No hay discrepancias abiertas.</p>}
+        {p.discrepancias.length === 0 && <Mensaje tipo="info">No hay discrepancias abiertas.</Mensaje>}
         <ul className="divide-y">
           {p.discrepancias.map((d) => (
             <li key={d.id} className="grid gap-2 py-3">
@@ -506,7 +535,7 @@ function EnviosSiwebEnRevision() {
   if (envios.length === 0) return null;
   return (
     <Tarjeta titulo={`Envíos a Siweb360 en revisión (${envios.length})`}>
-      <p className="text-sm text-texto-muted">
+      <p className="text-sm text-texto-atenuado">
         No sabemos si estos cambios de stock llegaron a Siweb360, o Siweb360 los rechazó. Mira el producto en
         Siweb360 y elige qué ha pasado. Nunca se reenvían solos.
       </p>
@@ -522,12 +551,12 @@ function EnviosSiwebEnRevision() {
             </span>
             <span className="text-sm">{textoEvidencia(e.evidencia)}</span>
             {typeof e.stockActual?.total_on_hand === 'number' && (
-              <span className="text-sm text-texto-muted">
+              <span className="text-sm text-texto-atenuado">
                 Stock que tiene ahora Siweb360: {e.stockActual.total_on_hand}
               </span>
             )}
             {e.proximaComprobacion && (
-              <span className="text-sm text-texto-muted">
+              <span className="text-sm text-texto-atenuado">
                 Se vuelve a comprobar solo el {fecha(e.proximaComprobacion)}.
               </span>
             )}
@@ -538,6 +567,7 @@ function EnviosSiwebEnRevision() {
             />
             <div className="flex flex-wrap gap-2">
               <Boton
+                variante="secundario"
                 disabled={(notas[e.id] ?? '').trim().length < 5}
                 onClick={() => void cerrar(e.id, 'revisado')}
               >
@@ -545,7 +575,7 @@ function EnviosSiwebEnRevision() {
               </Boton>
               {!e.anulada && (
                 <Boton
-                  variante="secundario"
+                  variante="contorno"
                   disabled={(notas[e.id] ?? '').trim().length < 5}
                   onClick={() => void cerrar(e.id, 'resuelto_a_mano')}
                 >
@@ -615,11 +645,11 @@ function MovimientosSinJustificar() {
   };
   return (
     <Tarjeta titulo={`Movimientos de Siweb360 sin justificar (${movs.length})`}>
-      <p className="text-sm text-texto-muted">
+      <p className="text-sm text-texto-atenuado">
         Desde el {fecha(q.data.corte)}, cada entrada o salida de un medicamento en Siweb360 tiene que estar en
         la app o explicada. Estos movimientos no se han podido emparejar solos.
       </p>
-      {movs.length === 0 && <p>No hay movimientos por justificar.</p>}
+      {movs.length === 0 && <Mensaje tipo="info">No hay movimientos por justificar.</Mensaje>}
       <ul className="divide-y">
         {movs.map((m) => {
           const opciones = MOTIVOS_JUSTIFICACION.filter((x) => motivoEncaja(x, m.unidades));
@@ -634,7 +664,7 @@ function MovimientosSinJustificar() {
                 {m.lote && ` · lote ${m.lote}`}
                 {m.caducidad && ` · caduca ${fecha(m.caducidad)}`}
               </span>
-              <span className="text-sm text-texto-muted">
+              <span className="text-sm text-texto-atenuado">
                 {fecha(m.fecha)} · en Siweb360: {m.motivoSiweb}
                 {m.referencia && ` · ${m.referencia}`}
               </span>
@@ -721,7 +751,7 @@ function Candidatos({
   if (q.isLoading) return <Cargando />;
   const candidatos = q.data?.candidatos ?? [];
   if (!candidatos.length)
-    return <p className="text-sm">No hay nada del mismo medicamento que vincular. Elige un motivo.</p>;
+    return <Mensaje tipo="info">No hay nada del mismo medicamento que vincular. Elige un motivo.</Mensaje>;
   const retiradas = candidatos.filter((c) => c.tipo === 'VINCULO_RETIRADA');
   const otros = candidatos.filter((c) => c.tipo !== 'VINCULO_RETIRADA');
   const marcadas = elegidos.filter((c) => c.tipo === 'VINCULO_RETIRADA');
@@ -753,7 +783,7 @@ function Candidatos({
       {retiradas.length > 0 && (
         <fieldset className="grid gap-1">
           <legend className="text-sm font-medium">Retiradas con unidades pendientes</legend>
-          <p className="text-sm text-texto-muted">
+          <p className="text-sm text-texto-atenuado">
             Marca una. Si el movimiento de {unidades} ud. es de varias retiradas, márcalas todas: tienen que
             sumar {unidades}.
           </p>

@@ -36,7 +36,13 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
       {
         p: [
           { b: 'Móvil' },
-          ' (barra azul): enseña un código QR. Léelo con la cámara del móvil y desde él podrás fotografiar recetas y albaranes o facturas, y leer los códigos de los envases; todo llega a la pantalla del ordenador. El emparejamiento caduca solo y no debe compartirse.',
+          ' (barra de arriba): enseña un código QR. Léelo con la cámara del móvil y desde él podrás fotografiar recetas y albaranes o facturas, y leer los códigos de los envases; todo llega a la pantalla del ordenador. El emparejamiento caduca solo y no debe compartirse.',
+        ],
+      },
+      {
+        p: [
+          { b: 'Plegar menú' },
+          ' (arriba, junto al logotipo): deja el menú lateral solo con iconos y da más sitio a la pantalla. Al pasar el ratón por un icono, o al llegar con el tabulador, sale su nombre. El navegador recuerda cómo lo dejaste; en pantallas estrechas el menú se abre completo con el botón de menú.',
         ],
       },
     ],
@@ -100,7 +106,7 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
           ],
           [
             { b: 'Veterinario' },
-            ': nº de colegiado, nombre, colegio, teléfono, correo, clínica y dirección (la dirección va en el registro de salidas).',
+            ': nº de colegiado, nombre, colegio, teléfono, correo, clínica y dirección (la dirección va en el registro de salidas). Si la app ya lo conoce, ofrece rellenar lo que falte; también puedes buscarlo en Siweb360. Lo rellenado así lleva la marca «No consta en la receta»: sigue contando como dato que falta y sale vacío en el registro de salidas. Si lo ves en la receta, pulsa «Consta en la receta».',
           ],
           [
             { b: 'Especies productoras' },
@@ -159,6 +165,11 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
             ' (DataMatrix, código QR o código de barras), con el lector o con el móvil, o escribe el código a mano. La app comprueba que es el medicamento correcto y toma lote y caducidad.',
           ],
           [
+            'En ',
+            { b: 'modo formación' },
+            ', con la fecha original, la app propone el lote que consta en las ventas de ese día. Compruébalo y pulsa «Confirmar este lote»; si hubo varios, elige el que se entregó. Si fue otro, escanéalo o escríbelo. En ventas antiguas puede no constar el lote.',
+          ],
+          [
             'Según el caso aparecen: dispensación parcial o fraccionada, cambio de formato, nota de administración para el tutor, identidad de quien retira un psicótropo y la etiqueta para el dorso de la receta.',
           ],
           [
@@ -202,6 +213,10 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
       {
         lista: [
           [
+            { b: 'Recetas a la espera de pedido' },
+            ': recetas a las que les falta algún medicamento. Búscalas por número de receta, medicamento o código nacional y ábrelas para completar la entrega. «Ha llegado» indica que se ha recibido, pero no reserva existencias. Si el cliente ya no lo quiere, pulsa «Ya no se espera».',
+          ],
+          [
             { b: 'Datos del registro por completar' },
             ': recetas dispensadas cuyo registro de salidas quedó pendiente.',
           ],
@@ -214,6 +229,37 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
             ': la salida y el ticket no cuadran (por ejemplo, otras unidades).',
           ],
           [{ b: 'Sustituciones en curso' }, ': las que esperan algún paso, como la firma del garante.'],
+          [
+            { b: 'Veterinarios y clínicas' },
+            ': cuántos hay por revisar. Se resuelven en su propia pantalla.',
+          ],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'contactos',
+    titulo: 'Veterinarios y clínicas',
+    bloques: [
+      {
+        p: [
+          'Al guardar una receta comprobada, la app registra al veterinario y a su clínica como proveedores en Siweb360. No hay que hacer nada y la dispensación nunca espera. En esta pantalla queda solo lo que necesita una decisión. Los empleados la pueden consultar; resuelven administración o la veterinaria responsable.',
+        ],
+      },
+      {
+        lista: [
+          [
+            { b: 'Por revisar' },
+            ': falta un dato (por ejemplo, el colegio), hay un contacto parecido en Siweb360 o Siweb360 no lo ha aceptado. Mira los parecidos y elige «Es este» o «No es ninguno: crear nuevo». Si es una clínica que la app ya conoce, elige «Es la misma» y las dos fichas quedan en una; no se puede deshacer. Los contactos no se pueden borrar desde la app.',
+          ],
+          [
+            { b: 'Diferencias' },
+            ': un dato no coincide con la receta o con Siweb360. Si el veterinario aparece en otra clínica, indica si ha cambiado, si trabaja en las dos o si es un error. En los demás datos, elige qué valor vale.',
+          ],
+          [
+            { b: 'Conciliaciones' },
+            ': cada lunes la app compara sus datos con Siweb360. Administración puede lanzarla con «Conciliar ahora».',
+          ],
         ],
       },
     ],
@@ -329,6 +375,12 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
       },
       {
         p: [
+          { b: 'Buscar una retirada' },
+          ': filtra la lista por fechas, motivo, proveedor, código nacional o lote; «Quitar filtros» vuelve a enseñarlas todas. Pulsa una cabecera para ordenar. Se muestran como mucho las 500 más recientes.',
+        ],
+      },
+      {
+        p: [
           'Las retiradas aparecen en el registro de bajas (con caducidad y proveedor) y, si son psicótropos, en su registro. Si pasados unos días Siweb360 no tiene la salida, la retirada aparece en Pendientes y en el reporte semanal. Si diste la salida de otra forma (en varias veces, varias retiradas juntas o sin lote), vincúlala a su retirada en Pendientes, «Movimientos de Siweb360 sin justificar»: si la explicas con un motivo, la baja se cuenta dos veces. Las retiradas anteriores a la app se pueden importar desde Registros (Importar datos anteriores → Retiradas); las importadas nunca cambian el stock.',
         ],
       },
@@ -362,19 +414,102 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
       {
         p: [
           { b: 'Buscar en un registro' },
-          ': al verlo en pantalla, escribe en «Buscar en toda la tabla» o en el filtro de una columna; no importan las mayúsculas ni las tildes. Pulsa una cabecera para ordenar. Los filtros no cambian los ficheros que se descargan, que salen completos.',
+          ': al verlo en pantalla, escribe en «Buscar en toda la tabla» o en el filtro de una columna; no importan las mayúsculas ni las tildes. Pulsa una cabecera para ordenar. Los filtros puestos se leen encima de la tabla: pulsa uno para quitarlo o «Quitar filtros» para quitarlos todos. Los filtros no cambian los ficheros que se descargan, que salen completos.',
+        ],
+      },
+      {
+        p: [
+          { b: 'Moverse por la tabla' },
+          ': el medicamento y sus botones se quedan fijos a la izquierda al desplazarla. Si hay varias páginas, puedes ir a la primera, a la última o escribir un número en «Ir a la página».',
+        ],
+      },
+      {
+        p: [
+          { b: 'Columnas' },
+          ': elige las que quieres ver, o pulsa «Solo lo esencial». Es solo para la pantalla: la búsqueda, la copia de una fila y los ficheros usan siempre todas. Al salir de Registros vuelven a verse todas.',
         ],
       },
       {
         p: [
           { b: 'Copiar una fila' },
-          ': el primer botón de la fila la copia para una hoja de cálculo (con cabecera o sin ella) o como texto.',
+          ': el botón «Copiar fila», junto al nombre del medicamento, la copia para una hoja de cálculo (con cabecera o sin ella) o como texto.',
         ],
       },
       {
         p: [
           { b: 'Ver un medicamento' },
-          ': el segundo botón de la fila abre su ficha, con sus datos y sus entradas, salidas y bajas del periodo agrupadas por lote. Son los movimientos registrados en esas fechas, no el stock actual.',
+          ': el botón de la pastilla, junto al nombre, abre su ficha, con sus datos y sus entradas, salidas y bajas del periodo agrupadas por lote. Son los movimientos registrados en esas fechas, no el stock actual.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'trazabilidad',
+    titulo: 'Trazabilidad',
+    bloques: [
+      {
+        p: [
+          'Para saber de dónde vino un medicamento o un lote y a dónde ha ido, por ejemplo ante una alerta sanitaria o una inspección. Busca en todos los registros conservados, sin elegir periodo.',
+        ],
+      },
+      {
+        lista: [
+          [
+            { b: 'Buscar' },
+            ': escanea el envase o escribe el lote, el código nacional, el medicamento, el proveedor, el albarán, el número de receta o el de retirada. Si el código escaneado lleva el lote, se abre directamente. No se puede buscar por datos del propietario.',
+          ],
+          [
+            { b: 'Recorrido' },
+            ': proveedores y albaranes de entrada, salidas, bajas y todos los movimientos por fecha. El saldo sale de los registros: no es el stock actual.',
+          ],
+          [
+            { b: 'Si no sabes el lote' },
+            ': «Ver el medicamento completo» reúne todos sus lotes y también los movimientos que no lo tienen, con un resumen por lote para abrir cada uno. Si el envase escaneado no lleva lote, se abre directamente.',
+          ],
+          [
+            { b: 'Avisos' },
+            ': la app avisa si no consta la entrada, si ha salido más de lo que entró, si el lote aparece con varias caducidades o si hay movimientos de ese medicamento sin lote. No supone ningún proveedor.',
+          ],
+          [{ b: 'Informe' }, ': «Imprimir» o «Descargar Excel». No lleva datos del propietario.'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'analisis',
+    titulo: 'Análisis',
+    bloques: [
+      {
+        p: [
+          'Resumen de las entradas y salidas de medicamentos: qué se receta, qué se entrega y de dónde viene. Lo ven la veterinaria responsable y administración, si está activado. Solo muestra totales, nunca datos del propietario ni qué veterinario o centro receta.',
+        ],
+      },
+      {
+        lista: [
+          [
+            { b: 'Más recetados y Más dispensados' },
+            ': «Más recetados» es lo que indicó el veterinario, contado por recetas. «Más dispensados» es lo que se entregó, contado por envases. Si se sustituyó un medicamento, el recetado sale en la primera lista y el entregado en la segunda.',
+          ],
+          [
+            { b: 'Periodo' },
+            ': elige uno de los botones o escribe las fechas. La variación compara con el mismo número de días justo antes. Si el periodo termina hoy, sale «Periodo en curso»: todavía puede cambiar.',
+          ],
+          [
+            { b: 'Filtros' },
+            ': usa las listas o pulsa el nombre de un medicamento o especie. Cada bloque avisa si un filtro no se le aplica.',
+          ],
+          [
+            { b: 'Localidades' },
+            ': la del cliente y la del centro veterinario. Solo cuentan meses completos y solo se nombran las que reúnen al menos cinco clientes, cinco veterinarios y cinco centros en cada mes con datos, para que nadie pueda ser reconocido. Alguna que los tiene puede faltar para proteger a otra más pequeña. Puedes filtrar por ellas; ese filtro se usa solo, sin combinar con otros.',
+          ],
+          [
+            { b: 'Entradas, salidas y retiradas' },
+            ': la diferencia entre lo recibido y lo entregado en el periodo no es el stock actual.',
+          ],
+          [
+            { b: 'Descargar' },
+            ': cada bloque se guarda en Excel con las mismas cifras. Queda registrado quién lo descarga.',
+          ],
         ],
       },
       {

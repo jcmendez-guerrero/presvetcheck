@@ -71,6 +71,10 @@ export const CODIGOS_ERROR = [
   'RETIRADA_PROVEEDOR_OBLIGATORIO',
   'RETIRADA_PROVEEDOR_MIXTO',
   'RETIRADA_YA_ANULADA',
+  // Veterinarios y clínicas en Siweb360 (specs/027)
+  'CONTACTO_YA_RELACIONADO',
+  'CONTACTO_INCOMPLETO',
+  'SIWEB_CONTACTOS_DESACTIVADO',
 ] as const;
 export type CodigoError = (typeof CODIGOS_ERROR)[number];
 

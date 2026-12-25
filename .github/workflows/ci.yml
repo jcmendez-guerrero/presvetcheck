@@ -21,7 +21,8 @@ concurrency:
 jobs:
   # Revisión de las dependencias que añade o cambia el PR, con la base de avisos de GitHub (ADR-16). Bloquea las
   # vulnerabilidades altas o críticas de ejecución y las críticas de desarrollo; el resto aparece como aviso.
-  # allow-ghsas = descartes vigentes de la tabla de excepciones de la ADR-16 (EXC-01 y EXC-06).
+  # Hoy no hay descartes vigentes en la tabla de excepciones de la ADR-16; si los hay, sus GHSA se listan en
+  # allow-ghsas en los tres pasos.
   dependencias:
     name: Revisión de dependencias
     if: github.event_name == 'pull_request'
@@ -35,21 +36,18 @@ jobs:
         with:
           fail-on-severity: high
           fail-on-scopes: runtime
-          allow-ghsas: GHSA-gcqx-w48m-w2h4, GHSA-g3hv-75wg-m249
           comment-summary-in-pr: on-failure
       - name: Desarrollo (bloquea críticas)
         uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 #v5.0.0
         with:
           fail-on-severity: critical
           fail-on-scopes: development
-          allow-ghsas: GHSA-gcqx-w48m-w2h4, GHSA-g3hv-75wg-m249
           comment-summary-in-pr: on-failure
       - name: Avisos (medias y bajas, y altas de desarrollo; no bloquea)
         uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 #v5.0.0
         with:
           fail-on-severity: low
           fail-on-scopes: runtime, development
-          allow-ghsas: GHSA-gcqx-w48m-w2h4, GHSA-g3hv-75wg-m249
           warn-only: true
 
   linting:
@@ -235,7 +233,7 @@ jobs:
       - name: Actualizar app y jobs
         run: |
           az containerapp update -g "$RG" -n "$APP" --image "$IMAGEN" -o none
-          for j in cimavet-delta cimavet-full outbox-dispatcher sales-reconciliation weekly-reports retention-sweep nomenclator-import procedimiento-cargar import-fix; do
+          for j in cimavet-delta cimavet-full outbox-dispatcher sales-reconciliation weekly-reports siweb-contacts retention-sweep nomenclator-import procedimiento-cargar import-fix; do
             az containerapp job update -g "$RG" -n "azu-caj-${j}-${JOB_SUFFIX}" --image "$IMAGEN" -o none
           done
 
@@ -259,7 +257,7 @@ jobs:
           az containerapp job start -g rg-mmx-recetas-prod -n job-db-migrate
           sleep 60
           az containerapp update -g rg-mmx-recetas-prod -n mmx-api --image "$IMG"
-          for j in cimavet-delta cimavet-full outbox-dispatcher sales-reconciliation weekly-reports retention-sweep nomenclator-import; do
+          for j in cimavet-delta cimavet-full outbox-dispatcher sales-reconciliation weekly-reports siweb-contacts retention-sweep nomenclator-import; do
             az containerapp job update -g rg-mmx-recetas-prod -n "job-$j" --image "$IMG"
           done
         env:

@@ -1,15 +1,18 @@
 import { expect, it } from 'vitest';
 import { renderToString } from 'react-dom/server';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { RecetaConfirmadaInput } from '@mmx/shared';
 import { DatosRegistro } from './revision';
 
 const html = (dni: string | null) =>
   renderToString(
-    <DatosRegistro
-      r={{ tipo: 'papel', titular: { dni }, lineas: [] } as unknown as RecetaConfirmadaInput}
-      set={() => {}}
-      dud={() => false}
-    />,
+    <QueryClientProvider client={new QueryClient()}>
+      <DatosRegistro
+        r={{ tipo: 'papel', titular: { dni }, lineas: [] } as unknown as RecetaConfirmadaInput}
+        set={() => {}}
+        dud={() => false}
+      />
+    </QueryClientProvider>,
   );
 const OCULTO = 'Oculto porque la receta ya se ha dispensado';
 const LETRA = 'revisa la letra';

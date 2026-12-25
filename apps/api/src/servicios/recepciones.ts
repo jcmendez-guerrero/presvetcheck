@@ -20,6 +20,7 @@ import {
   albaranDocumento,
   appendAudit,
   auditEvent,
+  clinica,
   distribuidor,
   outbox,
   pedidoPendiente,
@@ -28,6 +29,7 @@ import {
   siwebVariantMap,
   MAESTRA,
   type DbOrTx,
+  veterinario,
 } from '@mmx/db';
 import { sha256, textoSinDni } from '@mmx/reports';
 import { unirLecturas, type LecturaAlbaran } from '@mmx/extraction';
@@ -228,7 +230,11 @@ export class RecepcionesService {
     let siwebDisponible = this.d.siweb !== null;
     if (this.d.siweb) {
       try {
-        siweb = (await this.d.siweb.proveedores()).map((nombre) => ({ nombre, origen: 'siweb' as const }));
+        const excluidos = await this.contactosDeRecetas();
+        const lista = await this.d.siweb.proveedores(200 + excluidos.size);
+        siweb = lista
+          .filter((p) => !excluidos.has(p.id))
+          .map(({ nombre }) => ({ nombre, origen: 'siweb' as const }));
       } catch {
         siwebDisponible = false;
       }
@@ -241,6 +247,25 @@ export class RecepcionesService {
       return true;
     });
     return { proveedores: lista.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')), siwebDisponible };
+  }
+
+  /**
+   * Veterinarios y clínicas que la app dio de alta como proveedores (specs/027): no son distribuidores, salvo que
+   * alguien los haya vinculado a uno. Los que ya existían en Siweb360 se mantienen: podrían serlo.
+   */
+  private async contactosDeRecetas(): Promise<Set<number>> {
+    const ids = async (t: typeof veterinario | typeof clinica) =>
+      (await this.d.db.select({ id: t.siwebContactId }).from(t).where(eq(t.siwebCreadoPorApp, true))).map(
+        (x) => x.id,
+      );
+    const vinculados = (await this.d.db.select({ id: distribuidor.siwebContactId }).from(distribuidor)).map(
+      (x) => x.id,
+    );
+    return new Set(
+      [...(await ids(veterinario)), ...(await ids(clinica))].filter(
+        (x): x is number => x !== null && !vinculados.includes(x),
+      ),
+    );
   }
 
   /**

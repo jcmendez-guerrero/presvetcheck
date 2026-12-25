@@ -4,11 +4,13 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:int": "vitest run --config vitest.int.config.ts"
   },
   "dependencies": {
     "@mmx/db": "workspace:*",
@@ -19,6 +21,7 @@
     "zod": "^4.0.5"
   },
   "devDependencies": {
+    "@testcontainers/postgresql": "^11.14.0",
     "msw": "^2.10.0"
   }
 }

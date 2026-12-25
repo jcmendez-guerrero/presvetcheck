@@ -22,6 +22,8 @@ import { hoy, normalizarCaducidad, numeroRetirada, taparDnis, validarRetirada } 
 import { textoSinDni } from '@mmx/reports';
 import {
   DomainError,
+  MAX_RETIRADAS_LISTA,
+  claveLote,
   diaMadrid,
   normalizeText,
   type AvisoStockRetirada,
@@ -46,8 +48,6 @@ import type { ContextoPeticion } from './recetas';
  * añade una fila. La salida en Siweb360 de las líneas marcadas la encola el outbox (constitución 1.2.0).
  */
 
-/** Lote comparado sin espacios a los lados y sin distinguir mayúsculas. */
-const claveLote = (l: string) => l.trim().toLowerCase();
 /** Bloqueo de la numeración (pg_advisory_xact_lock). */
 const BLOQUEO_NUMERACION = 7210018;
 
@@ -562,7 +562,7 @@ export class RetiradasService {
         ),
       )
       .orderBy(desc(retirada.fecha), desc(retirada.secuencia))
-      .limit(500);
+      .limit(MAX_RETIRADAS_LISTA);
     if (!cabeceras.length) return [];
     const ids = cabeceras.map((c) => c.id);
     const lineas = await this.d.db

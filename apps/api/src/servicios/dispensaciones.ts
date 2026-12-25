@@ -1,12 +1,10 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import {
   appendAudit,
   dispensacion,
   dispensacionVigente,
-  filas,
   evidenciaStockRetrospectiva,
   gtinCn,
-  pedidoPendiente,
   propietario,
   receta,
   recepcionLinea,
@@ -17,7 +15,9 @@ import {
   type DbOrTx,
 } from '@mmx/db';
 import {
+  buscarLoteVendido,
   evaluarMovimientosRetrospectivos,
+  lotesVendidos,
   incidencia,
   puedeDispensarSustitucion,
   transicionSustitucion,
@@ -49,9 +49,15 @@ import {
   type MetodoCaptura,
   type TipoDocumento,
   type ConsultaStockRetrospectivoBody,
+  type ConsultaStockRetrospectivoResponse,
+  type LoteVendido,
+  type MotivoSinLotes,
 } from '@mmx/shared';
+import type { StockMovement } from '@mmx/siweb';
 import { ahoraDe, hoyDe, politica, type AppDeps } from '../deps';
 import { RecetasService, exigirAltaManual, fechaOriginalValida, type ContextoPeticion } from './recetas';
+import { LIMITE_VERIFICACION_MS } from './medicamentos';
+import { ajustarPedidosTrasEntrega, asegurarPedido, entregadoEnLinea } from './pedidos';
 import { estadoSustitucion } from './sustituciones';
 
 export interface EnvaseDispensado {
@@ -127,16 +133,6 @@ export class DispensacionesService {
     this.recetas = new RecetasService(d);
   }
 
-  /** Lo ya entregado en la línea (sin anuladas): envases y unidades de dosificación en fracciones. */
-  private async yaDispensado(tx: DbOrTx, recetaLineaId: string): Promise<{ envases: number; forma: number }> {
-    const [r] = filas<{ envases: number; forma: number }>(
-      await tx.execute(sql`
-        select coalesce(sum(unidades), 0)::int as envases, coalesce(sum(unidades_forma), 0)::int as forma
-        from dispensacion where receta_linea_id = ${recetaLineaId} and ${dispensacionVigente}`),
-    );
-    return r ?? { envases: 0, forma: 0 };
-  }
-
   /**
    * Modo retrospectivo: comprueba en el servidor la venta del día original. Sus incidencias se suman a las del
    * escaneo (sin venta → bloqueo forzable con motivo; fecha antigua → aviso). `null` en modo en vivo.
@@ -158,6 +154,30 @@ export class DispensacionesService {
     });
     escaneo.push(...r.incidencias);
     return r;
+  }
+
+  /**
+   * Un envase «confirmado desde las ventas» (`ventas_dia`, specs/021) tiene que constar en las ventas que consulta el
+   * servidor, y no más envases de los vendidos. Sin esa consulta (en vivo, alta manual) no se admite.
+   */
+  private comprobarLotesDeVentas(envases: EnvaseDispensado[], vendidos: LoteVendido[]): void {
+    const usados = new Map<LoteVendido, number>();
+    for (const e of envases) {
+      if (e.metodoCaptura !== 'ventas_dia') continue;
+      const opcion = buscarLoteVendido(vendidos, e);
+      if (!opcion)
+        throw new DomainError(
+          'VALIDACION',
+          'El lote confirmado no consta en las ventas de ese día. Escanéalo o escríbelo a mano.',
+        );
+      const total = (usados.get(opcion) ?? 0) + e.unidades;
+      if (total > opcion.unidades)
+        throw new DomainError(
+          'VALIDACION',
+          'Hay más envases confirmados de un lote que los vendidos ese día. Escribe el resto a mano.',
+        );
+      usados.set(opcion, total);
+    }
   }
 
   /** Estado de la receta según sus líneas, tras dispensar o anular. */
@@ -279,7 +299,9 @@ export class DispensacionesService {
     }
     const modoFormacion = s.modo === 'retrospectivo';
     // 1. Evaluación sin forzado para conocer los defectos de la línea; con forzado si procede.
-    const ev0 = await this.recetas.evaluar(s.recetaId, c, {}, false, fechaRef, modoFormacion);
+    // Las dos evaluaciones comparten la espera máxima a CIMAVet.
+    const limite = AbortSignal.timeout(LIMITE_VERIFICACION_MS);
+    const ev0 = await this.recetas.evaluar(s.recetaId, c, {}, false, fechaRef, modoFormacion, limite);
     const l0 = ev0.lineas.find((x) => x.orden === s.lineaOrden);
     if (!l0) throw new DomainError('NO_ENCONTRADO', 'Línea de receta no encontrada');
     // Pedir forzar con un bloqueo duro presente se rechaza explícitamente (nunca se fuerza un BLOQUEANTE_DURO).
@@ -300,6 +322,7 @@ export class DispensacionesService {
             false,
             fechaRef,
             modoFormacion,
+            limite,
           )
         : ev0;
     const linea = ev.lineas.find((x) => x.orden === s.lineaOrden)!;
@@ -397,7 +420,7 @@ export class DispensacionesService {
 
     // 2b. Dispensación fraccionada (guía §5.9): solo la presentación prescrita, autorizada para fraccionar,
     // en múltiplos de la fracción del laboratorio y sin superar las unidades prescritas pendientes.
-    const { envases: ya, forma: yaForma } = await this.yaDispensado(this.d.db, lineaDb.id);
+    const { envases: ya, forma: yaForma } = await entregadoEnLinea(this.d.db, lineaDb.id);
     if (s.fraccion) {
       if (r.decision !== 'DISPENSAR')
         throw new DomainError('FRACCION_NO_VALIDA', 'Solo se fracciona la presentación prescrita', {
@@ -450,6 +473,7 @@ export class DispensacionesService {
     // Alta manual: sin consulta de ventas en Siweb360 (el stock no cuenta) y todo defecto del envase es aviso.
     const escaneo = manual ? comoAvisosAltaManual(escaneoVivo) : escaneoVivo;
     const retro = manual ? null : await this.retrospectivoDe(s, cnPermitido, escaneo);
+    this.comprobarLotesDeVentas(s.envases, retro?.lotes ?? []);
     if (manual) {
       if (med.psicotropo && !dniValido)
         escaneo.push(incidencia('DNI_RETIRA_NO_INDICADO', politica(this.d), { linea: s.lineaOrden }));
@@ -508,7 +532,7 @@ export class DispensacionesService {
         .from(recetaLinea)
         .where(eq(recetaLinea.id, lineaDb.id))
         .for('update');
-      const ahoraYa = await this.yaDispensado(tx, lineaDb.id);
+      const ahoraYa = await entregadoEnLinea(tx, lineaDb.id);
       if (ahoraYa.envases !== ya || ahoraYa.forma !== yaForma)
         throw new DomainError('CONFLICTO', 'Se acaba de dispensar esta línea: vuelve a cargar la receta');
       const propietarioId = s.propietario ? await this.guardarPropietario(tx, s.propietario, c) : null;
@@ -598,8 +622,9 @@ export class DispensacionesService {
           : total >= max;
       await tx
         .update(recetaLinea)
-        .set({ estado: completa ? 'DISPENSADA' : 'PENDIENTE_ENTREGA' })
+        .set({ estado: completa ? 'DISPENSADA' : 'PENDIENTE_ENTREGA', esperaDescartadaAt: null })
         .where(eq(recetaLinea.id, lineaDb.id));
+      await ajustarPedidosTrasEntrega(tx, lineaDb, completa, c);
       for (const orden of s.pendientes?.lineas ?? []) {
         if (orden === s.lineaOrden) continue;
         const [lp] = await tx
@@ -607,17 +632,22 @@ export class DispensacionesService {
           .from(recetaLinea)
           .where(and(eq(recetaLinea.recetaId, s.recetaId), eq(recetaLinea.orden, orden)));
         if (!lp || lp.estado === 'DISPENSADA') continue;
-        await tx.update(recetaLinea).set({ estado: 'PENDIENTE_ENTREGA' }).where(eq(recetaLinea.id, lp.id));
+        await tx
+          .update(recetaLinea)
+          .set({ estado: 'PENDIENTE_ENTREGA', esperaDescartadaAt: null })
+          .where(eq(recetaLinea.id, lp.id));
         if (lp.cnPrescrito) {
-          await tx.insert(pedidoPendiente).values({
-            cn: lp.cnPrescrito,
-            nregistro: lp.nregistro,
-            unidades: lp.cantidadEnvases ?? 1,
-            motivo: 'Dispensación parcial: receta retenida',
-            recetaLineaId: lp.id,
-            contactoTutorEnc: this.d.cipher.encrypt(s.pendientes?.contactoTutor ?? null),
-            creadoPor: c.usuario.id,
-          });
+          await asegurarPedido(
+            tx,
+            this.d,
+            lp.id,
+            {
+              cn: lp.cnPrescrito,
+              motivo: 'Dispensación parcial: receta retenida',
+              contactoTutor: s.pendientes?.contactoTutor ?? null,
+            },
+            c,
+          );
         }
       }
       await tx
@@ -785,6 +815,7 @@ export class DispensacionesService {
       ...(formacion && s.fechaOriginal ? { hoy: s.fechaOriginal } : {}),
     });
     const retro = await this.retrospectivoDe(s, s.cn, escaneo);
+    this.comprobarLotesDeVentas(s.envases, retro?.lotes ?? []);
     const forzados = this.comprobarBloqueos(productoIncs, escaneo, s.forzado);
     const forma = await this.recetas.med.nombreMaestra(MAESTRA.FORMAS, med.formaId);
     const especie = especieVentaSinReceta(s.especie, await this.recetas.med.nombresEspecies(med.especieIds));
@@ -894,7 +925,7 @@ export class DispensacionesService {
           .returning({ id: dispensacion.id });
         if (o.recetaLineaId) {
           // Lo vigente nunca supera lo prescrito: tras anular, la línea queda pendiente o a medio entregar.
-          const quedan = await this.yaDispensado(tx, o.recetaLineaId);
+          const quedan = await entregadoEnLinea(tx, o.recetaLineaId);
           await tx
             .update(recetaLinea)
             .set({ estado: quedan.envases + quedan.forma ? 'PENDIENTE_ENTREGA' : 'PENDIENTE' })
@@ -924,7 +955,10 @@ export class DispensacionesService {
   }
 
   /** Consulta movimientos de stock históricos para una dispensación retrospectiva (D-14). */
-  async consultarMovimientosRetrospectivos(body: ConsultaStockRetrospectivoBody, _c: ContextoPeticion) {
+  async consultarMovimientosRetrospectivos(
+    body: ConsultaStockRetrospectivoBody,
+    _c: ContextoPeticion,
+  ): Promise<ConsultaStockRetrospectivoResponse> {
     if (this.d.config.RETROSPECTIVE_DISPENSATION_MODE !== 'enabled') {
       throw new DomainError('MODO_RETROSPECTIVO_DESHABILITADO');
     }
@@ -936,6 +970,10 @@ export class DispensacionesService {
       unidadesEncontradas: r.unidadesEncontradas,
       unidadesRequeridas: body.unidadesRequeridas,
       movimientos: r.movimientos,
+      lotes: r.lotes,
+      propuesto: r.propuesto,
+      unidadesSinLote: r.unidadesSinLote,
+      motivoSinLotes: r.motivoSinLotes,
     };
   }
 
@@ -944,48 +982,53 @@ export class DispensacionesService {
    * guardado: la evidencia y el bloqueo salen siempre de esta comprobación, nunca de lo que diga el cliente.
    */
   private async revisarRetrospectivo(body: ConsultaStockRetrospectivoBody) {
-    const [mapa] = await this.d.db
+    // Un código nacional puede tener varios artículos en el TPV: cuentan las ventas de todos.
+    const mapas = await this.d.db
       .select({ variantId: siwebVariantMap.variantId })
       .from(siwebVariantMap)
       .where(eq(siwebVariantMap.cn, body.cn))
-      .limit(1);
+      .orderBy(siwebVariantMap.variantId);
 
-    const variantId = mapa?.variantId ?? null;
-    let movimientosRaw: Array<{
-      id: number;
-      variant_id: number;
-      quantity: number;
-      reason: string;
-      reference_number?: string | null;
-    }> = [];
-
-    if (this.d.siweb?.client && variantId) {
+    let ventas: StockMovement[] = [];
+    const client = this.d.siweb?.client;
+    if (client) {
       try {
-        const res = await this.d.siweb.client.movements({
-          variant_id: variantId,
-          date_from: body.fechaOriginal,
-          date_to: body.fechaOriginal,
-          reason: 'sale_shipment',
-        });
-        movimientosRaw = res.map((m) => ({
-          id: m.id,
-          variant_id: m.variant_id,
-          quantity: m.quantity,
-          reason: m.reason,
-          reference_number: m.reference_number ?? m.reference_id,
-        }));
+        const porArticulo = await Promise.all(
+          mapas.map((m) =>
+            client.movements({
+              variant_id: m.variantId,
+              date_from: body.fechaOriginal,
+              date_to: body.fechaOriginal,
+              reason: 'sale_shipment',
+            }),
+          ),
+        );
+        ventas = porArticulo.flat();
       } catch {
         // Sin respuesta no se sabe si hubo venta: no se presenta como «sin movimientos».
         throw new DomainError('SIWEB_NO_DISPONIBLE');
       }
     }
 
-    const simple = movimientosRaw.map((m) => ({
+    const movimientosRaw = ventas.map((m) => ({
+      id: m.id,
+      variant_id: m.variant_id,
+      quantity: m.quantity,
+      reason: m.reason,
+      reference_number: m.reference_number ?? m.reference_id,
+      batch_number: m.batch_number ?? null,
+      expiry_date: m.expiry_date ?? null,
+    }));
+    const simple = ventas.map((m) => ({
       id: m.id,
       variantId: m.variant_id,
       quantity: m.quantity,
       reason: m.reason,
       date: body.fechaOriginal,
+      lote: m.batch_number,
+      caducidad: m.expiry_date,
+      // Solo el número de documento: `reference_id` es interno y no le sirve a la persona para reconocer la venta.
+      documento: m.reference_number,
     }));
 
     const resEvaluacion = evaluarMovimientosRetrospectivos({
@@ -998,6 +1041,15 @@ export class DispensacionesService {
       pol: politica(this.d),
     });
 
-    return { ...resEvaluacion, variantId, movimientos: movimientosRaw };
+    const vendidos = lotesVendidos(simple);
+    let motivoSinLotes: MotivoSinLotes | null = null;
+    if (!vendidos.lotes.length) {
+      if (!client) motivoSinLotes = 'CONSULTA_NO_DISPONIBLE';
+      else if (!mapas.length) motivoSinLotes = 'PRODUCTO_SIN_RELACION';
+      else motivoSinLotes = vendidos.unidadesSinLote ? 'VENTAS_SIN_LOTE' : 'SIN_VENTAS';
+    }
+    // La evidencia guarda un artículo: el de la venta si la hubo. Cada movimiento lleva además el suyo.
+    const variantId = ventas[0]?.variant_id ?? mapas[0]?.variantId ?? null;
+    return { ...resEvaluacion, ...vendidos, motivoSinLotes, variantId, movimientos: movimientosRaw };
   }
 }

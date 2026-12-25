@@ -193,4 +193,61 @@ test.describe('Contraste Cromático WCAG 2.1 AA en Modo Claro y Oscuro (AC 2.1)'
       ).toBeGreaterThanOrEqual(ratioRequerido);
     }
   });
+
+  for (const modo of ['light', 'dark'] as const)
+    test(`textos de Trazabilidad en modo ${modo === 'light' ? 'claro' : 'oscuro'} (≥ 4.5:1)`, async ({
+      page,
+    }) => {
+      await page.route('**/api/trazabilidad/buscar', (r) =>
+        r.fulfill({
+          json: {
+            resultados: [
+              {
+                cn: '570016',
+                lote: null,
+                nombre: 'Medicamento de prueba',
+                caducidades: [],
+                primerMovimiento: '2026-01-01',
+                ultimoMovimiento: '2026-01-02',
+                saldo: null,
+              },
+            ],
+            hayMas: true,
+            registrosDesde: '2021-01-01',
+          },
+        }),
+      );
+      await page.emulateMedia({ colorScheme: modo });
+      await page.goto('/trazabilidad');
+      await page.evaluate(
+        (oscuro) => document.documentElement.classList.toggle('dark', oscuro),
+        modo === 'dark',
+      );
+      await page.getByTestId('campo-escaneo').fill('prueba');
+      await page.getByTestId('campo-escaneo').press('Enter');
+      await expect(page.getByText(/Sin lote: está en el recorrido/)).toBeVisible();
+      await page.waitForTimeout(400); // transición de color del cambio de tema
+      const textos = await page
+        .locator('main h1, main h2, main p, main legend, main a, main li span')
+        .evaluateAll((els) =>
+          els.map((el) => {
+            let f: Element | null = el;
+            while (f && /^(transparent|rgba\(0, 0, 0, 0\))$/.test(getComputedStyle(f).backgroundColor))
+              f = f.parentElement;
+            return {
+              texto: el.textContent,
+              fg: getComputedStyle(el).color,
+              bg: getComputedStyle(f ?? document.body).backgroundColor,
+            };
+          }),
+        );
+      expect(textos.length).toBeGreaterThan(4);
+      for (const t of textos) {
+        const bg = parseColor(t.bg);
+        const color = parseColor(t.fg);
+        const fg = color.a < 1 ? compositeColor(color, bg) : color;
+        const ratio = contrastRatio(relativeLuminance(fg.r, fg.g, fg.b), relativeLuminance(bg.r, bg.g, bg.b));
+        expect(ratio, `${t.texto} (${t.fg} sobre ${t.bg})`).toBeGreaterThanOrEqual(4.5);
+      }
+    });
 });

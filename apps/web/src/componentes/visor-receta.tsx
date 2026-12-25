@@ -48,21 +48,24 @@ export function VisorReceta({
   };
 
   return (
-    <div className="flex flex-col gap-4 lg:sticky lg:top-4 lg:self-start" data-testid="visor-receta">
+    <div
+      className="flex flex-col gap-4 lg:sticky lg:top-[calc(var(--altura-cabecera)+16px)] lg:self-start"
+      data-testid="visor-receta"
+    >
       <div className={ocrTexto && dividido ? 'grid gap-4 xl:grid-cols-2' : 'flex flex-col gap-4'}>
         <Tarjeta className="overflow-hidden">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-superficie-borde">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-borde pb-3">
             <div className="flex flex-wrap items-center gap-1.5">
               {imagenes.map((im, i) => (
                 <Boton
                   key={im.pagina}
                   tamano="sm"
-                  variante={i === pagina ? 'principal' : 'secundario'}
+                  variante={i === pagina ? 'secundario' : 'contorno'}
+                  aria-pressed={i === pagina}
                   onClick={() => {
                     setPagina(i);
                     resetearVista();
                   }}
-                  className="text-xs"
                 >
                   Página {im.pagina}
                 </Boton>
@@ -75,7 +78,7 @@ export function VisorReceta({
                 aria-label="Rotar 90 grados"
                 title="Rotar 90°"
                 onClick={rotar}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-texto hover:bg-slate-50 dark:bg-superficie dark:border-superficie-borde dark:text-acento cursor-pointer"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-borde bg-superficie text-texto hover:bg-fondo cursor-pointer"
               >
                 <RotateCw className="h-4 w-4" />
               </button>
@@ -84,14 +87,14 @@ export function VisorReceta({
                 aria-label="Reducir zoom"
                 title="Reducir"
                 onClick={() => setZoom((z) => Math.max(0.6, z - 0.25))}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-texto hover:bg-slate-50 dark:bg-superficie dark:border-superficie-borde dark:text-acento cursor-pointer"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-borde bg-superficie text-texto hover:bg-fondo cursor-pointer"
               >
                 <ZoomOut className="h-4 w-4" />
               </button>
               <button
                 type="button"
                 onClick={() => setZoom(1)}
-                className="inline-flex h-9 px-2 items-center justify-center rounded-lg border border-slate-200 bg-white text-xs font-semibold text-texto hover:bg-slate-50 dark:bg-superficie dark:border-superficie-borde dark:text-acento cursor-pointer"
+                className="inline-flex h-11 px-2 items-center justify-center rounded-lg border border-borde bg-superficie text-sm font-semibold text-texto hover:bg-fondo cursor-pointer"
                 title="Restablecer tamaño original (100%)"
               >
                 {Math.round(zoom * 100)}%
@@ -101,14 +104,14 @@ export function VisorReceta({
                 aria-label="Ampliar zoom"
                 title="Ampliar"
                 onClick={() => setZoom((z) => Math.min(3.5, z + 0.25))}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-texto hover:bg-slate-50 dark:bg-superficie dark:border-superficie-borde dark:text-acento cursor-pointer"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-borde bg-superficie text-texto hover:bg-fondo cursor-pointer"
               >
                 <ZoomIn className="h-4 w-4" />
               </button>
             </div>
           </div>
 
-          <div className="relative max-h-[75vh] min-h-[300px] overflow-auto rounded-xl bg-slate-100 p-2 dark:bg-black/30 flex items-center justify-center">
+          <div className="relative max-h-[75vh] min-h-[300px] overflow-auto rounded-xl bg-fondo p-2 flex items-center justify-center">
             {img && img.mime !== 'application/pdf' ? (
               <div
                 className="transition-transform duration-150 origin-center flex items-center justify-center"
@@ -125,7 +128,7 @@ export function VisorReceta({
             ) : img ? (
               <iframe title="Receta en PDF" src={imagen.data} className="h-[70vh] w-full rounded" />
             ) : (
-              <p className="p-6 text-slate-500">Sin imagen disponible</p>
+              <p className="p-6 text-texto-atenuado">Sin imagen disponible</p>
             )}
           </div>
         </Tarjeta>
@@ -155,11 +158,11 @@ export function TextoReconocido({ texto }: { texto: string }) {
   return (
     <Tarjeta titulo="Texto reconocido (OCR)">
       <div className="flex flex-col gap-2">
-        <pre className="max-h-[68vh] overflow-auto whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50 p-3.5 font-mono text-xs text-texto select-text dark:bg-black/20 dark:border-superficie-borde dark:text-slate-200">
+        <pre className="max-h-[68vh] overflow-auto whitespace-pre-wrap rounded-xl border border-borde bg-fondo p-3.5 font-mono text-sm text-texto select-text">
           {texto.replaceAll('--- página ---', '— página siguiente —')}
         </pre>
         <div className="flex items-center justify-between pt-1">
-          <Boton variante="secundario" tamano="sm" className="text-xs" onClick={() => void copiar()}>
+          <Boton variante="secundario" tamano="sm" onClick={() => void copiar()}>
             {copiado ? (
               <>
                 <CheckCircle2 aria-hidden className="h-4 w-4 text-dispensar" />
@@ -172,7 +175,7 @@ export function TextoReconocido({ texto }: { texto: string }) {
               </>
             )}
           </Boton>
-          <span className="text-xs text-slate-500 dark:text-slate-400">
+          <span className="text-sm text-texto-atenuado">
             Selecciona cualquier palabra para copiarla al formulario
           </span>
         </div>
@@ -192,7 +195,7 @@ export function ConReceta({ recetaId, children }: { recetaId: string; children: 
     staleTime: 60_000,
   });
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] xl:grid-cols-[minmax(0,8fr)_minmax(0,4fr)]">
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
       {q.data ? <VisorReceta imagenes={q.data.imagenes} ocrTexto={q.data.extraccion?.ocrTexto} /> : <div />}
       <div className="flex min-w-0 flex-col gap-5">{children}</div>
     </div>
