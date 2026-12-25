@@ -42,9 +42,12 @@ export class ColumnCipher {
   }
 }
 
-/** Enmascara un DNI/NIE para pantalla y exportaciones internas: `****1234X` (SPEC §4.7). */
+/**
+ * Enmascara un documento para pantalla y exportaciones internas: `****1234X` (SPEC §4.7). Nunca enseña más de la
+ * mitad: un pasaporte puede ser más corto que un DNI.
+ */
 export function maskDni(dni: string | null | undefined): string | null {
   if (!dni) return null;
   const clean = dni.replace(/\s|-/g, '');
-  return `****${clean.slice(-5)}`;
+  return `****${clean.slice(-Math.min(5, Math.ceil(clean.length / 2)))}`;
 }

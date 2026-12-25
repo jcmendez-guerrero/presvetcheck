@@ -72,6 +72,10 @@ export interface Salida {
     dni: string | null;
     direccion: string | null;
   } | null;
+  /** Psicótropos: DNI de quien retiró el medicamento; solo si se piden los datos del propietario (specs/023). */
+  dniRetira?: string | null;
+  /** Consta algún DNI (propietario o quien retira), aunque no se hayan pedido sus datos. */
+  tieneDni?: boolean;
   tipoReceta: string | null;
   plataforma: string | null;
   esSustitucion: boolean;
@@ -102,6 +106,8 @@ export function plantillaDe(s: Pick<Salida, 'conReceta' | 'canal'>): PlantillaSa
   if (s.conReceta) return 'A';
   return s.canal === 'online' ? 'C' : 'B';
 }
+
+export const salidasConDni = (salidas: Salida[]) => salidas.map((s) => (s.tieneDni ? s.id : null));
 
 export interface OpcionesSalidas {
   /** Las exportaciones excluyen por defecto los datos del propietario (SPEC §9.2). */
@@ -180,10 +186,11 @@ export function tablasSalidas(salidas: Salida[], plantilla: PlantillaSalidas, o:
         nombre,
         columnas: [...columnas, ...COLUMNAS_INTERNAS],
         filas: filas.map((s) => [...fila(s), ...internas(s)]),
+        salidasConDni: salidasConDni(filas),
       },
     ];
   }
-  const principal: Tabla = { nombre, columnas, filas: filas.map(fila) };
+  const principal: Tabla = { nombre, columnas, filas: filas.map(fila), salidasConDni: salidasConDni(filas) };
   if (o.internas === 'ninguna') return [principal];
   return [
     principal,

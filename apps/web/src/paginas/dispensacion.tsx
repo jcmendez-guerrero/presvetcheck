@@ -7,6 +7,7 @@ import {
   type CodigoIncidencia,
   type ConsultaStockRetrospectivoResponse,
   type MetodoCaptura,
+  type TipoDocumento,
 } from '@mmx/shared';
 import { esAvisoDeLaPropuesta } from '@mmx/domain';
 import { ApiError, get, post } from '../lib/api';
@@ -25,6 +26,7 @@ import { CN, fecha, type Motivo } from '../lib/textos';
 import type { Evaluacion } from '../lib/tipos';
 import { BandaPsicotropo, Bandas, BandaSustitucion, RecordatorioTpv } from '../componentes/bandas';
 import { BotonPreguntarLinea } from '../componentes/asistente';
+import { CampoDocumento } from '../componentes/campo-documento';
 import { CampoEscaneo } from '../componentes/escaner';
 import { TrasDispensar } from '../componentes/tras-dispensar';
 import { ConReceta } from '../componentes/visor-receta';
@@ -265,6 +267,7 @@ export function Dispensacion() {
   const [cerrarResto, setCerrarResto] = useState(false);
   const [fraccion, setFraccion] = useState<number | null>(null);
   const [dniRetira, setDniRetira] = useState('');
+  const [tipoDocumentoRetira, setTipoDocumentoRetira] = useState<TipoDocumento>('DNI');
   const [dejarPendientes, setDejarPendientes] = useState(false);
   const [contacto, setContacto] = useState('');
   const [modal, setModal] = useState<CodigoIncidencia[] | null>(null);
@@ -402,6 +405,7 @@ export function Dispensacion() {
         fraccion: fraccion !== null ? { unidadesForma: fraccion } : null,
         cerrarResto: cerrarResto && quedaResto,
         dniRetira: evd.psicotropo ? dniRetira.trim() || null : null,
+        tipoDocumentoRetira: evd.psicotropo && dniRetira.trim() ? tipoDocumentoRetira : null,
         pendientes:
           dejarPendientes && pendientes.length
             ? { lineas: pendientes, contactoTutor: contacto || null }
@@ -635,14 +639,17 @@ export function Dispensacion() {
           {evd.psicotropo && (
             <Tarjeta titulo="Psicótropo: identidad de quien lo retira">
               <p>
-                Comprueba el documento de identidad de la persona que retira el medicamento y anota su DNI o
-                NIE.
+                Comprueba el documento de identidad de la persona que retira el medicamento y anota su DNI, su
+                NIE o, si no tiene, otro documento.
               </p>
-              <Campo
-                etiqueta="DNI / NIE de quien retira (obligatorio)"
-                autoComplete="off"
-                value={dniRetira}
-                onChange={(e) => setDniRetira(e.target.value)}
+              <CampoDocumento
+                etiqueta="Documento de quien retira (obligatorio)"
+                tipo={tipoDocumentoRetira}
+                valor={dniRetira}
+                onChange={(tipo, valor) => {
+                  setTipoDocumentoRetira(tipo);
+                  setDniRetira(valor);
+                }}
               />
             </Tarjeta>
           )}
