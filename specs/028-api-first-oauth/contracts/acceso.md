@@ -1,13 +1,13 @@
 # Contrato: qué se abre a agentes y servicios
 
-Clasificación de las 144 operaciones de `apps/api/openapi.json` a 2026-12-23, comprobada contra ese fichero: cada una está
+Clasificación de las 145 operaciones de `apps/api/openapi.json` a 2026-12-23, comprobada contra ese fichero: cada una está
 en un grupo y solo en uno. Es la fuente de `apps/api/src/acceso.ts`; una operación nueva queda cerrada hasta que se añada.
 
 | Grupo                                            | Operaciones                          |
 | ------------------------------------------------ | ------------------------------------ |
 | Abiertas para leer                               | 22 (más 2 nuevas)                    |
 | Abiertas para escribir                           | 11                                   |
-| Reservadas a personas                            | 103 (más 2 nuevas de administración) |
+| Reservadas a personas                            | 104 (más 2 nuevas de administración) |
 | Solo identidad, cualquier perfil (`GET /api/me`) | 1                                    |
 | Públicas                                         | 3                                    |
 | Con el código del QR del móvil                   | 4                                    |
@@ -48,6 +48,7 @@ agente necesita además el rol que ya exige la ruta a su persona.
 - `PUT /api/recetas/{id}/confirmacion`
 - `PUT /api/recetas/{id}/registro`
 - `POST /api/recetas/{id}/lineas/{orden}/sustituir-manual`
+- `POST /api/recetas/{id}/lineas/{orden}/dejar-de-esperar`
 - `POST /api/dispensaciones`
 - `POST /api/dispensaciones/{id}/anular`
 - `POST /api/sustituciones/{id}/{accion}`

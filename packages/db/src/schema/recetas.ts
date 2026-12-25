@@ -281,6 +281,10 @@ export const recetaLinea = pgTable(
     motivos: jsonb(),
     evidencias: jsonb(),
     estado: text().$type<EstadoLinea>().notNull().default('PENDIENTE'),
+    /** Primera vez que la decisión fue PEDIR o se añadió a la lista de pedido (specs/024). */
+    esperaDesde: timestamp({ withTimezone: true }),
+    /** «Ya no se espera»: sale de la lista de recetas a la espera de pedido. */
+    esperaDescartadaAt: timestamp({ withTimezone: true }),
     ...timestamps,
   },
   (t) => [uniqueIndex().on(t.recetaId, t.orden)],

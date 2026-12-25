@@ -32,6 +32,27 @@ export const DiscrepanciaDto = z.object({
 export type DiscrepanciaDto = z.input<typeof DiscrepanciaDto>;
 
 export const PendientesRespuesta = z.object({
+  /** Recetas a las que les falta un medicamento por llegar o por entregar (specs/024). */
+  enEspera: z.array(
+    z.object({
+      recetaId: IdPublico,
+      numero: TextoPublico.nullable(),
+      fecha: FechaPublica,
+      entregadaEnParte: z.boolean(),
+      haLlegado: z.boolean(),
+      lineas: z.array(
+        z.object({
+          orden: z.number(),
+          cn: TextoPublico.nullable(),
+          /** Del catálogo o, si no está en él, el texto leído de la receta. */
+          nombre: TextoLibre,
+          faltanEnvases: z.number(),
+          faltanUnidadesForma: z.number().nullable(),
+          situacion: z.enum(['recibido', 'pedido', 'sin_pedido']),
+        }),
+      ),
+    }),
+  ),
   registros: z.array(
     z.object({
       id: IdPublico,

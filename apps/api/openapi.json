@@ -1272,6 +1272,17 @@
                                 "type": "string",
                                 "nullable": true
                               },
+                              "estado": {
+                                "type": "string",
+                                "enum": [
+                                  "PENDIENTE",
+                                  "DISPENSADA",
+                                  "PENDIENTE_ENTREGA",
+                                  "NO_CONFORME",
+                                  "PEDIDA"
+                                ],
+                                "nullable": true
+                              },
                               "resultado": {
                                 "type": "object",
                                 "properties": {
@@ -5715,6 +5726,17 @@
                           },
                           "lineaId": {
                             "type": "string",
+                            "nullable": true
+                          },
+                          "estado": {
+                            "type": "string",
+                            "enum": [
+                              "PENDIENTE",
+                              "DISPENSADA",
+                              "PENDIENTE_ENTREGA",
+                              "NO_CONFORME",
+                              "PEDIDA"
+                            ],
                             "nullable": true
                           },
                           "resultado": {
@@ -18065,6 +18087,28 @@
         "x-area": "pedidos",
         "x-modo": "escribir",
         "responses": {
+          "200": {
+            "description": "Correcto.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "creado": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
           "201": {
             "description": "Correcto.",
             "content": {
@@ -18074,6 +18118,9 @@
                   "properties": {
                     "id": {
                       "type": "string"
+                    },
+                    "creado": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -18161,6 +18208,78 @@
                   "required": [
                     "id",
                     "estado"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Validacion"
+          },
+          "401": {
+            "$ref": "#/components/responses/SinIdentificar"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoEncontrado"
+          },
+          "default": {
+            "$ref": "#/components/responses/OtroError"
+          }
+        }
+      }
+    },
+    "/api/recetas/{id}/lineas/{orden}/dejar-de-esperar": {
+      "post": {
+        "operationId": "postRecetasIdLineasOrdenDejarDeEsperar",
+        "summary": "El medicamento ya no se espera: sale de la lista y se cancela su pedido",
+        "tags": [
+          "pedidos"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": true,
+              "maximum": 9007199254740991,
+              "minimum": 0
+            },
+            "in": "path",
+            "name": "orden",
+            "required": true
+          }
+        ],
+        "x-roles": [
+          "empleado",
+          "veterinaria_responsable"
+        ],
+        "responses": {
+          "200": {
+            "description": "Correcto.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
                   ],
                   "additionalProperties": false
                 }
@@ -20563,6 +20682,81 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "enEspera": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "recetaId": {
+                            "type": "string"
+                          },
+                          "numero": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "fecha": {
+                            "type": "string"
+                          },
+                          "entregadaEnParte": {
+                            "type": "boolean"
+                          },
+                          "haLlegado": {
+                            "type": "boolean"
+                          },
+                          "lineas": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "orden": {
+                                  "type": "number"
+                                },
+                                "cn": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "nombre": {
+                                  "type": "string",
+                                  "x-personal": "libre"
+                                },
+                                "faltanEnvases": {
+                                  "type": "number"
+                                },
+                                "faltanUnidadesForma": {
+                                  "type": "number",
+                                  "nullable": true
+                                },
+                                "situacion": {
+                                  "type": "string",
+                                  "enum": [
+                                    "recibido",
+                                    "pedido",
+                                    "sin_pedido"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "orden",
+                                "cn",
+                                "faltanEnvases",
+                                "faltanUnidadesForma",
+                                "situacion"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "recetaId",
+                          "numero",
+                          "fecha",
+                          "entregadaEnParte",
+                          "haLlegado",
+                          "lineas"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "registros": {
                       "type": "array",
                       "items": {
@@ -20899,6 +21093,7 @@
                     }
                   },
                   "required": [
+                    "enEspera",
                     "registros",
                     "sinConciliar",
                     "sustituciones",

@@ -1,20 +1,59 @@
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import {
   appendAudit,
+  cimavetPresentacion,
   discrepancia,
+  dispensacion,
+  dispensacionVigente,
   enviosPorRevisar,
   lineasRetiradaPendientes,
   pedidoPendiente,
   receta,
+  recetaLinea,
   sustitucion,
 } from '@mmx/db';
 import { DomainError, type DiscrepanciaDto, type EquivalenciaIndicacion } from '@mmx/shared';
 import { ahoraDe, type AppDeps } from '../deps';
 import type { ContextoPeticion } from './recetas';
 import { ConciliacionService } from './conciliacion';
+import { cancelarPedidos, entregadoPorLinea, loQueFalta } from './pedidos';
 import { ContactosApp } from './contactos';
 
 const DIA = 24 * 3600 * 1000;
+
+const pedidoEn = (...estados: (typeof pedidoPendiente.$inferSelect.estado)[]) => sql<boolean>`exists (
+  select 1 from ${pedidoPendiente}
+  where ${pedidoPendiente.recetaLineaId} = ${recetaLinea.id} and ${inArray(pedidoPendiente.estado, estados)})`;
+
+/**
+ * Línea a la espera de pedido (specs/024). No mira la última decisión: abrir la receta la vuelve a evaluar. Las de
+ * alta manual registran entregas pasadas y solo las abre la veterinaria responsable.
+ */
+const lineaEnEspera = and(
+  ne(receta.origen, 'manual'),
+  ne(recetaLinea.estado, 'DISPENSADA'),
+  isNull(recetaLinea.esperaDescartadaAt),
+  sql`(${recetaLinea.esperaDesde} is not null or ${recetaLinea.estado} = 'PENDIENTE_ENTREGA'
+    or ${pedidoEn('pendiente', 'recibido')})`,
+);
+
+const diaMadrid = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' });
+
+export interface RecetaEnEspera {
+  recetaId: string;
+  numero: string | null;
+  fecha: string;
+  entregadaEnParte: boolean;
+  haLlegado: boolean;
+  lineas: {
+    orden: number;
+    cn: string | null;
+    nombre: string;
+    faltanEnvases: number;
+    faltanUnidadesForma: number | null;
+    situacion: 'recibido' | 'pedido' | 'sin_pedido';
+  }[];
+}
 
 /**
  * Pendientes de la operativa (SPEC §8.1, §8.9). El farmacéutico garante no usa la app: lo que hace
@@ -38,6 +77,7 @@ export class PendientesService {
       .orderBy(desc(discrepancia.fecha))
       .limit(100);
     return {
+      enEspera: await this.recetasEnEspera(),
       registros: await this.registrosPendientes(),
       sinConciliar: await new ConciliacionService(this.d).pendientes(),
       sustituciones: sust.map((s) => {
@@ -65,6 +105,93 @@ export class PendientesService {
         await lineasRetiradaPendientes(this.d.db, ahoraDe(this.d), this.d.config.WITHDRAWAL_LINK_WINDOW_DAYS)
       ).map((l) => ({ ...l, confirmadaAt: l.confirmadaAt.toISOString() })),
     };
+  }
+
+  /**
+   * Recetas a las que les falta un medicamento por llegar o por entregar (specs/024). Sin límite de filas: una receta
+   * que no sale aquí no se encuentra. No lee ningún dato del tutor.
+   */
+  async recetasEnEspera(): Promise<RecetaEnEspera[]> {
+    const lineas = await this.d.db
+      .select({
+        id: recetaLinea.id,
+        recetaId: receta.id,
+        numero: receta.numero,
+        fechaEmision: receta.fechaEmision,
+        createdAt: receta.createdAt,
+        orden: recetaLinea.orden,
+        cn: recetaLinea.cnPrescrito,
+        nombre: cimavetPresentacion.nombre,
+        texto: recetaLinea.textoMedicamento,
+        cantidadEnvases: recetaLinea.cantidadEnvases,
+        unidadesFormaPrescritas: recetaLinea.unidadesFormaPrescritas,
+        recibido: pedidoEn('recibido'),
+        pedido: pedidoEn('pendiente'),
+        entregadaEnParte: sql<boolean>`exists (
+          select 1 from ${dispensacion} where ${dispensacion.recetaId} = ${receta.id} and ${dispensacionVigente})`,
+      })
+      .from(recetaLinea)
+      .innerJoin(receta, eq(receta.id, recetaLinea.recetaId))
+      .leftJoin(cimavetPresentacion, eq(cimavetPresentacion.cn, recetaLinea.cnPrescrito))
+      .where(lineaEnEspera)
+      .orderBy(asc(receta.createdAt), asc(receta.id), asc(recetaLinea.orden));
+    const entregado = await entregadoPorLinea(
+      this.d.db,
+      lineas.map((l) => l.id),
+    );
+    const recetas = new Map<string, RecetaEnEspera>();
+    for (const l of lineas) {
+      const r = recetas.get(l.recetaId) ?? {
+        recetaId: l.recetaId,
+        numero: l.numero,
+        fecha: l.fechaEmision ?? diaMadrid.format(l.createdAt),
+        entregadaEnParte: l.entregadaEnParte,
+        haLlegado: false,
+        lineas: [],
+      };
+      recetas.set(l.recetaId, r);
+      r.haLlegado ||= l.recibido;
+      r.lineas.push({
+        orden: l.orden,
+        cn: l.cn,
+        nombre: l.nombre ?? l.texto ?? 'Medicamento sin identificar',
+        ...loQueFalta(l, entregado.get(l.id)),
+        situacion: l.recibido ? 'recibido' : l.pedido ? 'pedido' : 'sin_pedido',
+      });
+    }
+    return [...recetas.values()].sort(
+      (a, b) => Number(b.haLlegado) - Number(a.haLlegado) || a.fecha.localeCompare(b.fecha),
+    );
+  }
+
+  /** «Ya no se espera»: la línea sale de la lista y su pedido se cancela. Las entregas no cambian (specs/024). */
+  async dejarDeEsperar(recetaId: string, orden: number, c: ContextoPeticion) {
+    await this.d.db.transaction(async (tx) => {
+      const deLinea = and(eq(recetaLinea.recetaId, recetaId), eq(recetaLinea.orden, orden));
+      const [l] = await tx.select().from(recetaLinea).where(deLinea).for('update');
+      if (!l) throw new DomainError('NO_ENCONTRADO');
+      if (l.esperaDescartadaAt && l.estado !== 'DISPENSADA') return;
+      const [espera] = await tx
+        .select({ id: recetaLinea.id })
+        .from(recetaLinea)
+        .innerJoin(receta, eq(receta.id, recetaLinea.recetaId))
+        .where(and(deLinea, lineaEnEspera));
+      if (!espera) throw new DomainError('CONFLICTO', 'Este medicamento ya no está a la espera de pedido');
+      await tx
+        .update(recetaLinea)
+        .set({ esperaDescartadaAt: ahoraDe(this.d) })
+        .where(eq(recetaLinea.id, l.id));
+      await cancelarPedidos(tx, l.id, c);
+      await appendAudit(tx, {
+        actor: c.usuario.id,
+        accion: 'espera_descartar',
+        entidad: 'receta_linea',
+        entidadId: l.id,
+        ip: c.ip,
+        userAgent: c.userAgent,
+      });
+    });
+    return { ok: true };
   }
 
   /** Recetas dispensadas con la transcripción para el registro aún pendiente (dispensación ágil). */
@@ -140,12 +267,8 @@ export class PendientesService {
       ),
       outboxIncidencias: await contar(enviosPorRevisar(this.d.db)),
       registrosPendientes: (await this.registrosPendientes()).length,
-      pedidosRecibidosPendientesEntrega: await contar(
-        this.d.db
-          .select({ id: pedidoPendiente.id })
-          .from(pedidoPendiente)
-          .where(eq(pedidoPendiente.estado, 'recibido')),
-      ),
+      // Recetas con algún medicamento recibido: las mismas que Pendientes señala con «Ha llegado».
+      pedidosRecibidosPendientesEntrega: (await this.recetasEnEspera()).filter((r) => r.haLlegado).length,
     };
   }
 }

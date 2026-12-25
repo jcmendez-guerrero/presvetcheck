@@ -118,6 +118,8 @@ export const EvaluacionRespuesta = z.object({
     z.object({
       orden: z.number(),
       lineaId: IdPublico.nullish(),
+      /** Nulo si la línea aún no se ha guardado. Las evaluaciones anteriores a specs/024 no lo llevan. */
+      estado: EstadoLinea.nullish(),
       resultado: z.object({
         decision: Decision,
         motivos: z.array(IncidenciaDto),

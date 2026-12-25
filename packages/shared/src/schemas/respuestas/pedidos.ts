@@ -22,6 +22,7 @@ export const PedidosLista = z.array(
   }),
 );
 
-export const PedidoCreado = z.object({ id: IdPublico });
+/** `creado`: solo si el pedido es de una línea de receta; falso si ya tenía uno abierto (specs/024). */
+export const PedidoCreado = z.object({ id: IdPublico, creado: z.boolean().optional() });
 
 export const PedidoEstado = z.object({ id: IdPublico, estado: EstadoPedido });

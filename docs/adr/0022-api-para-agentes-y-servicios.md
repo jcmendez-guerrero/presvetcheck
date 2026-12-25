@@ -30,10 +30,10 @@ consultar sin identificarse.
 
 ### Cómo se declara un cambio incompatible
 
-1. Si la operación está abierta a agentes o servicios, se mantiene la forma anterior al menos 90 días, con
-   `deprecated: true` y la fecha de retirada en `x-sunset`. Solo se salta por seguridad o por obligación legal, y se
-   explica en el PR.
-2. Se añade el cambio a `apps/api/oasdiff-ignore.txt`, tal como lo escribe la comprobación, y se justifica en el PR.
+- Si la operación está abierta a agentes o servicios, se mantiene la forma anterior al menos 90 días, con
+  `deprecated: true` y la fecha de retirada en `x-sunset`. Solo se salta por seguridad o por obligación legal, y se
+  explica en el PR.
+- Se añade el cambio a `apps/api/oasdiff-ignore.txt`, tal como lo escribe la comprobación, y se justifica en el PR.
 
 ## Consecuencias
 
