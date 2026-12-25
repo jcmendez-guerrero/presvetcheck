@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   decidirLinea,
+  esAvisoDeLaPropuesta,
   resumenReceta,
   type Candidato,
   type EntradaDecision,
@@ -331,6 +332,60 @@ describe('motor de decisión (SPEC §4.3)', () => {
       expect(r.motivos.map((m) => m.code)).toEqual(['SUSTITUCION']);
     });
 
+    // Prescrito: 1 envase de 140. El sustituto puede ser igual o menor, nunca más de lo que falta (specs/033, US6).
+    const P140 = pres({ cn: '570140', nregistro: '1000 ESP', contenido: '140' });
+    const P14 = pres({ cn: '570014', nregistro: '1000 ESP', contenido: '14' });
+    const deOtro = (cn: string, contenido: string | null) => ({
+      medicamento: generico(),
+      presentacion: pres({ cn, nregistro: '3000 ESP', contenido }),
+    });
+    const entregado = (medicamento: MedicamentoInfo, presentacion: typeof P14, envases: number) => ({
+      cn: presentacion.cn,
+      medicamento,
+      presentacion,
+      envases,
+      unidadesForma: 0,
+    });
+    const G14 = deOtro('580014', '14');
+    it.each<[string, EntradaDecision['entregado'], Record<string, number>]>([
+      ['sin entregas', [], { '580140': 1, '580014': 10 }],
+      ['3 de 14 del mismo laboratorio', [entregado(P500, P14, 3)], { '580014': 7 }],
+      [
+        '3 de 14 del mismo laboratorio y 5 de 14 de otro',
+        [entregado(P500, P14, 3), entregado(G14.medicamento, G14.presentacion, 5)],
+        { '580014': 2 },
+      ],
+    ])('otro laboratorio, %s: caben los envases que faltan', (_n, previas, esperado) => {
+      const r = decidir({
+        prescrito: { medicamento: P500, presentacion: P140, envases: 1 },
+        candidatos: [deOtro('580140', '140'), G14, deOtro('580280', '280')],
+        entregado: previas ?? [],
+        stock: Object.fromEntries(
+          ['580140', '580014', '580280'].map((cn) => [cn, [lote({ lote: cn, disponible: 20 })]]),
+        ),
+      });
+      expect(r.decision).toBe('SUSTITUIR');
+      expect(Object.fromEntries(r.evidencias.sustitutos.map((s) => [s.cn, s.envases]))).toEqual(esperado);
+      expect(r.evidencias.descartados).toContainEqual(
+        expect.objectContaining({ cn: '580280', motivos: ['CANTIDAD_SUPERIOR'] }),
+      );
+    });
+
+    it('otro laboratorio solo con un envase mayor → PEDIR; sin contenido conocido → revisar a mano', () => {
+      const con = (contenido: string | null) =>
+        decidir({
+          prescrito: { medicamento: P500, presentacion: P14, envases: 1 },
+          candidatos: [deOtro('580140', contenido)],
+          stock: { '580140': [lote({ lote: 'G' })] },
+        });
+      expect(con('140').decision).toBe('PEDIR');
+      expect(con('140').evidencias.pedido?.equivalentes).toEqual([]);
+      expect(con(null).decision).toBe('PEDIR');
+      expect(con(null).evidencias.revisarManual).toEqual([
+        expect.objectContaining({ cn: '580140', motivos: ['CANTIDAD_NO_NORMALIZABLE'] }),
+      ]);
+    });
+
     it('equivalentes ordenados: caducidad FEFO más lejana y después menor precio de coste', () => {
       const r = decidir({
         candidatos: [
@@ -607,5 +662,142 @@ describe('fracciones sin envase completo (specs/031)', () => {
   it('en el resumen de la receta pesa menos que un cambio de formato', () => {
     expect(resumenReceta(['DISPENSAR', 'DISPENSAR_FRACCION'])).toBe('DISPENSAR_FRACCION');
     expect(resumenReceta(['DISPENSAR_FRACCION', 'DISPENSAR_CON_AVISO'])).toBe('DISPENSAR_CON_AVISO');
+  });
+});
+
+describe('presentaciones que se pueden elegir (specs/033)', () => {
+  const env = (contenido: string | null, cn: string, m = P500) => ({
+    medicamento: m,
+    presentacion: pres({ cn, nregistro: m.nregistro, contenido, nombre: `${m.nombre} × ${contenido}` }),
+  });
+  const P100 = { ...env('100', '570100'), envases: 1 };
+  const e10 = env('10', '570010');
+  const e20 = env('20', '570021');
+  const e200 = env('200', '570200');
+  const stock = { '570100': [lote({ lote: 'GRANDE' })], '570010': [lote({ lote: 'PEQ', disponible: 5 })] };
+  const base = { prescrito: P100, candidatos: [e200, e10, e20], stock };
+  const lista = (o: Partial<EntradaDecision> = {}) => decidir({ ...base, ...o }).evidencias.presentaciones!;
+  const dado = (x: ReturnType<typeof env>, envases: number, unidadesForma = 0) => ({
+    cn: x.presentacion.cn,
+    ...x,
+    envases,
+    unidadesForma,
+  });
+  const defecto = (l: ReturnType<typeof lista>) => l.find((x) => x.porDefecto)?.cn;
+
+  it('con el prescrito en existencias, la decisión no cambia y se ofrecen los demás tamaños', () => {
+    const r = decidir(base);
+    expect(r.decision).toBe('DISPENSAR');
+    expect(r.evidencias.lotes?.recomendado?.lote).toBe('GRANDE');
+    const l = r.evidencias.presentaciones!;
+    // La prescrita, las válidas de mayor a menor y, al final, la que supera lo recetado.
+    expect(l.map((x) => [x.cn, x.tipo, x.restantes, x.disponible])).toEqual([
+      ['570100', 'MISMA_PRESENTACION', 1, 5],
+      ['570021', 'CAMBIO_FORMATO', 5, 0],
+      ['570010', 'CAMBIO_FORMATO', 10, 5],
+      ['570200', 'CAMBIO_FORMATO', 0, 0],
+    ]);
+    expect(defecto(l)).toBe('570100');
+    expect(l[2]).toMatchObject({ motivos: [], avisos: ['CAMBIO_FORMATO'], contenido: '10 Comprimido' });
+    expect(l[2]!.lotes?.recomendado?.lote).toBe('PEQ');
+    expect(l[3]).toMatchObject({ motivos: ['CANTIDAD_SUPERIOR'], avisos: ['CAMBIO_FORMATO'], lotes: null });
+  });
+
+  it('entrega pasada: ni existencias ni lotes', () => {
+    const l = lista({ entregaPasada: true });
+    expect(l.every((x) => x.disponible === null && x.lotes === null)).toBe(true);
+  });
+
+  it('sin poder calcular la cantidad, no se puede elegir y dice por qué', () => {
+    const l = lista({ candidatos: [env(null, '570000')] });
+    expect(l[1]).toMatchObject({ restantes: 0, motivos: ['CANTIDAD_NO_NORMALIZABLE'], contenido: null });
+  });
+
+  it('otro laboratorio no aparece; el cambio de formato desactivado deja solo la prescrita', () => {
+    expect(lista({ candidatos: [cand(generico(), '580500'), e10] }).map((x) => x.cn)).toEqual([
+      '570100',
+      '570010',
+    ]);
+    const solo = lista({ config: { allowPackSizeChange: false, modoSustitucion: 'POST' } });
+    expect(solo.map((x) => x.cn)).toEqual(['570100']);
+  });
+
+  it('si el prescrito ya no cabe, viene elegida la primera que cabe y tiene existencias', () => {
+    const l = lista({ entregado: [dado(e10, 3)] });
+    expect(l.map((x) => [x.cn, x.restantes])).toEqual([
+      ['570100', 0],
+      ['570021', 3],
+      ['570010', 7],
+      ['570200', 0],
+    ]);
+    expect(defecto(l)).toBe('570010');
+    expect(defecto(lista({ entregado: [dado(P100, 1)] }))).toBeUndefined();
+  });
+
+  it('una fracción a medias deja elegido el envase prescrito para seguir fraccionando', () => {
+    const fraccionable = {
+      ...P100,
+      presentacion: { ...P100.presentacion, fraccionable: true },
+      unidadesForma: 40,
+    };
+    const l = lista({ prescrito: fraccionable, entregado: [dado(P100, 0, 20)] });
+    expect(l[0]).toMatchObject({ restantes: 0, admiteFraccion: true, porDefecto: true });
+  });
+
+  it('sin el prescrito se propone lo de hoy, descontando lo entregado, y se puede elegir otra', () => {
+    const s = { '570010': stock['570010'], '570021': [lote({ lote: 'VEINTE' })] };
+    const r = decidir({ ...base, stock: s, entregado: [dado(e10, 1)] });
+    expect(r.decision).toBe('DISPENSAR_CON_AVISO');
+    expect(r.evidencias.alternativaFormato).toMatchObject({ cn: '570010', envases: 5 });
+    expect(defecto(r.evidencias.presentaciones!)).toBe('570010');
+    expect(r.evidencias.presentaciones!.map((x) => x.cn)).toContain('570021');
+  });
+
+  it('una alternativa de la que ya no cabe ningún envase no se propone; pasa a la siguiente', () => {
+    const soloVeinte = { ...base, stock: { '570021': [lote({ lote: 'VEINTE' })] } };
+    expect(decidir({ ...soloVeinte, entregado: [dado(e10, 9)] }).decision).toBe('PEDIR');
+    const ambas = { ...base, stock: { ...soloVeinte.stock, '570010': stock['570010'] } };
+    expect(decidir({ ...ambas, entregado: [dado(e10, 9)] }).evidencias.alternativaFormato).toMatchObject({
+      cn: '570010',
+      envases: 1,
+    });
+  });
+
+  it('de un psicótropo cabe un solo envase, sea del tamaño que sea', () => {
+    const psico = { ...P500, psicotropo: true };
+    const conPsico = <T extends { medicamento: typeof P500 }>(x: T): T => ({ ...x, medicamento: psico });
+    const o = { prescrito: conPsico(P100), candidatos: [conPsico(e10), conPsico(e20)] };
+    expect(lista(o).map((x) => x.restantes)).toEqual([1, 1, 1]);
+    const tras = lista({ ...o, entregado: [dado(conPsico(e10), 1)] });
+    expect(tras.map((x) => x.restantes)).toEqual([0, 0, 0]);
+  });
+
+  it('con todo entregado no se propone pedir ni sustituir', () => {
+    const r = decidir({ ...base, stock: { '570010': stock['570010'] }, entregado: [dado(e10, 10)] });
+    expect(r.decision).toBe('DISPENSAR_CON_AVISO');
+    expect(r.evidencias.alternativaFormato?.envases).toBe(0);
+  });
+
+  it('la alternativa de hoy con otro nombre comercial del mismo laboratorio se mantiene', () => {
+    const otroNombre = env(
+      '10',
+      '570777',
+      amoxicilina(500, { nregistro: '7777 ESP', nombre: 'OTRONOMBRE 500 mg' }),
+    );
+    const r = decidir({ ...base, candidatos: [otroNombre], stock: { '570777': [lote({ lote: 'X' })] } });
+    expect(r.decision).toBe('DISPENSAR_CON_AVISO');
+    expect(r.evidencias.presentaciones!.map((x) => x.cn)).toEqual(['570100', '570777']);
+  });
+
+  it('solo hay presentaciones que elegir cuando la línea se puede dispensar', () => {
+    expect(decidir({ stock: {} }).evidencias.presentaciones).toBeUndefined();
+    expect(decidir({ stock: 'NO_DISPONIBLE' }).evidencias.presentaciones).toBeUndefined();
+  });
+
+  it('distingue los avisos que solo valen para la propuesta', () => {
+    const lotes = { avisos: [{ code: 'LOTE_CADUCA_ANTES_FIN_TRATAMIENTO' as const, params: {} }] };
+    expect(esAvisoDeLaPropuesta('CAMBIO_FORMATO', undefined)).toBe(true);
+    expect(esAvisoDeLaPropuesta('LOTE_CADUCA_ANTES_FIN_TRATAMIENTO', lotes)).toBe(true);
+    expect(esAvisoDeLaPropuesta('PSICOTROPO', lotes)).toBe(false);
   });
 });

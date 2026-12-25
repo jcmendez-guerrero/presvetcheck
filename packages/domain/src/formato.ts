@@ -1,4 +1,4 @@
-import type Decimal from 'decimal.js';
+import Decimal from 'decimal.js';
 import type { CodigoEquivalencia, CodigoIncidencia, EquivalenciaRules } from '@mmx/shared';
 import { concentraciones, mismosPrincipiosActivos, viaCompatible } from './equivalencia';
 import { autorizadoParaEspecie } from './medicamento';
@@ -43,6 +43,21 @@ export interface PrescritoFormato {
   medicamento: MedicamentoInfo;
   presentacion: PresentacionInfo;
   envases: number;
+  /** Unidades de dosificación que indica la receta (40 comprimidos de un envase de 100), si las indica. */
+  unidadesForma?: number | null;
+}
+
+/** Entregas vigentes de una línea con un mismo código nacional. */
+export interface Entregado {
+  cn: string;
+  /** `null` si CIMAVet ya no tiene el medicamento. */
+  medicamento: MedicamentoInfo | null;
+  presentacion: PresentacionInfo | null;
+  envases: number;
+  /** Unidades de dosificación entregadas en fracciones. */
+  unidadesForma: number;
+  /** De alguna fracción no se sabe cuántas unidades tiene (specs/031): la cantidad no se puede calcular. */
+  sinContenido?: boolean;
 }
 
 export interface ResultadoFormato {
@@ -63,6 +78,113 @@ export interface ResultadoFormato {
   otroLaboratorio: boolean;
 }
 
+/** Principio activo prescrito en total: el de los envases o, si la receta indica menos unidades, el de esas unidades. */
+function totalPaPrescrito(c: Concentracion | null, p: PrescritoFormato): Decimal | null {
+  const envases = totalPaEnvase(c, contenidoEnvase(p.presentacion))?.mul(p.envases) ?? null;
+  if (!c || !envases || p.unidadesForma == null || c.den !== 'unidad') return envases;
+  return Decimal.min(envases, c.valor.mul(p.unidadesForma));
+}
+
+/** Principio activo prescrito que falta por entregar (negativo si se entregó de más), o `null` si no se puede calcular. */
+function paPendiente(p: PrescritoFormato, entregado: Entregado[]): Decimal | null {
+  // Con varios principios activos basta uno: la regla exige la misma proporción.
+  const [paId, c1] = [...concentraciones(p.medicamento)][0] ?? [];
+  let pendiente = totalPaPrescrito(c1 ?? null, p);
+  if (paId === undefined || !c1 || !pendiente) return null;
+  for (const e of entregado) {
+    const c = e.medicamento ? (concentraciones(e.medicamento).get(paId) ?? null) : null;
+    if (!c || !e.presentacion || e.sinContenido || c.num !== c1.num || c.den !== c1.den) return null;
+    if (e.envases) {
+      const porEnvase = totalPaEnvase(c, contenidoEnvase(e.presentacion));
+      if (!porEnvase) return null;
+      pendiente = pendiente.minus(porEnvase.mul(e.envases));
+    }
+    if (e.unidadesForma) {
+      if (c.den !== 'unidad') return null;
+      pendiente = pendiente.minus(c.valor.mul(e.unidadesForma));
+    }
+  }
+  return pendiente;
+}
+
+const sumaEnvases = (entregado: Entregado[]) => entregado.reduce((a, e) => a + e.envases, 0);
+
+/**
+ * Envases de una presentación que aún caben sin superar lo prescrito, sumando lo entregado en cualquier tamaño (specs/033,
+ * R4). `formato` es la evaluación de la presentación, o `null` si es la prescrita.
+ */
+export function envasesRestantes(
+  prescrito: PrescritoFormato,
+  entregado: Entregado[],
+  cn: string,
+  formato: ResultadoFormato | null,
+): number {
+  if (formato && !formato.valido) return 0;
+  const maximo = formato ? formato.envasesPropuestos : prescrito.envases;
+  // Todo del mismo envase: se cuentan envases, también si la cantidad no se puede calcular.
+  if (entregado.every((e) => e.cn === cn && e.unidadesForma === 0))
+    return Math.max(0, maximo - sumaEnvases(entregado));
+  const pendiente = paPendiente(prescrito, entregado);
+  const [c1] = concentraciones(prescrito.medicamento).values();
+  const porEnvase = formato
+    ? formato.totalPorEnvase
+    : totalPaEnvase(c1 ?? null, contenidoEnvase(prescrito.presentacion));
+  if (!pendiente || !porEnvase || porEnvase.isZero())
+    return formato ? 0 : Math.max(0, maximo - sumaEnvases(entregado));
+  return Math.max(0, pendiente.div(porEnvase).floor().toNumber());
+}
+
+/**
+ * Envases de otro medicamento (sustitución) que aún caben sin superar lo prescrito, contando lo entregado de cualquier
+ * laboratorio y tamaño (SPEC §4.4.2). `null` si la cantidad no se puede calcular. `equivalente`: ya se comprobó que tiene la
+ * misma concentración, aunque CIMAVet la exprese de otra forma.
+ */
+export function envasesRestantesSustituto(
+  prescrito: PrescritoFormato,
+  entregado: Entregado[],
+  candidato: { medicamento: MedicamentoInfo; presentacion: PresentacionInfo },
+  equivalente: boolean,
+): number | null {
+  const [paId, c1] = [...concentraciones(prescrito.medicamento)][0] ?? [];
+  if (paId === undefined || !c1) return null;
+  if (!equivalente && !mismosPrincipiosActivos(prescrito.medicamento, candidato.medicamento)) return null;
+  const c = equivalente ? c1 : (concentraciones(candidato.medicamento).get(paId) ?? null);
+  if (!c || c.num !== c1.num || c.den !== c1.den) return null;
+  const porEnvase = totalPaEnvase(c, contenidoEnvase(candidato.presentacion));
+  const pendiente = paPendiente(prescrito, entregado);
+  if (!pendiente || !porEnvase || porEnvase.isZero()) return null;
+  return Math.max(0, pendiente.div(porEnvase).floor().toNumber());
+}
+
+/**
+ * Unidades del envase prescrito a las que equivale todo lo entregado, de cualquier tamaño y concentración (specs/031), o `null`
+ * si no se puede calcular.
+ */
+export function unidadesEntregadas(prescrito: PrescritoFormato, entregado: Entregado[]): number | null {
+  const [c1] = concentraciones(prescrito.medicamento).values();
+  const total = totalPaPrescrito(c1 ?? null, prescrito);
+  const pendiente = paPendiente(prescrito, entregado);
+  if (!c1 || c1.den !== 'unidad' || !total || !pendiente) return null;
+  return total.minus(pendiente).div(c1.valor).toNumber();
+}
+
+/**
+ * Unidades del envase prescrito que aún se pueden entregar en fracciones. `null` si la receta no indica unidades o si, con
+ * envases ya entregados, no se puede calcular.
+ */
+export function unidadesPendientesFraccion(
+  prescrito: PrescritoFormato,
+  entregado: Entregado[],
+): number | null {
+  if (prescrito.unidadesForma == null) return null;
+  if (sumaEnvases(entregado) === 0)
+    return Math.max(0, prescrito.unidadesForma - entregado.reduce((a, e) => a + e.unidadesForma, 0));
+  const pendiente = paPendiente(prescrito, entregado);
+  const [c1] = concentraciones(prescrito.medicamento).values();
+  if (!pendiente || !c1 || c1.den !== 'unidad') return null;
+  return Math.max(0, pendiente.div(c1.valor).floor().toNumber());
+}
+
 export function evaluarAlternativaFormato(
   prescrito: PrescritoFormato,
   candidato: { medicamento: MedicamentoInfo; presentacion: PresentacionInfo },
@@ -76,7 +198,12 @@ export function evaluarAlternativaFormato(
   const otroLaboratorio = (P.labtitular ?? '') !== (C.labtitular ?? '');
   const base: ResultadoFormato = {
     valido: false,
-    tipo: 'CAMBIO_FORMATO',
+    tipo:
+      candidato.presentacion.cn === prescrito.presentacion.cn
+        ? 'MISMA_PRESENTACION'
+        : P.nregistro === C.nregistro
+          ? 'CAMBIO_FORMATO'
+          : 'CAMBIO_CONCENTRACION',
     envasesPropuestos: 0,
     totalPrescrito: null,
     totalPorEnvase: null,
@@ -101,7 +228,6 @@ export function evaluarAlternativaFormato(
 
   const cp = concentraciones(P);
   const cc = concentraciones(C);
-  const contP = contenidoEnvase(prescrito.presentacion);
   const contC = contenidoEnvase(candidato.presentacion);
   let ratio: Decimal | null = null;
   let primeraP: Concentracion | null = null;
@@ -128,7 +254,7 @@ export function evaluarAlternativaFormato(
       ratio = r;
       primeraP = c1;
       primeraC = c2;
-      totalPrescrito = totalPaEnvase(c1, contP)?.mul(prescrito.envases) ?? null;
+      totalPrescrito = totalPaPrescrito(c1, prescrito);
       totalPorEnvase = totalPaEnvase(c2, contC);
     } else if (!ratio.equals(r)) {
       // 1. Misma proporción entre principios activos

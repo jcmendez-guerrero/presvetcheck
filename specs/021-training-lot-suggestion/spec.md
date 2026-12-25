@@ -206,8 +206,7 @@ comprobar que el lote propuesto es el del producto entregado.
 - El número de documento ayuda a distinguir ventas, pero la propuesta no depende de él: no todas las ventas lo traen.
 - La pantalla de venta sin receta no ofrece hoy el modo formación. Añadirlo queda fuera; la propuesta queda disponible
   para esas ventas en el servicio, sin cambios en esa pantalla.
-- El modo formación no ofrece cambios de formato o concentración: como no mira las existencias, la línea sale siempre con el
-  producto prescrito (specs/017). Si algún día los ofrece, la consulta ya usa el producto entregado.
+- Desde specs/033, en modo formación se puede elegir otro tamaño del mismo medicamento. La consulta usa el producto elegido.
 - No se descuentan los envases de otras dispensaciones ya registradas ese día, ni las devoluciones de clientes: la
   persona elige entre todo lo vendido y la conciliación detecta los excesos como hoy.
 - **Dependencia**: parte del comportamiento de specs/017, ya incorporado en la rama de trabajo.

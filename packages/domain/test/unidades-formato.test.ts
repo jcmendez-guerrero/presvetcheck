@@ -10,11 +10,15 @@ import {
   unidadCanonica,
 } from '../src/unidades';
 import {
+  envasesRestantes,
   evaluarAlternativaFormato,
   mismoMedicamento,
   nombreComercial,
   notaAdministracion,
+  unidadesEntregadas,
+  unidadesPendientesFraccion,
   validarEnvasesFormato,
+  type Entregado,
 } from '../src/formato';
 import { evaluarEquivalencia, tiemposEsperaCompatibles, viaCompatible } from '../src/equivalencia';
 import { compararIndicacion, similitudIndicacion, tokensIndicacion } from '../src/indicacion';
@@ -356,5 +360,120 @@ describe('textos patológicos: coste lineal (CodeQL js/polynomial-redos)', () =>
   it('el resultado no cambia con espacios alrededor', () => {
     expect(nombreComercial('  CLAVUBAY 400 mg')).toBe('CLAVUBAY');
     expect(parseCantidadTexto('  50 mg/ml  ')).toEqual({ valor: new Decimal(50), unidad: 'mg/ml' });
+  });
+});
+
+describe('envases que aún caben sumando todos los tamaños (specs/033, R4)', () => {
+  const M = amoxicilina(500);
+  const M250 = amoxicilina(250);
+  const p = (contenido: string | null) =>
+    pres({ cn: `57${String(contenido ?? 0).padStart(4, '0')}`, nregistro: M.nregistro, contenido });
+  const dado = (contenido: string | null, envases: number, unidadesForma = 0): Entregado => ({
+    cn: p(contenido).cn,
+    medicamento: M,
+    presentacion: p(contenido),
+    envases,
+    unidadesForma,
+  });
+  const ctx = {
+    especieId: ESPECIE.PERROS,
+    especieProduccion: false,
+    clase: 'ordinaria' as const,
+    indicacion: null,
+    viaPrescritaId: null,
+    duracionDias: null,
+  };
+  const restantes = (
+    prescrito: { contenido: string | null; envases: number; unidadesForma?: number },
+    entregado: Entregado[],
+    candidato: string | null,
+    medicamento = M,
+  ) => {
+    const { contenido, ...resto } = prescrito;
+    const P = { medicamento: M, presentacion: p(contenido), ...resto };
+    const C = { medicamento, presentacion: p(candidato) };
+    const esPrescrito = candidato === contenido && medicamento === M;
+    return envasesRestantes(
+      P,
+      entregado,
+      C.presentacion.cn,
+      esPrescrito ? null : evaluarAlternativaFormato(P, C, ctx, RULES.equivalencia),
+    );
+  };
+
+  it.each`
+    caso                                      | receta                              | entregado                         | de       | quedan
+    ${'sin entregas, 1 de 140 → de 14'}       | ${{ contenido: '140', envases: 1 }} | ${[]}                             | ${'14'}  | ${10}
+    ${'sin entregas, el prescrito'}           | ${{ contenido: '140', envases: 1 }} | ${[]}                             | ${'140'} | ${1}
+    ${'2 de 140 con 1 de 140'}                | ${{ contenido: '140', envases: 2 }} | ${[dado('140', 1)]}               | ${'14'}  | ${10}
+    ${'1 de 140 con 3 de 14 → de 14'}         | ${{ contenido: '140', envases: 1 }} | ${[dado('14', 3)]}                | ${'14'}  | ${7}
+    ${'1 de 140 con 3 de 14 → de 140'}        | ${{ contenido: '140', envases: 1 }} | ${[dado('14', 3)]}                | ${'140'} | ${0}
+    ${'1 de 140 con 10 de 14'}                | ${{ contenido: '140', envases: 1 }} | ${[dado('14', 10)]}               | ${'14'}  | ${0}
+    ${'1 de 28 y 1 de 14 sobre 140'}          | ${{ contenido: '140', envases: 1 }} | ${[dado('28', 1), dado('14', 1)]} | ${'14'}  | ${7}
+    ${'de más: nunca negativo'}               | ${{ contenido: '140', envases: 1 }} | ${[dado('14', 12)]}               | ${'28'}  | ${0}
+    ${'fracción de 20 sobre 100 → de 100'}    | ${{ contenido: '100', envases: 1 }} | ${[dado('100', 0, 20)]}           | ${'100'} | ${0}
+    ${'fracción de 20 sobre 100 → de 10'}     | ${{ contenido: '100', envases: 1 }} | ${[dado('100', 0, 20)]}           | ${'10'}  | ${8}
+    ${'mayor que lo recetado'}                | ${{ contenido: '14', envases: 1 }}  | ${[]}                             | ${'140'} | ${0}
+    ${'sin contenido: el prescrito'}          | ${{ contenido: null, envases: 2 }}  | ${[dado(null, 1)]}                | ${null}  | ${1}
+    ${'sin contenido: otro no se puede'}      | ${{ contenido: null, envases: 2 }}  | ${[]}                             | ${'14'}  | ${0}
+    ${'sin contenido, con otro ya entregado'} | ${{ contenido: null, envases: 2 }}  | ${[dado('14', 1)]}                | ${null}  | ${1}
+  `('$caso → $quedan', ({ receta, entregado, de, quedan }) => {
+    expect(restantes(receta, entregado, de)).toBe(quedan);
+  });
+
+  it('si la receta indica 40 unidades de un envase de 100, otro tamaño se limita a 40', () => {
+    const receta = { contenido: '100', envases: 1, unidadesForma: 40 };
+    expect(restantes(receta, [], '10')).toBe(4);
+    expect(restantes(receta, [], '100')).toBe(1);
+    expect(restantes(receta, [dado('10', 3)], '10')).toBe(1);
+  });
+
+  it('menor concentración: cuenta el principio activo, no los comprimidos', () => {
+    const de250: Entregado = { ...dado('10', 3), cn: '579999', medicamento: M250 };
+    expect(restantes({ contenido: '100', envases: 1 }, [], '10', M250)).toBe(20);
+    expect(restantes({ contenido: '100', envases: 1 }, [de250], '10')).toBe(8);
+  });
+
+  it('entregado sin datos en CIMAVet: el prescrito cuenta envases y otro tamaño no se puede calcular', () => {
+    const sinDatos: Entregado = { ...dado('14', 1), medicamento: null, presentacion: null };
+    expect(restantes({ contenido: '140', envases: 2 }, [sinDatos], '140')).toBe(1);
+    expect(restantes({ contenido: '140', envases: 2 }, [sinDatos], '28')).toBe(0);
+  });
+
+  it('líquidos: una fracción en unidades no se puede convertir a volumen', () => {
+    const liquido = med({
+      ...M,
+      composicion: { ...M.composicion, porCantidad: '1', porUnidad: 'ml' },
+    });
+    const frasco = pres({ cn: '580001', nregistro: M.nregistro, contenido: '100', unidadContenido: 'ml' });
+    const P = { medicamento: liquido, presentacion: frasco, envases: 2, unidadesForma: 5 };
+    const dadoL = { cn: frasco.cn, medicamento: liquido, presentacion: frasco, envases: 1, unidadesForma: 3 };
+    expect(envasesRestantes(P, [dadoL], frasco.cn, null)).toBe(1);
+    expect(unidadesPendientesFraccion(P, [dadoL])).toBeNull();
+  });
+
+  it.each`
+    caso                                | unidades | entregado               | quedan
+    ${'la receta no indica unidades'}   | ${null}  | ${[]}                   | ${null}
+    ${'solo fracciones'}                | ${40}    | ${[dado('100', 0, 14)]} | ${26}
+    ${'con envases de otro tamaño'}     | ${40}    | ${[dado('10', 3)]}      | ${10}
+    ${'con el envase prescrito entero'} | ${40}    | ${[dado('100', 1)]}     | ${0}
+    ${'con un envase sin contenido'}    | ${40}    | ${[dado(null, 1)]}      | ${null}
+  `('fracciones: $caso → $quedan', ({ unidades, entregado, quedan }) => {
+    const P = { medicamento: M, presentacion: p('100'), envases: 1, unidadesForma: unidades };
+    expect(unidadesPendientesFraccion(P, entregado)).toBe(quedan);
+  });
+
+  it.each`
+    caso                               | entregado                                         | unidades
+    ${'nada'}                          | ${[]}                                             | ${0}
+    ${'envases más pequeños'}          | ${[dado('10', 3)]}                                | ${30}
+    ${'la mitad de concentración'}     | ${[{ ...dado('10', 3), medicamento: M250 }]}      | ${15}
+    ${'un envase y una fracción'}      | ${[dado('14', 1), dado('100', 0, 20)]}            | ${34}
+    ${'un envase sin contenido'}       | ${[dado(null, 1)]}                                | ${null}
+    ${'una fracción que no se conoce'} | ${[{ ...dado('100', 0, 2), sinContenido: true }]} | ${null}
+  `('equivale en unidades recetadas: $caso → $unidades', ({ entregado, unidades }) => {
+    const P = { medicamento: M, presentacion: p('100'), envases: 1 };
+    expect(unidadesEntregadas(P, entregado)).toBe(unidades);
   });
 });

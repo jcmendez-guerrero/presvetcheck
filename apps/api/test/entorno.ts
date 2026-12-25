@@ -136,6 +136,18 @@ async function insertarGenericoClavubay(repo: CimavetRepository) {
         source: 'nomenclator',
         fetchedAt: new Date('2026-10-14T06:00:00Z'),
       },
+      {
+        cn: '999902',
+        nregistro: '9999 TEST',
+        nombre: `${nombre}, 100 comprimidos`,
+        nombreNorm: normalizeText(nombre),
+        comerc: true,
+        estadoCodigo: 'autorizado',
+        contenido: '100',
+        unidadContenido: 'Comprimido',
+        source: 'nomenclator',
+        fetchedAt: new Date('2026-10-14T06:00:00Z'),
+      },
     ],
     principiosActivos: m.composicion.pas.map((p, i) => ({
       orden: i + 1,

@@ -240,6 +240,9 @@ export function TarjetaLinea({
             >
               <span>
                 {s.nombre} · {s.labtitular} · {CN} {s.cn} · caduca {fecha(s.caducidadFefo)}
+                <strong className="ml-2">
+                  Hasta {s.envases} {s.envases === 1 ? 'envase' : 'envases'}
+                </strong>
                 {s.psum && <strong className="ml-2 text-noconforme">Problemas de suministro</strong>}
                 {s.modo === 'PRE' && (
                   <strong className="ml-2">

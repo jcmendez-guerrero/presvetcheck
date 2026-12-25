@@ -303,6 +303,37 @@ describe('validar una entrega en fracción (specs/031, R7)', () => {
       ['PSICOTROPO_MAS_DE_UN_ENVASE'],
     ],
     [
+      'psicótropo con un envase más pequeño ya entregado',
+      {
+        psicotropo: true,
+        partes: [blister(1)],
+        entregado: { envases: 1, unidadesForma: 0, comparable: true, equivalentes: 10 },
+      },
+      false,
+      [],
+      ['PSICOTROPO_MAS_DE_UN_ENVASE'],
+    ],
+    [
+      'otros tamaños ya entregados, dentro de lo recetado',
+      {
+        partes: [blister(1)],
+        entregado: { envases: 2, unidadesForma: 0, comparable: true, equivalentes: 20 },
+      },
+      false,
+      [],
+      [],
+    ],
+    [
+      'otros tamaños ya entregados, sin poder calcularlos',
+      {
+        partes: [blister(1)],
+        entregado: { envases: 2, unidadesForma: 0, comparable: true, equivalentes: null },
+      },
+      false,
+      ['CONFIRMAR_CANTIDAD'],
+      ['UNIDADES_SUPERAN_PRESCRITAS'],
+    ],
+    [
       'psicótropo no comparable, aunque se confirme',
       { psicotropo: true, partes: [blister(1, null)] },
       true,

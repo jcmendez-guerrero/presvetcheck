@@ -150,7 +150,13 @@ export interface EntradaFraccion {
   partes: ParteFraccion[];
   prescrito: { envases: number; unidadesForma: number | null };
   /** Lo ya entregado de la línea; `comparable` es false si alguna fracción no tiene contenido conocido. */
-  entregado: { envases: number; unidadesForma: number; comparable: boolean };
+  entregado: {
+    envases: number;
+    unidadesForma: number;
+    comparable: boolean;
+    /** Si se entregaron otros tamaños (specs/033): a cuántas unidades de lo recetado equivale todo; null = no se sabe. */
+    equivalentes?: number | null;
+  };
   psicotropo: boolean;
 }
 
@@ -193,11 +199,13 @@ export function compararFraccion(e: EntradaFraccion): ComparacionFraccion {
   const unidadesDe = (p: ParteFraccion) => (p.contenido === null ? null : p.cantidad * p.contenido);
   const previas = !e.entregado.comparable
     ? null
-    : e.entregado.envases === 0
-      ? e.entregado.unidadesForma
-      : caja === null
-        ? null
-        : e.entregado.unidadesForma + e.entregado.envases * caja;
+    : e.entregado.equivalentes !== undefined
+      ? e.entregado.equivalentes
+      : e.entregado.envases === 0
+        ? e.entregado.unidadesForma
+        : caja === null
+          ? null
+          : e.entregado.unidadesForma + e.entregado.envases * caja;
   const total = e.partes.reduce<number | null>((a, p) => {
     const u = unidadesDe(p);
     return a === null || u === null ? null : a + u;
@@ -209,7 +217,8 @@ export function compararFraccion(e: EntradaFraccion): ComparacionFraccion {
     total,
     superaPrescritas: total !== null && prescritas !== null && total > prescritas,
     superaEnvase: caja !== null && e.partes.some((p) => p.variantId === null && p.cantidad >= caja),
-    psicotropoExcedido: e.psicotropo && (total === null || caja === null || total > caja),
+    psicotropoExcedido:
+      e.psicotropo && (e.entregado.envases > 0 || total === null || caja === null || total > caja),
     distintaAutorizada: e.partes.some((p) => {
       const u = unidadesDe(p);
       if (!f || u === null || u % f.unidades !== 0) return true;

@@ -11,7 +11,18 @@ import { evaluarEquivalencia } from './equivalencia';
 import { comparar, type FechaIso } from './fechas';
 import { caducidadFefo, disponibleNoCaducado, proponerLotes, type ResultadoFefo } from './fefo';
 import { codigoSinAutorizar, unidadesCaja } from './fraccion';
-import { evaluarAlternativaFormato, notaAdministracion, type ResultadoFormato } from './formato';
+import {
+  envasesRestantes,
+  envasesRestantesSustituto,
+  evaluarAlternativaFormato,
+  mismoMedicamento,
+  notaAdministracion,
+  unidadesPendientesFraccion,
+  type Entregado,
+  type PrescritoFormato,
+  type ResultadoFormato,
+  type TipoAlternativa,
+} from './formato';
 import type { ForzadoAceptado } from './forzado';
 import { incidencia, type PoliticaSeveridad } from './severidad';
 import { modoEfectivo, sustitucionPermitida } from './sustitucion';
@@ -37,6 +48,7 @@ export const ofreceFraccion = (ev: Pick<EvidenciasDecision, 'fraccion'>) =>
  *  2. Stock del CN prescrito → DISPENSAR (lote FEFO).
  *  2b. Sin envases, pero con productos de fracción y CIMAVet lo autoriza → DISPENSAR_FRACCION (specs/031).
  *  3. Stock de otra presentación que cumpla la regla de formato y concentración → DISPENSAR_CON_AVISO.
+ *     En 2 y 3, `presentaciones` lista los tamaños del mismo medicamento que la persona puede elegir (specs/033).
  *  4. ¿Sustitución permitida? Si no → PEDIR.
  *  5. Equivalentes con stock → SUSTITUIR.  6. Equivalentes sin stock → PEDIR + lista.  7. → PEDIR.
  */
@@ -77,13 +89,11 @@ export interface EntradaDecision {
   linea: number;
   incidencias: Incidencia[];
   forzado: ForzadoAceptado | null;
-  prescrito: {
-    medicamento: MedicamentoInfo;
-    presentacion: PresentacionInfo;
-    envases: number;
-    /** Unidades de dosificación, si la receta las indica. */
-    unidadesForma?: number | null;
-  } | null;
+  prescrito: PrescritoFormato | null;
+  /** Entregas vigentes de la línea, por código nacional: descuentan del máximo de cada presentación. */
+  entregado?: Entregado[];
+  /** Entrega pasada (alta manual o modo formación): las existencias de hoy no cuentan para elegir presentación. */
+  entregaPasada?: boolean;
   /** Otras presentaciones con los mismos principios activos (de la caché), excluida la prescrita. */
   candidatos: Candidato[];
   stock: StockPorCn;
@@ -121,6 +131,27 @@ export interface Sustituto {
   psum: boolean | null;
 }
 
+/** Presentación del mismo medicamento que se puede entregar, o el motivo por el que no (specs/033). */
+export interface PresentacionElegible {
+  cn: string;
+  nombre: string;
+  /** «14 Comprimido». */
+  contenido: string | null;
+  tipo: TipoAlternativa;
+  /** Envases que aún caben sin superar lo prescrito. */
+  restantes: number;
+  /** Existencias no caducadas; `null` en una entrega pasada. */
+  disponible: number | null;
+  /** Por qué incumple la regla de formato; vacío si la cumple. */
+  motivos: CodigoEquivalencia[];
+  avisos: CodigoIncidencia[];
+  nota: string | null;
+  lotes: ResultadoFefo | null;
+  /** Aún se puede entregar en fracciones (solo la prescrita). */
+  admiteFraccion: boolean;
+  porDefecto: boolean;
+}
+
 export interface EvidenciasDecision {
   forzable: boolean;
   forzado: boolean;
@@ -138,6 +169,8 @@ export interface EvidenciasDecision {
     nota: string | null;
     lotes: ResultadoFefo;
   };
+  /** Solo en `DISPENSAR` y `DISPENSAR_CON_AVISO`: la prescrita primero. */
+  presentaciones?: PresentacionElegible[];
   alternativasDescartadas: { cn: string; nombre: string; motivos: CodigoEquivalencia[] }[];
   sustitucionBloqueada: CodigoIncidencia[];
   sustitutos: Sustituto[];
@@ -153,6 +186,17 @@ export interface EvidenciasDecision {
 }
 
 export type ResultadoDecision = ResultadoMotor<Decision, EvidenciasDecision>;
+
+/** Avisos de la línea que solo valen para la presentación propuesta: sobran si se entrega otra. */
+export function esAvisoDeLaPropuesta(
+  code: string,
+  lotesPropuestos: { avisos: { code: string }[] } | undefined,
+) {
+  return (
+    ['CAMBIO_FORMATO', 'CAMBIO_CONCENTRACION', 'DOSIS_NO_AJUSTABLE'].includes(code) ||
+    !!lotesPropuestos?.avisos.some((a) => a.code === code)
+  );
+}
 
 const AVISOS_FEFO_A_INCIDENCIA = (r: ResultadoFefo, linea: number, pol: PoliticaSeveridad): Incidencia[] =>
   r.avisos.map((a) => incidencia(a.code, pol, { linea, params: a.params }));
@@ -225,6 +269,71 @@ export function decidirLinea(e: EntradaDecision): ResultadoDecision {
     };
   }
 
+  const entregado = e.entregado ?? [];
+  // Psicótropos: un solo envase por receta, sea del tamaño que sea.
+  const tope = P.medicamento.psicotropo
+    ? Math.max(0, 1 - entregado.reduce((a, x) => a + x.envases, 0))
+    : Infinity;
+  const evaluados = e.candidatos.map((c) => {
+    const formato = evaluarAlternativaFormato(P, c, e.ctx, e.equivalencia);
+    return {
+      c,
+      formato,
+      disponible: disponibleNoCaducado(lotesDe(c.presentacion.cn), e.hoy),
+      restantes: Math.min(tope, envasesRestantes(P, entregado, c.presentacion.cn, formato)),
+    };
+  });
+  const restantesPrescrito = Math.min(tope, envasesRestantes(P, entregado, P.presentacion.cn, null));
+  const elegibles = (): PresentacionElegible[] => {
+    const lista = [
+      {
+        c: P,
+        formato: null as ResultadoFormato | null,
+        disponible: disponibleNoCaducado(lotesDe(P.presentacion.cn), e.hoy),
+        restantes: restantesPrescrito,
+      },
+      ...(e.config.allowPackSizeChange ? evaluados : [])
+        .filter((x) => mismoMedicamento(P.medicamento, x.c.medicamento) || x.c.presentacion.cn === ev.cn)
+        .sort((a, b) => ordenContenido(a.formato, b.formato)),
+    ].map(({ c, formato, disponible, restantes }): PresentacionElegible => {
+      const tipo = formato?.tipo ?? 'MISMA_PRESENTACION';
+      const { cn, nombre, contenido, unidadContenido } = c.presentacion;
+      return {
+        cn,
+        nombre,
+        contenido: contenido ? [contenido, unidadContenido].filter(Boolean).join(' ') : null,
+        tipo,
+        restantes,
+        disponible: e.entregaPasada ? null : disponible,
+        motivos: formato?.motivos ?? [],
+        // Si incumple la regla solo se puede registrar en alta manual: consta al menos el cambio.
+        avisos: formato?.valido
+          ? formato.avisos
+          : tipo === 'CAMBIO_FORMATO' || tipo === 'CAMBIO_CONCENTRACION'
+            ? [tipo]
+            : [],
+        nota: formato?.valido ? notaAdministracion(formato) : null,
+        lotes:
+          e.entregaPasada || disponible === 0
+            ? null
+            : proponerLotes({
+                lotes: lotesDe(cn),
+                unidades: Math.max(1, Math.min(restantes, disponible)),
+                hoy: e.hoy,
+                duracionDias: e.ctx.duracionDias,
+              }),
+        admiteFraccion:
+          !formato && !!c.presentacion.fraccionable && (unidadesPendientesFraccion(P, entregado) ?? 0) > 0,
+        porDefecto: false,
+      };
+    });
+    const cabe = (x: PresentacionElegible) =>
+      !x.motivos.length && x.disponible !== 0 && (x.restantes > 0 || x.admiteFraccion);
+    const elegida = lista.find((x) => x.cn === ev.cn && cabe(x)) ?? lista.find(cabe);
+    if (elegida) elegida.porDefecto = true;
+    return lista;
+  };
+
   // 2. Stock de la presentación prescrita
   const lotesPrescrito = lotesDe(P.presentacion.cn);
   if (disponibleNoCaducado(lotesPrescrito, e.hoy) > 0) {
@@ -235,6 +344,7 @@ export function decidirLinea(e: EntradaDecision): ResultadoDecision {
       duracionDias: e.ctx.duracionDias,
     });
     ev.lotes = fefo;
+    ev.presentaciones = elegibles();
     return out('DISPENSAR', [...motivos, ...AVISOS_FEFO_A_INCIDENCIA(fefo, linea, pol)]);
   }
 
@@ -249,15 +359,19 @@ export function decidirLinea(e: EntradaDecision): ResultadoDecision {
       incidencia('FRACCION_SIN_ENVASE_COMPLETO', pol, { linea }),
     ]);
 
+  // Con todo lo recetado ya entregado no hay nada que proponer, y tampoco es motivo para sustituir o pedir.
+  const nadaPendiente = restantesPrescrito === 0 && evaluados.every((x) => x.restantes === 0);
+
   // 3. Otra presentación (mismo medicamento o mismo laboratorio) que cumpla la regla de formato
-  const evaluados = e.candidatos.map((c) => ({
-    c,
-    formato: evaluarAlternativaFormato(P, c, e.ctx, e.equivalencia),
-    disponible: disponibleNoCaducado(lotesDe(c.presentacion.cn), e.hoy),
-  }));
   if (e.config.allowPackSizeChange) {
     const validos = evaluados
-      .filter((x) => x.formato.valido && !x.formato.otroLaboratorio && x.disponible > 0)
+      .filter(
+        (x) =>
+          x.formato.valido &&
+          !x.formato.otroLaboratorio &&
+          x.disponible > 0 &&
+          (x.restantes > 0 || nadaPendiente),
+      )
       .sort((a, b) => ordenFormato(a.formato, b.formato));
     for (const x of evaluados) {
       if (!x.formato.valido && !x.formato.otroLaboratorio) {
@@ -270,10 +384,10 @@ export function decidirLinea(e: EntradaDecision): ResultadoDecision {
     }
     const mejor = validos[0];
     if (mejor) {
-      const envases = Math.min(mejor.formato.envasesPropuestos, mejor.disponible);
+      const envases = Math.min(mejor.restantes, mejor.disponible);
       const lotes = proponerLotes({
         lotes: lotesDe(mejor.c.presentacion.cn),
-        unidades: envases,
+        unidades: Math.max(1, envases),
         hoy: e.hoy,
         duracionDias: e.ctx.duracionDias,
       });
@@ -287,6 +401,7 @@ export function decidirLinea(e: EntradaDecision): ResultadoDecision {
         lotes,
       };
       ev.cn = mejor.c.presentacion.cn;
+      ev.presentaciones = elegibles();
       return out('DISPENSAR_CON_AVISO', [
         ...motivos,
         ...mejor.formato.avisos.map((a) => incidencia(a, pol, { linea })),
@@ -339,6 +454,16 @@ export function decidirLinea(e: EntradaDecision): ResultadoDecision {
       });
       continue;
     }
+    // El tamaño puede ser igual o menor, nunca más de lo que falta. Sin poder calcularlo, no se propone.
+    const restantes = envasesRestantesSustituto(P, entregado, x.c, true);
+    if (restantes === null || (restantes === 0 && !nadaPendiente)) {
+      (restantes === null ? ev.revisarManual : ev.descartados).push({
+        cn: x.c.presentacion.cn,
+        nombre: x.c.presentacion.nombre,
+        motivos: [restantes === null ? 'CANTIDAD_NO_NORMALIZABLE' : 'CANTIDAD_SUPERIOR'],
+      });
+      continue;
+    }
     equivalentes.push(x.c);
     if (x.disponible > 0) {
       ev.sustitutos.push({
@@ -353,7 +478,7 @@ export function decidirLinea(e: EntradaDecision): ResultadoDecision {
         disponible: x.disponible,
         caducidadFefo: caducidadFefo(lotesDe(x.c.presentacion.cn), e.hoy),
         precioCoste: x.c.precioCoste ?? null,
-        envases: Math.min(P.envases, x.disponible),
+        envases: Math.min(tope, restantes, x.disponible),
         nota: null,
         psum: x.c.medicamento.psum,
       });
@@ -375,6 +500,12 @@ function ordenFormato(a: ResultadoFormato, b: ResultadoFormato): number {
   if (rank(a) !== rank(b)) return rank(a) - rank(b);
   const total = (r: ResultadoFormato) => (r.totalPorEnvase ?? new Decimal(0)).mul(r.envasesPropuestos);
   return total(b).comparedTo(total(a));
+}
+
+/** Primero las que cumplen la regla, de mayor a menor contenido. */
+function ordenContenido(a: ResultadoFormato, b: ResultadoFormato): number {
+  if (a.valido !== b.valido) return a.valido ? -1 : 1;
+  return (b.totalPorEnvase ?? new Decimal(0)).comparedTo(a.totalPorEnvase ?? new Decimal(0));
 }
 
 /** Orden de propuesta (§4.4.2): con stock; caducidad FEFO más lejana; menor precio de coste. */
