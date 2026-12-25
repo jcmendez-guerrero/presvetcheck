@@ -381,20 +381,20 @@ describe('PostgreSQL 16', () => {
     expect((priv as unknown as { ok: boolean }[])[0]!.ok).toBe(true);
   });
 
-  it('0029: conserva las salidas y `dispensacion` sigue sin admitir cambios, tampoco en `fraccion`', async () => {
+  it('0030: conserva las salidas y `dispensacion` sigue sin admitir cambios, tampoco en `fraccion`', async () => {
     const [d] = (await h.db
       .execute(sql`insert into dispensacion (id, canal, con_receta, cn, nombre_farmaco, lote,
         unidades, metodo_captura, empleado, fecha_venta)
-      values (gen_random_uuid(), 'presencial', false, '570016', 'X', 'L-0029', 1, 'manual', 'e', now())
+      values (gen_random_uuid(), 'presencial', false, '570016', 'X', 'L-0030', 1, 'manual', 'e', now())
       returning id`)) as unknown as { id: string }[];
-    const migracion = readFileSync(resolve(MIGRATIONS_DIR, '0029_fracciones.sql'), 'utf8').split(
+    const migracion = readFileSync(resolve(MIGRATIONS_DIR, '0030_fracciones.sql'), 'utf8').split(
       '--> statement-breakpoint',
     );
     for (const s of migracion) await h.db.execute(sql.raw(s));
     const filas = await h.db.execute(
       sql`select lote, unidades, fraccion from dispensacion where id = ${d!.id}`,
     );
-    expect([...(filas as unknown as unknown[])]).toEqual([{ lote: 'L-0029', unidades: 1, fraccion: null }]);
+    expect([...(filas as unknown as unknown[])]).toEqual([{ lote: 'L-0030', unidades: 1, fraccion: null }]);
 
     const comoApp = (orden: ReturnType<typeof sql>) =>
       h.db.transaction(async (tx) => {

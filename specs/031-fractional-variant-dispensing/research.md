@@ -182,4 +182,4 @@ entrando, porque la caja está relacionada.
 ## R12. Migración
 
 **Decision**: una migración, solo con añadidos: la tabla y la columna. Lleva el siguiente número libre al integrar.
-En esta rama sería la `0029`, pero otra rama ya usa ese número.
+Es la `0030`: `main` ya usa la `0029`.

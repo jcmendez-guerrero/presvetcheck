@@ -31,6 +31,8 @@ export function Resultado() {
     queryFn: () => post<Evaluacion>(`/api/recetas/${id}/evaluar`, { sinFraccion }),
     placeholderData: keepPreviousData,
     refetchOnWindowFocus: false,
+    // Al volver no se enseña la comprobación anterior: ofrecería entregar lo que ya se ha entregado.
+    gcTime: 0,
   });
   const qReceta = useQuery({
     queryKey: ['receta', id],
@@ -124,6 +126,7 @@ export function TarjetaLinea({
     .filter(
       (x) =>
         x.orden !== l.orden &&
+        x.estado !== 'DISPENSADA' &&
         !['DISPENSAR', 'DISPENSAR_FRACCION', 'DISPENSAR_CON_AVISO', 'SUSTITUIR'].includes(
           x.resultado.decision,
         ),
@@ -149,6 +152,28 @@ export function TarjetaLinea({
       setMsg({ t: 'error', m: e instanceof ApiError ? e.message : 'Error' });
     }
   };
+
+  const pedir = async (cn: string) => {
+    try {
+      const r = await post<{ creado?: boolean }>('/api/pedidos', { cn, recetaLineaId: l.lineaId });
+      setMsg({
+        t: 'ok',
+        m:
+          r.creado === false
+            ? 'Ya estaba en la lista de pedido'
+            : 'Añadido a la lista de pedido. La receta queda en Pendientes hasta completarla.',
+      });
+    } catch (e) {
+      setMsg({ t: 'error', m: e instanceof ApiError ? e.message : 'Error' });
+    }
+  };
+
+  if (l.estado === 'DISPENSADA')
+    return (
+      <Tarjeta titulo={`Medicamento ${l.orden}`}>
+        <p className="font-semibold text-dispensar">Ya entregado</p>
+      </Tarjeta>
+    );
 
   return (
     <Tarjeta
@@ -246,15 +271,7 @@ export function TarjetaLinea({
           {ev.sustitucionBloqueada.length > 0 && (
             <p className="mt-1 text-sm">No se puede sustituir (ver motivos).</p>
           )}
-          <Boton
-            className="mt-2"
-            variante="secundario"
-            onClick={() =>
-              void post('/api/pedidos', { cn: ev.pedido!.cn, unidades: 1 }).then(() =>
-                setMsg({ t: 'ok', m: 'Añadido a la lista de pedido' }),
-              )
-            }
-          >
+          <Boton className="mt-2" variante="secundario" onClick={() => void pedir(ev.pedido!.cn)}>
             Añadir a lista de pedido
           </Boton>
         </div>

@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { sql } from 'drizzle-orm';
 import { findUp, loadRules } from '@mmx/shared/node';
 import { createDb, runMigrations, type DbHandle } from './client';
 import { seed } from './seed';
@@ -20,4 +21,18 @@ export async function createTestDb(opts: { seed?: boolean } = {}): Promise<DbHan
     });
   }
   return handle;
+}
+
+/**
+ * Ejecuta `fn` con el rol de la app en producción (`mmx_app`, sin UPDATE ni DELETE en los registros). Los tests se
+ * conectan como dueños de las tablas y no ven los fallos de permisos. PGlite tiene una sola conexión: no la compartas
+ * con consultas en paralelo mientras dura.
+ */
+export async function conRolApp<T>(h: DbHandle, fn: () => Promise<T>): Promise<T> {
+  await h.db.execute(sql`set role mmx_app`);
+  try {
+    return await fn();
+  } finally {
+    await h.db.execute(sql`reset role`);
+  }
 }
