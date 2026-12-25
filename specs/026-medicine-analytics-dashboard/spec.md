@@ -253,7 +253,7 @@ entradas y los motivos de retirada.
   decir que el periodo es demasiado corto.
 - **FR-023**: La localidad MUST obtenerse de la dirección ya registrada, dentro del sistema y sin enviarla a ningún
   servicio externo. Solo MUST mostrarse el nombre oficial del municipio, nunca calle ni código postal.
-- **FR-024**: El panel MUST NOT pedir ni guardar datos nuevos del cliente, ni permitir pasar de una cifra a la lista
+- **FR-024**: El panel MUST NOT pedir ni guardar datos nuevos del cliente, salvo para registrar su oposición (FR-033), ni permitir pasar de una cifra a la lista
   de entregas que la forman.
 
 **Localidad como filtro y localidad del centro**
@@ -269,6 +269,13 @@ entradas y los motivos de retirada.
   y los porcentajes de FR-012 se muestran enteros o no se muestran.
 - **FR-032**: El filtro de localidad MUST NOT combinarse con ningún otro, y con él MUST NOT mostrarse la variación, el
   porcentaje cubierto ni las cifras aparte de FR-006: permitirían deducir por resta una cifra oculta.
+
+**Derecho de oposición** (añadido el 2026-12-25)
+
+- **FR-033**: Se MUST poder registrar y retirar la oposición de un cliente a las estadísticas, con su nombre y teléfono y, si se tiene, su DNI.
+  Sus entregas, pasadas y futuras, MUST NOT contar en ninguna cifra del panel; los registros oficiales no cambian. Se le reconoce si coincide el
+  DNI, o el nombre y el teléfono. Al registrarla se MUST indicar cuántas entregas dejan de contar. MUST NOT guardarse ningún dato legible, y
+  ambas acciones quedan en la auditoría.
 
 **Presentación**
 

@@ -1,4 +1,4 @@
--- Migración 0031: productos de fracción de Siweb360 y detalle de las salidas en fracción (specs/031). Solo añade.
+-- Migración 0032: productos de fracción de Siweb360 y detalle de las salidas en fracción (specs/031). Solo añade.
 CREATE TABLE IF NOT EXISTS "siweb_variante_formato" (
   "id" uuid PRIMARY KEY NOT NULL,
   "cn" text NOT NULL,

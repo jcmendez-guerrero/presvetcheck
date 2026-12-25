@@ -381,13 +381,13 @@ describe('PostgreSQL 16', () => {
     expect((priv as unknown as { ok: boolean }[])[0]!.ok).toBe(true);
   });
 
-  it('0031: conserva las salidas y `dispensacion` sigue sin admitir cambios, tampoco en `fraccion`', async () => {
+  it('0032: conserva las salidas y `dispensacion` sigue sin admitir cambios, tampoco en `fraccion`', async () => {
     const [d] = (await h.db
       .execute(sql`insert into dispensacion (id, canal, con_receta, cn, nombre_farmaco, lote,
         unidades, metodo_captura, empleado, fecha_venta)
       values (gen_random_uuid(), 'presencial', false, '570016', 'X', 'L-0031', 1, 'manual', 'e', now())
       returning id`)) as unknown as { id: string }[];
-    const migracion = readFileSync(resolve(MIGRATIONS_DIR, '0031_fracciones.sql'), 'utf8').split(
+    const migracion = readFileSync(resolve(MIGRATIONS_DIR, '0032_fracciones.sql'), 'utf8').split(
       '--> statement-breakpoint',
     );
     for (const s of migracion) await h.db.execute(sql.raw(s));

@@ -1,6 +1,6 @@
 # Data Model: Panel de análisis
 
-Sin tablas ni migraciones. Todo se calcula al consultar y no se guarda.
+Las cifras se calculan al consultar y no se guardan. Las únicas tablas nuevas son las de oposición (migración 0031, al final).
 
 ## Filas de origen (internas, nunca salen de la API)
 
@@ -118,3 +118,10 @@ Solo admite el filtro de medicamento, que afecta también a `dispensados`.
 `desde ≤ hasta`; como máximo 2 años; `hasta` no posterior a hoy; claves de filtro de 6–7 cifras (medicamento) o 16
 hexadecimales. Una clave válida sin datos devuelve cifras a cero, no un
 error, salvo la de localidad, que da el mismo 400 que una por debajo del mínimo. El filtro de localidad no admite otro filtro.
+
+## Tablas nuevas (FR-033)
+
+| Tabla                    | Campos                                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `oposicion_estadisticas` | `huella` (clave; HMAC del DNI o de nombre y teléfono), `persona_id`, `created_at`                       |
+| `oposicion_dato`         | `dato_id` (clave; id de `propietario`, `receta` o `salida_importada`), `persona_id`. Lo filtra el panel |

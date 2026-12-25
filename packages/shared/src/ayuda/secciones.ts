@@ -464,6 +464,24 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
           ': el botón de la pastilla, junto al nombre, abre su ficha, con sus datos y sus entradas, salidas y bajas del periodo agrupadas por lote. Son los movimientos registrados en esas fechas, no el stock actual.',
         ],
       },
+      {
+        p: [
+          { b: 'Ver un DNI completo' },
+          ': el DNI sale siempre enmascarado. Solo si una ley lo exige (una inspección, un juzgado, la propia persona titular…), administración, con doble factor, puede verlo con el botón «Ver DNI completo» de la fila. Hay que indicar el motivo legal, la referencia del requerimiento y quién lo pide, sin escribir nombres ni DNI. El dato se oculta a los 2 minutos.',
+        ],
+      },
+      {
+        p: [
+          { b: 'Exportar con el DNI completo' },
+          ': en «DNI completo por obligación legal», elige el periodo y, si puedes, un código nacional o un lote, para entregar solo lo que se pide. «Comprobar» dice cuántas salidas y DNI llevará el fichero antes de descargarlo. Guárdalo en un lugar seguro y bórralo cuando lo hayas entregado.',
+        ],
+      },
+      {
+        p: [
+          { b: 'Consultas de DNI' },
+          ': cada consulta, exportación o intento sin permiso queda registrado. Administración y la veterinaria responsable ven la lista en la misma tarjeta, y el reporte semanal lleva su número en la hoja «9 Consultas de DNI».',
+        ],
+      },
     ],
   },
   {
@@ -533,24 +551,10 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
             { b: 'Descargar' },
             ': cada bloque se guarda en Excel con las mismas cifras. Queda registrado quién lo descarga.',
           ],
-        ],
-      },
-      {
-        p: [
-          { b: 'Ver un DNI completo' },
-          ': el DNI sale siempre enmascarado. Solo si una ley lo exige (una inspección, un juzgado, la propia persona titular…), administración, con doble factor, puede verlo con el botón «Ver DNI completo» de la fila. Hay que indicar el motivo legal, la referencia del requerimiento y quién lo pide, sin escribir nombres ni DNI. El dato se oculta a los 2 minutos.',
-        ],
-      },
-      {
-        p: [
-          { b: 'Exportar con el DNI completo' },
-          ': en «DNI completo por obligación legal», elige el periodo y, si puedes, un código nacional o un lote, para entregar solo lo que se pide. «Comprobar» dice cuántas salidas y DNI llevará el fichero antes de descargarlo. Guárdalo en un lugar seguro y bórralo cuando lo hayas entregado.',
-        ],
-      },
-      {
-        p: [
-          { b: 'Consultas de DNI' },
-          ': cada consulta, exportación o intento sin permiso queda registrado. Administración y la veterinaria responsable ven la lista en la misma tarjeta, y el reporte semanal lleva su número en la hoja «9 Consultas de DNI».',
+          [
+            { b: 'Clientes que no quieren estar en las estadísticas' },
+            ': si un cliente lo pide, escribe su nombre y teléfono, y su DNI si lo tienes, y pulsa «Registrar oposición». Sus entregas dejan de contar en esta página, también las futuras. Sus recetas y los registros no cambian. Con los mismos datos puedes retirarla.',
+          ],
         ],
       },
     ],

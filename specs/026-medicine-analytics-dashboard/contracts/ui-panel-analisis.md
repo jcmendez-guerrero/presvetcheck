@@ -11,6 +11,7 @@ Menú: «Análisis», en «Registros y Consultas», solo con rol permitido y pan
 4. Más recetados · Más dispensados, y porcentajes de sustitución y de antibióticos.
 5. Especies · Localidades de los clientes · Localidades de los centros veterinarios.
 6. Entradas, salidas y retiradas por medicamento · Proveedores · Motivos de retirada.
+7. Clientes que no quieren estar en las estadísticas: nombre, teléfono y DNI, con «Registrar oposición» y «Retirar oposición».
 
 En tableta y móvil, una columna y ninguna barra de desplazamiento horizontal en la página.
 
