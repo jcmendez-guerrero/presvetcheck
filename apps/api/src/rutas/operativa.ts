@@ -19,7 +19,13 @@ import {
   JustificarMovimientoBody,
   MovimientosSiwebQuery,
 } from '@mmx/shared';
-import { OPERACION_ENTRADA, candidatosVinculo, justificarMovimiento, listarMovimientos } from '@mmx/siweb';
+import {
+  OPERACION_ENTRADA,
+  candidatosVinculo,
+  dispensacionesDevolucion,
+  justificarMovimiento,
+  listarMovimientos,
+} from '@mmx/siweb';
 import { ahoraDe, type AppDeps } from '../deps';
 import { ROLES, requiereRol, usuario } from '../plugins/auth';
 import {
@@ -549,6 +555,18 @@ export async function rutasOperativa(app: App, d: AppDeps) {
       },
     },
     async (req) => ({ candidatos: await candidatosVinculo(d.db, req.params.id) }),
+  );
+  app.get(
+    '/api/movimientos-siweb/:id/dispensaciones',
+    {
+      preHandler: operativaYAdmin,
+      schema: {
+        tags: ['recepciones'],
+        summary: 'Dispensaciones, vigentes o anuladas, que puede haber devuelto un cliente (specs/030)',
+        params: z.object({ id: z.coerce.number().int().positive() }),
+      },
+    },
+    async (req) => ({ dispensaciones: await dispensacionesDevolucion(d.db, req.params.id) }),
   );
   app.post(
     '/api/movimientos-siweb/:id/justificar',

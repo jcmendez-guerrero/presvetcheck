@@ -28,6 +28,7 @@ import { rutasRegistros } from './rutas/registros';
 import { rutasRetiradas } from './rutas/retiradas';
 import { rutasTrazabilidad } from './rutas/trazabilidad';
 import { rutasAnalisis } from './rutas/analisis';
+import { rutasInformeAnual } from './rutas/informe-anual';
 import { rutasReportes } from './rutas/reportes';
 import { rutasSistema } from './rutas/sistema';
 
@@ -122,6 +123,7 @@ export async function buildApp({ deps, auth, logger }: BuildAppOptions): Promise
   await rutasContactos(app, deps);
   await rutasTrazabilidad(app, deps);
   await rutasAnalisis(app, deps);
+  await rutasInformeAnual(app, deps);
   await rutasAdmin(app, deps);
   await rutasReportes(app, deps);
   await rutasMovil(app, deps);

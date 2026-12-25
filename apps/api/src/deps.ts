@@ -7,6 +7,7 @@ import type { LoadedRuleFile } from '@mmx/shared/node';
 import type {
   BandejaSiweb,
   ContactosService,
+  Inventario,
   OutboxService,
   SalesMovementsSource,
   SiwebCatalogWriter,
@@ -29,6 +30,8 @@ export interface AppDeps {
   /** Verificación en vivo contra CIMAVet (null si no hay cliente: se usa la caché). */
   verificarEnVivo: ((nregistro: string, limite: AbortSignal) => Promise<{ cacheDesde: Date | null }>) | null;
   stock: StockPort;
+  /** Existencias de todo el almacén, para confirmarlas en el informe anual (specs/030). Solo lectura. */
+  inventario: () => Promise<Inventario>;
   /** Integración con Siweb360 (null si no hay token: modo demo). */
   siweb: {
     client?: SiwebClient;

@@ -76,6 +76,23 @@ test('rellena caducidad y proveedor del lote, también al escanear, y no arrastr
   await expect(proveedor).toHaveValue('t:Proveedor Uno');
 });
 
+test('«Lo devolvió un cliente» se envía solo si se marca, y sin una devolución registrada se rechaza', async ({
+  page,
+}) => {
+  await page.goto('/retiradas/nueva');
+  await page.getByLabel(/^Código nacional/).fill('570016');
+  await page.getByLabel(/^Lote/).fill('SIN-DEVOLUCION');
+  await page.getByLabel(/^Caducidad/).fill('2027-11');
+  await page.getByLabel('Actualizar stock en Siweb360').uncheck();
+  const casilla = page.getByRole('checkbox', { name: /Lo devolvió un cliente/ });
+  await expect(casilla).not.toBeChecked();
+  await casilla.check();
+  const peticion = page.waitForRequest((r) => r.url().endsWith('/api/retiradas') && r.method() === 'POST');
+  await page.getByRole('button', { name: 'Confirmar retirada' }).click();
+  expect((await peticion).postDataJSON().lineas[0].devueltoPorCliente).toBe(true);
+  await expect(page.getByRole('alert').filter({ hasText: /devolución de cliente/ })).toBeVisible();
+});
+
 test('una salida de retirada fallida se cierra como baja a mano, nunca como alta', async ({ page }) => {
   await page.route('**/api/outbox/revision', (r) =>
     r.fulfill({

@@ -27,7 +27,7 @@ import {
   veterinario,
 } from '@mmx/db';
 import type { ColumnCipher, Db } from '@mmx/db';
-import { ocultarConocidos, taparDnis } from '@mmx/domain';
+import { ocultarConocidos, taparDnis, type MovimientoInforme } from '@mmx/domain';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import {
   fechaEntrada,
@@ -42,6 +42,7 @@ import {
   DomainError,
   TEXTO_MOTIVO,
   TEXTO_MOTIVO_RETIRADA,
+  diaMadrid,
   rangoMadrid,
   type MotivoJustificacion,
   type MotivoRetirada,
@@ -655,6 +656,8 @@ export class RegistrosService {
         caducidad: l.caducidad,
         unidades: l.unidades,
         motivo: TEXTO_MOTIVO_RETIRADA[l.motivo as MotivoRetirada] ?? l.motivo,
+        codigoMotivo: l.motivo as MotivoRetirada,
+        devueltoPorCliente: l.devueltoPorCliente,
         proveedor: dist ?? l.proveedorTexto,
         nota: textoSinDni(
           [l.referenciaAlerta && `Alerta ${l.referenciaAlerta}`, l.nota].filter(Boolean).join(' · ') || null,
@@ -688,10 +691,19 @@ export class RegistrosService {
     const [tipo, anulacion] =
       sentido === 'salida' ? (['BAJA', 'ANULACIÓN BAJA'] as const) : (['ALTA', 'ANULACIÓN ALTA'] as const);
     const filas = await this.d.db
-      .select({ j: movimientoJustificacion, m: siwebMovimiento, p: cimavetPresentacion })
+      .select({
+        j: movimientoJustificacion,
+        m: siwebMovimiento,
+        p: cimavetPresentacion,
+        dispensada: sql<
+          string | null
+        >`coalesce(${movimientoJustificacion.dispensadaEl}::text, ${diaRegistro})`,
+        vigente: sql<boolean>`${dispensacionVigente}`,
+      })
       .from(movimientoJustificacion)
       .innerJoin(siwebMovimiento, eq(siwebMovimiento.id, movimientoJustificacion.movimientoId))
       .leftJoin(cimavetPresentacion, eq(cimavetPresentacion.cn, siwebMovimiento.cn))
+      .leftJoin(dispensacion, eq(dispensacion.id, movimientoJustificacion.dispensacionId))
       .where(
         and(
           eq(movimientoJustificacion.tipo, 'MOTIVO'),
@@ -722,7 +734,7 @@ export class RegistrosService {
       for (let a = anterior.get(id); a; a = anterior.get(a)) n++;
       return n;
     };
-    return filas.flatMap(({ j, m, p }) => {
+    return filas.flatMap(({ j, m, p, dispensada, vigente }) => {
       const baja = {
         fecha: m.createdAtSiweb,
         tipo,
@@ -732,6 +744,8 @@ export class RegistrosService {
         lote: m.batchNumber ?? '',
         unidades: Math.abs(m.quantity),
         motivo: TEXTO_MOTIVO[j.motivo as MotivoJustificacion] ?? j.motivo ?? '',
+        codigoMotivo: j.motivo as MotivoJustificacion,
+        dispensacion: dispensada ? { fecha: dispensada, anulada: !vigente } : null,
         nota: textoSinDni(j.nota),
         referencia: j.id,
         orden: orden(j.id),
@@ -761,7 +775,11 @@ export class RegistrosService {
    * Salidas vigentes del periodo para el panel de análisis (specs/026), con los criterios de `salidas()`. Columnas
    * elegidas una a una: ninguna del titular ni la confirmación de la receta.
    */
-  async salidasAnalisis(desde: string, hasta: string): Promise<SalidaAnalisis[]> {
+  async salidasAnalisis(
+    desde: string,
+    hasta: string,
+    filtro: FiltroRegistros & { incluirOpuestas?: boolean } = {},
+  ): Promise<SalidaAnalisis[]> {
     const [ini, fin] = rangoMadrid(desde, hasta);
     const [propias, importadas, catalogo] = await Promise.all([
       this.d.db
@@ -775,6 +793,8 @@ export class RegistrosService {
           nombre: dispensacion.nombreFarmaco,
           cnPrescrito: dispensacion.cnPrescrito,
           nombrePrescrito: dispensacion.nombrePrescrito,
+          lote: dispensacion.lote,
+          serie: dispensacion.serial,
           unidades: dispensacion.unidades,
           unidadesForma: dispensacion.unidadesForma,
           sustitucion: dispensacion.esSustitucion,
@@ -786,7 +806,8 @@ export class RegistrosService {
             gte(fechaRegistro, ini.toISOString()),
             lt(fechaRegistro, fin.toISOString()),
             dispensacionVigente,
-            propiaNoOpuesta,
+            soloCns(dispensacion.cn, filtro),
+            filtro.incluirOpuestas ? undefined : propiaNoOpuesta,
           ),
         ),
       this.d.db
@@ -796,7 +817,9 @@ export class RegistrosService {
           plantilla: salidaImportada.plantilla,
           cn: salidaImportada.cn,
           nombre: salidaImportada.nombreFarmaco,
+          lote: salidaImportada.lote,
           envases: envasesImportados,
+          unidadesTexto: salidaImportada.unidadesTexto,
           especie: salidaImportada.especie,
           numeroReceta: salidaImportada.numeroReceta,
           veterinario: salidaImportada.veterinario,
@@ -809,7 +832,8 @@ export class RegistrosService {
             gte(salidaImportada.fecha, desde),
             lte(salidaImportada.fecha, hasta),
             sql`${importacion.anuladaAt} is null`,
-            importadaNoOpuesta,
+            soloCns(salidaImportada.cn, filtro),
+            filtro.incluirOpuestas ? undefined : importadaNoOpuesta,
           ),
         ),
       this.d.db
@@ -838,7 +862,10 @@ export class RegistrosService {
             ? { cn: cnPrescrito, nombre: d.nombrePrescrito ?? ficha?.nombre ?? cnPrescrito }
             : dispensado,
           antibiotico: ficha?.antibiotico ?? null,
+          lote: d.lote,
+          serie: d.serie,
           envases: fraccion ? 0 : d.unidades,
+          cantidadTexto: null,
           fraccion,
           sustitucion: d.sustitucion,
           especie: d.especie,
@@ -855,12 +882,97 @@ export class RegistrosService {
           dispensado: medicamento,
           prescrito: medicamento,
           antibiotico: presentacion.get(s.cn?.trim().slice(0, 6) ?? '')?.antibiotico ?? null,
+          lote: s.lote,
+          serie: null,
           envases: s.envases,
+          cantidadTexto: s.envases === null ? s.unidadesTexto : null,
           fraccion: false,
           sustitucion: null,
           especie: s.especie,
         };
       }),
+    ];
+  }
+
+  /**
+   * Movimientos del periodo para el informe anual (specs/030), leídos de los mismos registros que se exportan. Añade
+   * las entregas anteriores de las cajas fraccionadas en el periodo, para no contar otra vez una caja ya empezada.
+   */
+  async movimientosInformeAnual(
+    desde: string,
+    hasta: string,
+    filtro: FiltroRegistros = {},
+  ): Promise<MovimientoInforme[]> {
+    const [entradas, salidas, bajas, altas] = await Promise.all([
+      this.entradas(desde, hasta, filtro),
+      // Es un registro oficial: cuenta también las entregas de quien se opone a las estadísticas (specs/026, FR-033).
+      this.salidasAnalisis(desde, hasta, { ...filtro, incluirOpuestas: true }),
+      this.bajas(desde, hasta, filtro),
+      this.altas(desde, hasta, filtro),
+    ]);
+    const series = [...new Set(salidas.flatMap((s) => (s.fraccion && s.serie ? [s.serie] : [])))];
+    const anteriores = series.length
+      ? await this.d.db
+          .select({
+            fecha: diaRegistro,
+            cn: dispensacion.cn,
+            lote: dispensacion.lote,
+            serie: dispensacion.serial,
+          })
+          .from(dispensacion)
+          .where(
+            and(
+              inArray(dispensacion.serial, series),
+              sql`${dispensacion.unidadesForma} is not null`,
+              lt(fechaRegistro, rangoMadrid(desde, hasta)[0].toISOString()),
+              dispensacionVigente,
+              soloCns(dispensacion.cn, filtro),
+            ),
+          )
+      : [];
+    const cn6 = (cn: string | null) => cn?.trim().slice(0, 6) || null;
+    const TIPO = {
+      BAJA: 'baja',
+      'ANULACIÓN BAJA': 'anulacion_baja',
+      ALTA: 'alta',
+      'ANULACIÓN ALTA': 'anulacion_alta',
+    } as const;
+    return [
+      ...entradas.map((e) => ({
+        fecha: fechaEntrada(e),
+        cn: cn6(e.cn),
+        lote: e.lote,
+        caducidad: e.caducidad,
+        tipo: 'entrada' as const,
+        unidades: e.unidades,
+      })),
+      ...salidas.map((s) => ({
+        fecha: s.fecha,
+        cn: cn6(s.dispensado.cn),
+        lote: s.lote,
+        tipo: 'salida' as const,
+        unidades: s.envases ?? 0,
+        unidadesTexto: s.cantidadTexto,
+        fraccion: s.fraccion ? { serie: s.serie } : null,
+      })),
+      ...anteriores.map((a) => ({
+        fecha: a.fecha,
+        cn: cn6(a.cn),
+        lote: a.lote,
+        tipo: 'salida' as const,
+        unidades: 0,
+        fraccion: { serie: a.serie },
+      })),
+      ...[...bajas, ...altas].map((b) => ({
+        fecha: typeof b.fecha === 'string' ? b.fecha : diaMadrid(b.fecha),
+        cn: cn6(b.cn),
+        lote: b.lote,
+        tipo: TIPO[b.tipo],
+        unidades: b.unidades,
+        motivo: b.codigoMotivo ?? null,
+        devueltoPorCliente: b.devueltoPorCliente ?? false,
+        dispensacion: b.dispensacion ?? null,
+      })),
     ];
   }
 

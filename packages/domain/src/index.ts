@@ -29,3 +29,4 @@ export * from './fraccion';
 export * from './simulacion';
 export * from './retirada';
 export * from './contactos';
+export * from './informe-anual';

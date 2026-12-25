@@ -91,6 +91,8 @@ export const movimientoJustificacion = pgTable(
     principalId: uuid(),
     motivo: text(),
     nota: text(),
+    /** Devolución de cliente de una entrega anterior a la app: su fecha (specs/030). Si no, `dispensacionId`. */
+    dispensadaEl: date(),
     sustituyeA: uuid(),
     actor: text().notNull(),
     at: timestamp({ withTimezone: true }).notNull(),

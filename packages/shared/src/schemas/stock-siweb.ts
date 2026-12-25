@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { FechaReal } from './trazabilidad';
 
 /** Escritura de stock en Siweb360 y conciliación de movimientos (specs/011). */
 
@@ -73,9 +74,28 @@ export const JustificarMovimientoBody = z.discriminatedUnion('tipo', [
       .refine((ids) => new Set(ids).size === ids.length, 'Hay una línea repetida'),
     nota,
   }),
-  z.object({ tipo: z.literal('MOTIVO'), motivo: z.enum(MOTIVOS_JUSTIFICACION), nota }),
+  z.object({
+    tipo: z.literal('MOTIVO'),
+    motivo: z.enum(MOTIVOS_JUSTIFICACION),
+    nota,
+    // Solo en una devolución de cliente (specs/030): el error confirmado y la dispensación, o su fecha si es anterior
+    // a la app.
+    errorDispensacion: z.literal(true).optional(),
+    dispensacionId: z.string().uuid().optional(),
+    dispensadaEl: FechaReal.optional(),
+  }),
 ]);
 export type JustificarMovimientoBody = z.infer<typeof JustificarMovimientoBody>;
+
+/** Dispensación que puede haber devuelto un cliente (specs/030). `unidades`: las que faltan por devolver. */
+export const DispensacionDevolucion = z.object({
+  id: z.string().uuid(),
+  fecha: z.string(),
+  lote: z.string(),
+  unidades: z.number().int(),
+  anulada: z.boolean(),
+});
+export type DispensacionDevolucion = z.infer<typeof DispensacionDevolucion>;
 
 export const MovimientosSiwebQuery = z.object({
   estado: z.enum(['sin_justificar', 'justificados']).default('sin_justificar'),

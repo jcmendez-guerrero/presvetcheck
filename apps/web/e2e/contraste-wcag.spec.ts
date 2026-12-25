@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { compositeColor, contrastRatio, parseColor, relativeLuminance } from './helpers';
+import { auditarPantalla, compositeColor, contrastRatio, parseColor, relativeLuminance } from './helpers';
 
 test.describe('Contraste Cromático WCAG 2.1 AA en Modo Claro y Oscuro (AC 2.1)', () => {
   test('evaluación matemática de ratios de contraste en Modo Claro (≥ 4.5:1 texto, ≥ 3:1 UI)', async ({
@@ -249,5 +249,20 @@ test.describe('Contraste Cromático WCAG 2.1 AA en Modo Claro y Oscuro (AC 2.1)'
         const ratio = contrastRatio(relativeLuminance(fg.r, fg.g, fg.b), relativeLuminance(bg.r, bg.g, bg.b));
         expect(ratio, `${t.texto} (${t.fg} sobre ${t.bg})`).toBeGreaterThanOrEqual(4.5);
       }
+    });
+
+  for (const modo of ['light', 'dark'] as const)
+    test(`Informe anual con lotes en modo ${modo === 'light' ? 'claro' : 'oscuro'} (specs/030)`, async ({
+      page,
+    }) => {
+      await page.addInitScript(() => localStorage.setItem('mmx.devUser', 'dev-veterinaria'));
+      const headers = { 'x-dev-user': 'dev-veterinaria' };
+      await page.request.post('/api/informe-anual/2022/lista', { headers, data: {} });
+      await page.emulateMedia({ colorScheme: modo });
+      await page.goto('/informe-anual?anio=2022');
+      await page.evaluate((o) => document.documentElement.classList.toggle('dark', o), modo === 'dark');
+      await expect(page.getByRole('button', { name: 'Coincide' }).first()).toBeVisible();
+      await page.waitForTimeout(400); // transición de color del cambio de tema
+      expect(await auditarPantalla(page)).toEqual([]);
     });
 });

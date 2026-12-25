@@ -2,6 +2,7 @@ export * from './schemas';
 export * from './client';
 export * from './warehouse';
 export * from './stock';
+export * from './inventario';
 export * from './mapeo';
 export * from './indice';
 export * from './tareas';

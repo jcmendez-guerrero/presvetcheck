@@ -35,11 +35,12 @@ import type { Contexto } from '../contexto';
  * Retención (SPEC §9.2, job mensual `retention-sweep`; DUDA-24 resuelta): pasados 5 años los datos SE
  * ELIMINAN — dispensaciones (registro de salidas), recetas con sus líneas, imágenes y sustituciones,
  * propietarios, recepciones (registro de entradas), retiradas con sus movimientos de Siweb360 vinculados,
- * veterinarios y clínicas que ya no usa ninguna receta (specs/027), pedidos, outbox cerrado, discrepancias resueltas y
- * reportes; también los nombres del personal que lleva 5 años sin consultar un DNI. Las conversaciones del asistente
- * de consultas se eliminan al año (FR-023a), antes y por separado.
+ * veterinarios y clínicas que ya no usa ninguna receta (specs/027), informes anuales de años terminados hace más de 5
+ * (specs/030), pedidos, outbox cerrado, discrepancias resueltas y reportes; también los nombres del personal que lleva
+ * 5 años sin consultar un DNI. Las conversaciones del asistente de consultas se eliminan al año (FR-023a), antes y por
+ * separado.
  * El borrado en las tablas de solo inserción solo lo admite la base de datos con la marca de
- * purga de la sesión y para filas de más de 5 años (migraciones 0004 y 0027). El rastro de auditoría no contiene
+ * purga de la sesión y para filas de más de 5 años (migraciones 0004, 0027 y 0032). El rastro de auditoría no contiene
  * datos personales y se conserva. Nunca se borra con menos de 5 años, aunque se pida.
  */
 export async function retentionSweep(ctx: Contexto, args: Record<string, string>) {
@@ -85,6 +86,11 @@ export async function retentionSweep(ctx: Contexto, args: Record<string, string>
       retiradas: 0,
       movimientos: 0,
     };
+
+    // 1c. Informes anuales (specs/030): los 5 años cuentan desde el fin del año del informe. Los datos del
+    // establecimiento se conservan.
+    const inf = await tx.execute(sql`select mmx_purgar_informes_anuales(${lim}) as r`);
+    const informesAnuales = filas<{ r: { informes: number } }>(inf)[0]?.r.informes ?? 0;
 
     // 2. Recetas antiguas sin dispensaciones restantes, con todo lo que cuelga de ellas.
     const conDisp = tx
@@ -249,6 +255,7 @@ export async function retentionSweep(ctx: Contexto, args: Record<string, string>
       ajustesEntrada: purgados.ajustes,
       retiradas: retiradas.retiradas,
       movimientosRetirada: retiradas.movimientos,
+      informesAnuales,
       recetas: recetas.length,
       propietarios: props.length,
       veterinarios: vets.length,

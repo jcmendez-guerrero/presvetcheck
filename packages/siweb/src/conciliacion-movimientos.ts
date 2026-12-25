@@ -26,7 +26,14 @@ import {
   type MovimientoSiweb,
   taparDnis,
 } from '@mmx/domain';
-import { DomainError, diaMadrid, horaMadridAUtc, type JustificarMovimientoBody } from '@mmx/shared';
+import {
+  DomainError,
+  claveLote,
+  diaMadrid,
+  horaMadridAUtc,
+  type DispensacionDevolucion,
+  type JustificarMovimientoBody,
+} from '@mmx/shared';
 import type { SiwebClient } from './client';
 import { claveRetirada } from './outbox';
 
@@ -353,6 +360,10 @@ export async function justificarMovimiento(
     const [m] = await tx.select().from(siwebMovimiento).where(eq(siwebMovimiento.id, movimientoId));
     if (!m) throw new DomainError('NO_ENCONTRADO', 'Movimiento de Siweb360 no encontrado');
     if (body.tipo === 'MOTIVO') exigirMotivoCompatible(body.motivo, m.quantity);
+    const devolucion =
+      body.tipo === 'MOTIVO' && body.motivo === 'DEVOLUCION_CLIENTE'
+        ? await exigirDevolucionCliente(tx, m, body)
+        : null;
     let reparto: { id: string; unidades: number }[] = [];
     if (body.tipo === 'VINCULO_RETIRADA') {
       reparto = await repartoRetiradas(tx, m, body.retiradaLineaIds);
@@ -378,7 +389,9 @@ export async function justificarMovimiento(
         movimientoId,
         tipo: body.tipo === 'VINCULO_RETIRADA' ? 'AUTO_RETIRADA' : body.tipo,
         recepcionLineaId: body.tipo === 'VINCULO_RECEPCION' ? body.recepcionLineaId : null,
-        dispensacionId: body.tipo === 'VINCULO_DISPENSACION' ? body.dispensacionId : null,
+        dispensacionId:
+          body.tipo === 'VINCULO_DISPENSACION' ? body.dispensacionId : (devolucion?.dispensacionId ?? null),
+        dispensadaEl: devolucion?.dispensadaEl ?? null,
         retiradaLineaId: reparto[0]?.id ?? null,
         retiradaUnidades: reparto[0]?.unidades ?? null,
         motivo: body.tipo === 'MOTIVO' ? body.motivo : null,
@@ -413,11 +426,85 @@ export async function justificarMovimiento(
         tipo: nueva.tipo,
         motivo: nueva.motivo,
         nota: nueva.nota,
+        ...(devolucion ?? {}),
         ...(reparto.length ? { retiradas: reparto } : {}),
       },
     });
     return nueva;
   });
+}
+
+/**
+ * Una devolución de cliente solo se admite por error de dispensación (specs/030, FR-014): la persona lo confirma y dice
+ * qué dispensación era, o su fecha si es anterior a la app. No se devuelve más de lo que se entregó.
+ */
+async function exigirDevolucionCliente(
+  tx: DbOrTx,
+  m: typeof siwebMovimiento.$inferSelect,
+  b: Extract<JustificarMovimientoBody, { tipo: 'MOTIVO' }>,
+): Promise<{ dispensacionId: string | null; dispensadaEl: string | null }> {
+  if (!b.errorDispensacion || Boolean(b.dispensacionId) === Boolean(b.dispensadaEl))
+    throw new DomainError('DEVOLUCION_CLIENTE_SIN_DISPENSACION');
+  if (b.dispensadaEl) {
+    if (b.dispensadaEl > diaMadrid(m.createdAtSiweb))
+      throw new DomainError('VALIDACION', 'La dispensación no puede ser posterior a la devolución');
+    return { dispensacionId: null, dispensadaEl: b.dispensadaEl };
+  }
+  const id = b.dispensacionId!;
+  // Dos devoluciones a la vez de una misma dispensación: la segunda espera y ve lo que queda.
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${id}, 0))`);
+  const [d] = await dispensacionesDevolucion(tx, m.id, id);
+  if (!d || d.unidades < m.quantity)
+    throw new DomainError(
+      'CONFLICTO',
+      'Esa dispensación no es de este medicamento y lote, es posterior o ya no le quedan unidades por devolver',
+    );
+  return { dispensacionId: id, dispensadaEl: null };
+}
+
+/**
+ * Dispensaciones que puede haber devuelto un cliente (specs/030, R5): del mismo medicamento, y del lote si consta,
+ * hasta el día de la devolución; también las anuladas. Solo con unidades por devolver, sin contar este movimiento. Sin
+ * datos del titular ni de la receta.
+ */
+export async function dispensacionesDevolucion(
+  db: DbOrTx,
+  movimientoId: number,
+  soloId?: string,
+): Promise<DispensacionDevolucion[]> {
+  const [m] = await db.select().from(siwebMovimiento).where(eq(siwebMovimiento.id, movimientoId));
+  if (!m) throw new DomainError('NO_ENCONTRADO', 'Movimiento de Siweb360 no encontrado');
+  if (!m.cn || m.quantity <= 0) return [];
+  const dia = sql<string>`coalesce(${dispensacion.fechaOriginal}, (${dispensacion.fechaVenta} at time zone 'Europe/Madrid')::date)::text`;
+  // Una fracción es parte de una caja: se devuelve como mucho 1.
+  const entregadas = sql`case when ${dispensacion.unidadesForma} is null then ${dispensacion.unidades} else 1 end`;
+  const devueltas = sql`coalesce((select sum(sm.quantity) from movimiento_justificacion j
+    join siweb_movimiento sm on sm.id = j.movimiento_id
+    where j.dispensacion_id = ${dispensacion.id} and j.tipo = 'MOTIVO' and j.movimiento_id <> ${m.id}
+      and not exists (select 1 from movimiento_justificacion s where s.sustituye_a = j.id)), 0)`;
+  const quedan = sql<number>`(${entregadas} - ${devueltas})::int`;
+  return db
+    .select({
+      id: dispensacion.id,
+      fecha: dia,
+      lote: dispensacion.lote,
+      unidades: quedan,
+      anulada: sql<boolean>`not ${dispensacionVigente}`,
+    })
+    .from(dispensacion)
+    .where(
+      and(
+        soloId ? eq(dispensacion.id, soloId) : undefined,
+        isNull(dispensacion.anulaDispensacionId),
+        sql`left(trim(${dispensacion.cn}), 6) = ${m.cn.trim().slice(0, 6)}`,
+        m.batchNumber?.trim()
+          ? sql`lower(trim(${dispensacion.lote})) = ${claveLote(m.batchNumber)}`
+          : undefined,
+        sql`${dia} <= ${diaMadrid(m.createdAtSiweb)}`,
+        sql`${quedan} > 0`,
+      ),
+    )
+    .orderBy(desc(dia));
 }
 
 /**

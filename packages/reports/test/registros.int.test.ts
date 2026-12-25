@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomBytes } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
+import { calcularInformeAnual } from '@mmx/domain';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import {
   ColumnCipher,
@@ -717,6 +718,17 @@ describe('consultas del panel de análisis', () => {
     tiempos.sort((x, y) => x - y);
     console.warn(`SC-005: mediana ${Math.round(tiempos[9]!)} ms, p95 ${Math.round(tiempos[18]!)} ms`);
     expect(tiempos[18]!).toBeLessThan(3000);
+    // Informe anual (specs/030): leer y calcular el mismo año.
+    const t1 = performance.now();
+    const informe = calcularInformeAnual({
+      anio: 2018,
+      iniciales: 0,
+      movimientos: await reg.movimientosInformeAnual(ANIO.desde, ANIO.hasta),
+    });
+    const msInforme = performance.now() - t1;
+    console.warn(`Informe anual con ${informe.balance.salidas} salidas: ${Math.round(msInforme)} ms`);
+    expect(informe.balance.salidas).toBeGreaterThan(49_000);
+    expect(msInforme).toBeLessThan(3000);
     // Con alguien opuesto sus entregas no cuentan en ninguna de las tres (FR-033).
     const t0 = performance.now();
     const { entregas } = await h.db.transaction((tx) =>
@@ -740,6 +752,14 @@ describe('consultas del panel de análisis', () => {
       `SC-005, con oposición: mediana ${Math.round(conOposicion[9]!)} ms, p95 ${Math.round(conOposicion[18]!)} ms`,
     );
     expect(conOposicion[18]!).toBeLessThan(3000);
+    // El informe anual es un registro oficial: cuenta también las entregas de quien se opone.
+    expect(
+      calcularInformeAnual({
+        anio: 2018,
+        iniciales: 0,
+        movimientos: await reg.movimientosInformeAnual(ANIO.desde, ANIO.hasta),
+      }).balance,
+    ).toEqual(informe.balance);
     // Con filtro de localidad, las salidas necesitan también los titulares.
     const filtradas: number[] = [];
     for (let i = 0; i < 5; i++) {
@@ -752,6 +772,199 @@ describe('consultas del panel de análisis', () => {
     }
     console.warn(`SC-005, con localidad: máximo ${Math.round(Math.max(...filtradas))} ms`);
     expect(Math.max(...filtradas)).toBeLessThan(3000);
+  });
+});
+
+describe('informe anual (specs/030): cuadra con los registros', () => {
+  const ANIO = 2022;
+  const A = ['2022-01-01', '2022-12-31'] as const;
+  const suma = (xs: Array<{ unidades: number }>) => xs.reduce((n, x) => n + x.unidades, 0);
+  const calcular = async (filtro = {}) =>
+    calcularInformeAnual({
+      anio: ANIO,
+      iniciales: 0,
+      movimientos: await reg.movimientosInformeAnual(...A, filtro),
+    });
+
+  beforeAll(async () => {
+    const [p] = await h.db
+      .insert(propietario)
+      .values({ nombreEnc: cipher.encrypt('Persona Inventada'), movilEnc: cipher.encrypt('600000000') })
+      .returning();
+    const venta = {
+      canal: 'presencial',
+      conReceta: false,
+      cn: '810001',
+      nombreFarmaco: 'X',
+      lote: 'IA-1',
+      unidades: 1,
+      metodoCaptura: 'manual',
+      empleado: 'e',
+      propietarioId: p!.id,
+    };
+    const dia = (d: string) => new Date(`${d}T10:00:00Z`);
+    const fraccion = { ...venta, unidades: 0, unidadesForma: 10, serial: 'IA-S1' };
+    const ventas = await h.db
+      .insert(dispensacion)
+      .values([
+        { ...venta, unidades: 4, fechaVenta: dia('2022-03-01') },
+        // Registrada en enero con fecha original de diciembre, y al revés: la de enero de 2022 es de 2021.
+        { ...venta, unidades: 2, fechaVenta: dia('2023-01-10'), fechaOriginal: '2022-12-30' },
+        { ...venta, unidades: 50, fechaVenta: dia('2022-01-03'), fechaOriginal: '2021-12-31' },
+        { ...venta, unidades: 7, fechaVenta: dia('2022-03-02') },
+        // Una caja en dos entregas; otra, empezada el año anterior; otra, sin serie; y una entrega anulada.
+        { ...fraccion, fechaVenta: dia('2022-04-01') },
+        { ...fraccion, fechaVenta: dia('2022-04-02') },
+        { ...fraccion, serial: 'IA-S2', fechaVenta: dia('2021-12-20') },
+        { ...fraccion, serial: 'IA-S2', fechaVenta: dia('2022-01-05') },
+        { ...fraccion, serial: null, fechaVenta: dia('2022-04-03') },
+        { ...fraccion, serial: 'IA-S3', fechaVenta: dia('2022-04-04') },
+        { ...venta, cn: '810002', unidades: 3, fechaVenta: dia('2022-05-01') },
+      ])
+      .returning();
+    await h.db.insert(dispensacion).values([
+      { ...venta, unidades: 7, fechaVenta: dia('2022-03-03'), anulaDispensacionId: ventas[3]!.id },
+      { ...fraccion, serial: 'IA-S3', fechaVenta: dia('2022-04-05'), anulaDispensacionId: ventas[9]!.id },
+    ]);
+
+    const imps = await h.db
+      .insert(importacion)
+      .values(
+        (['entradas', 'salidas', 'anulada'] as const).map((k) => ({
+          tipo: k === 'entradas' ? 'entradas' : 'salidas',
+          fichero: 'ia.csv',
+          sha256: `ia-${k}`,
+          filas: 1,
+          creadaPor: 'e',
+          anuladaAt: k === 'anulada' ? new Date() : null,
+        })),
+      )
+      .returning();
+    const imp = { fecha: '2022-02-01', nombreFarmaco: 'X', cn: '8100019', lote: 'IA-1' };
+    await h.db
+      .insert(entradaImportada)
+      .values({ ...imp, importacionId: imps[0]!.id, fila: 1, distribuidor: 'D', unidades: 40 });
+    const deSalida = { ...imp, plantilla: 'A', importacionId: imps[1]!.id };
+    await h.db.insert(salidaImportada).values([
+      { ...deSalida, fila: 1, unidades: 6 },
+      { ...deSalida, fila: 2, unidades: 2, unidadesTexto: '2 cajas 20 comprimidos' },
+      { ...deSalida, fila: 3, unidades: 10, unidadesTexto: '10 comprimidos' },
+      { ...deSalida, importacionId: imps[2]!.id, fila: 1, unidades: 99 },
+    ]);
+
+    const [ret] = await h.db
+      .insert(retirada)
+      .values({
+        anio: ANIO,
+        secuencia: 1,
+        numero: 'RET-2022-0001',
+        fecha: '2022-06-01',
+        creadaPor: 'e',
+        confirmadaAt: dia('2022-06-01'),
+      })
+      .returning();
+    const rl = {
+      retiradaId: ret!.id,
+      cn: '810001',
+      nombre: 'X',
+      lote: 'IA-9',
+      caducidad: '2023-01-31',
+      origenDatos: 'manual',
+      actualizarStock: false,
+    };
+    await h.db.insert(retiradaLinea).values([
+      { ...rl, numero: 1, unidades: 3, motivo: 'CADUCADO' },
+      { ...rl, numero: 2, unidades: 1, motivo: 'CADUCADO', devueltoPorCliente: true },
+    ]);
+
+    // Movimientos de Siweb360: con motivo, sustituido, devuelto, vinculado a una recepción y sin confirmar.
+    const movs = [-2, -5, 1, 1, 8, -9].map((quantity, i) => ({
+      id: 8_200_000 + i,
+      variantId: 1,
+      cn: '810001',
+      quantity,
+      reason: 'manual',
+      batchNumber: 'IA-9',
+      createdAtSiweb: dia('2022-07-01'),
+      leidoAt: dia('2022-07-01'),
+    }));
+    await h.db.insert(siwebMovimiento).values(movs);
+    const just = { tipo: 'MOTIVO', actor: 'e', at: dia('2022-07-02'), nota: 'nota de prueba' };
+    const [, primera] = await h.db
+      .insert(movimientoJustificacion)
+      .values([
+        { ...just, movimientoId: movs[0]!.id, motivo: 'ROTURA' },
+        { ...just, movimientoId: movs[1]!.id, motivo: 'ALERTA_SANITARIA' },
+        // La dispensación devuelta es del mismo año: la salida ya cuenta.
+        { ...just, movimientoId: movs[2]!.id, motivo: 'DEVOLUCION_CLIENTE', dispensacionId: ventas[0]!.id },
+        { ...just, movimientoId: movs[3]!.id, motivo: 'DEVOLUCION_CLIENTE', dispensadaEl: '2021-12-31' },
+        {
+          ...just,
+          movimientoId: movs[4]!.id,
+          tipo: 'VINCULO_RECEPCION',
+          recepcionLineaId: '00000000-0000-4000-8000-000000000001',
+        },
+      ])
+      .returning();
+    await h.db
+      .insert(movimientoJustificacion)
+      .values({ ...just, movimientoId: movs[1]!.id, motivo: 'ROBO_PERDIDA', sustituyeA: primera!.id });
+  });
+
+  it('entradas, salidas, no conformes y fracciones coinciden con los registros (SC-002)', async () => {
+    const r = await calcular();
+    const registro = (await reg.salidas(...A, OPCS)).filter((s) => !s.anulada);
+    const enteras = registro.filter((s) => /^\d+$/.test(s.unidadesTexto ?? '0'));
+    const entradas = await reg.entradas(...A);
+    const bajas = (await reg.bajas(...A)).filter((b) => b.tipo === 'BAJA');
+    expect([suma(entradas), suma(enteras), suma(bajas)]).toEqual([40, 15, 16]);
+    // 15 envases + 2 cajas y 1 en texto + 2 cajas fraccionadas + 10 bajas (2 rotos, 5 robados, 3 caducados) + 1 devuelto
+    // de otro año, que también entra.
+    expect(r.balance).toEqual({ iniciales: 0, entradas: 41, salidas: 31, total: 10 });
+    expect(r.noConformes).toEqual({
+      caducados: 3,
+      rotos: 2,
+      retiradosMercado: 0,
+      devolucionesProveedor: 0,
+      errorDispensacion: 2,
+      total: 7,
+    });
+    expect(r.otrasSalidas).toEqual({ roboPerdida: 5, otros: 0 });
+    expect(r.fraccionadas).toEqual({ entregas: 4, cajas: 2 });
+    expect(r.avisos).toEqual([
+      { codigo: 'FRACCIONES_SIN_SERIE', cantidad: 1 },
+      { codigo: 'CANTIDADES_EN_TEXTO', cantidad: 2 },
+    ]);
+  });
+
+  it('una devolución de una dispensación anulada cuenta como salida', async () => {
+    const [d] = await h.db
+      .select()
+      .from(dispensacion)
+      .where(eq(dispensacion.fechaVenta, new Date('2022-03-02T10:00:00Z')));
+    const at = new Date('2022-08-01T10:00:00Z');
+    const mov = { id: 8_200_100, variantId: 1, cn: '810003', quantity: 1, reason: 'manual' };
+    await h.db.insert(siwebMovimiento).values({ ...mov, createdAtSiweb: at, leidoAt: at });
+    await h.db.insert(movimientoJustificacion).values({
+      movimientoId: mov.id,
+      tipo: 'MOTIVO',
+      motivo: 'DEVOLUCION_CLIENTE',
+      nota: 'nota de prueba',
+      dispensacionId: d!.id,
+      actor: 'e',
+      at,
+    });
+    expect((await calcular({ cns: ['810003'] })).balance).toMatchObject({ entradas: 0, salidas: 1 });
+  });
+
+  it('filtro por medicamento', async () => {
+    expect((await calcular({ cns: ['810002'] })).balance).toMatchObject({ entradas: 0, salidas: 3 });
+    expect(await reg.movimientosInformeAnual(...A, { cns: [] })).toEqual([]);
+  });
+
+  it('sin datos del titular (SC-008)', async () => {
+    const texto = JSON.stringify(await reg.movimientosInformeAnual(...A));
+    expect(texto).not.toMatch(/Persona Inventada|600000000|propietario|receta/i);
   });
 });
 
