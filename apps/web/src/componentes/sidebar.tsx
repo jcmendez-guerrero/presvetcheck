@@ -3,6 +3,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import {
   BarChart3,
   BookOpen,
+  ClipboardList,
   Clock,
   FileText,
   Globe,
@@ -124,6 +125,13 @@ export const SECCIONES_NAVEGACION: SeccionNavegacion[] = [
         a: '/trazabilidad',
         icono: Route,
         roles: ['empleado', 'veterinaria_responsable', 'admin'],
+      },
+      {
+        id: 'informe-anual',
+        texto: 'Informe anual',
+        a: '/informe-anual',
+        icono: ClipboardList,
+        roles: ['veterinaria_responsable', 'admin'],
       },
       {
         id: 'analisis',

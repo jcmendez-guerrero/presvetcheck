@@ -70,6 +70,8 @@ export interface RetiradaImportada {
   proveedor: string | null;
   referenciaAlerta: string | null;
   nota: string | null;
+  /** Columna opcional «LO DEVOLVIÓ UN CLIENTE» (specs/030). */
+  devueltoPorCliente: boolean;
 }
 
 /** Cabeceras de la plantilla de retiradas (la que se descarga para rellenar). */
@@ -163,6 +165,7 @@ const COL_RETIRADAS: Record<keyof Omit<RetiradaImportada, 'fila'>, string[]> = {
   proveedor: ['proveedor', 'distribuidor'],
   referenciaAlerta: ['referencia alerta', 'referencia de la alerta', 'alerta'],
   nota: ['nota', 'observaciones'],
+  devueltoPorCliente: ['lo devolvio un cliente', 'devuelto por cliente'],
 };
 
 function indice(cabecera: string[], mapa: Record<string, string[]>) {
@@ -550,6 +553,8 @@ export function analizarRetiradas(
     if (!motivo) m.push(motivoTxt ? `Motivo no reconocido: «${motivoTxt}»` : 'Falta el motivo');
     const referenciaAlerta = texto(v('referenciaAlerta'));
     const nota = texto(v('nota'));
+    const devuelto = n(texto(v('devueltoPorCliente')) ?? 'no');
+    if (!['si', 'no'].includes(devuelto)) m.push('«Lo devolvió un cliente» debe ser Sí o No');
     if (motivo === 'ALERTA_SANITARIA' && !referenciaAlerta)
       m.push('Falta la referencia de la alerta sanitaria');
     if (motivo === 'OTRO' && !nota) m.push('Con el motivo «Otro» la nota es obligatoria');
@@ -565,6 +570,7 @@ export function analizarRetiradas(
       proveedor: texto(v('proveedor')),
       referenciaAlerta,
       nota,
+      devueltoPorCliente: devuelto === 'si',
     });
   });
   return { tipo: 'retiradas', reconocidas, ignoradas, filas: out, errores };

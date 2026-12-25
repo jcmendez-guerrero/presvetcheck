@@ -28,6 +28,7 @@ export * from './schemas/respuestas/recetas';
 export * from './schemas/respuestas/pedidos';
 export * from './schemas/respuestas/pendientes';
 export * from './schemas/respuestas/sustituciones';
+export * from './schemas/informe-anual';
 export * from './ayuda/preguntas-ejemplo';
 export * from './ayuda/secciones';
 export * from './recepciones';

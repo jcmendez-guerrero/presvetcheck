@@ -231,6 +231,20 @@ describe('importar retiradas anteriores (specs/018)', () => {
     ]);
   });
 
+  it('«Lo devolvió un cliente» es opcional y por defecto no (specs/030)', () => {
+    const conColumna = (v: string | null) =>
+      analizarRetiradas([...cab, 'Lo devolvió un cliente'], [[...fila({}), v]]);
+    expect(analizarRetiradas(cab, [fila({})]).filas[0]!.devueltoPorCliente).toBe(false);
+    for (const [v, esperado] of [
+      ['Sí', true],
+      ['SI', true],
+      ['No', false],
+      [null, false],
+    ] as const)
+      expect(conColumna(v).filas[0]!.devueltoPorCliente).toBe(esperado);
+    expect(conColumna('quizá').errores[0]!.mensajes.join()).toMatch(/Sí o No/);
+  });
+
   it('faltan columnas obligatorias → un solo error en la fila 1', () => {
     const a = analizarRetiradas(['FECHA', 'LOTE'], [['03/10/2026', 'L1']]);
     expect(a.errores).toEqual([

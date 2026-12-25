@@ -230,7 +230,14 @@
       "idx": 32,
       "version": "7",
       "when": 1795600000000,
-      "tag": "0032_api_clientes",
+      "tag": "0032_informe_anual",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795700000000,
+      "tag": "0033_api_clientes",
       "breakpoints": true
     }
   ]

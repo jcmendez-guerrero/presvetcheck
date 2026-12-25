@@ -17,6 +17,7 @@ import {
   CerrarOutboxBody,
   ConsultaStockRetrospectivoBody,
   DomainError,
+  DispensacionDevolucion,
   JustificarMovimientoBody,
   LecturaAlbaranDto,
   LineaGuardada,
@@ -34,7 +35,13 @@ import {
   SustitucionDetalle,
   SustitucionRespuesta,
 } from '@mmx/shared';
-import { OPERACION_ENTRADA, candidatosVinculo, justificarMovimiento, listarMovimientos } from '@mmx/siweb';
+import {
+  OPERACION_ENTRADA,
+  candidatosVinculo,
+  dispensacionesDevolucion,
+  justificarMovimiento,
+  listarMovimientos,
+} from '@mmx/siweb';
 import { ahoraDe, type AppDeps } from '../deps';
 import { ROLES, requiereRol, usuario } from '../plugins/auth';
 import {
@@ -661,6 +668,19 @@ export async function rutasOperativa(app: App, d: AppDeps) {
     },
     async (req) => ({ candidatos: await candidatosVinculo(d.db, req.params.id) }),
   );
+  app.get(
+    '/api/movimientos-siweb/:id/dispensaciones',
+    {
+      preHandler: operativaYAdmin,
+      schema: {
+        tags: ['recepciones'],
+        summary: 'Dispensaciones, vigentes o anuladas, que puede haber devuelto un cliente (specs/030)',
+        params: z.object({ id: z.coerce.number().int().positive() }),
+        response: { 200: z.object({ dispensaciones: z.array(DispensacionDevolucion) }) },
+      },
+    },
+    async (req) => ({ dispensaciones: await dispensacionesDevolucion(d.db, req.params.id) }),
+  );
   app.post(
     '/api/movimientos-siweb/:id/justificar',
     {
@@ -671,6 +691,7 @@ export async function rutasOperativa(app: App, d: AppDeps) {
           'Vincula o justifica un movimiento de Siweb360 (sustituye la justificación vigente, nunca la edita)',
         params: z.object({ id: z.coerce.number().int().positive() }),
         body: JustificarMovimientoBody,
+        'x-errores': ['CONFLICTO', 'DEVOLUCION_CLIENTE_SIN_DISPENSACION'],
       },
     },
     async (req) => justificarMovimiento(d.db, req.params.id, req.body, ctx(req).usuario.id, ahoraDe(d)),

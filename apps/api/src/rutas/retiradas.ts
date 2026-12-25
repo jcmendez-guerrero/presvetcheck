@@ -61,6 +61,7 @@ export async function rutasRetiradas(app: App, d: AppDeps) {
         body: CrearRetiradaBody,
         response: { 201: CrearRetiradaResponse },
         'x-errores': [
+          'DEVOLUCION_CLIENTE_NO_ENCONTRADA',
           'RETIRADA_CN_DESCONOCIDO',
           'RETIRADA_NOTA_OBLIGATORIA',
           'RETIRADA_PROVEEDOR_MIXTO',

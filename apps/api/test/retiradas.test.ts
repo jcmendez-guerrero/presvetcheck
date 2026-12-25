@@ -222,6 +222,56 @@ describe('retiradas: confirmar', () => {
   });
 });
 
+describe('retiradas: lo devolvió un cliente (specs/030)', () => {
+  it('solo cubre las unidades devueltas de ese medicamento y lote que no se hayan retirado', async () => {
+    const { app, h } = await entorno();
+    const at = new Date('2026-10-20T09:00:00Z');
+    const retirar = (...ls: Record<string, unknown>[]) =>
+      api(app, 'dev-empleado', 'POST', '/api/retiradas', { lineas: ls.map((l) => linea(l)) });
+    const devuelto = { lote: 'DV-9', devueltoPorCliente: true };
+
+    const sin = await retirar(devuelto);
+    expect([sin.status, sin.json.error.code]).toEqual([409, 'DEVOLUCION_CLIENTE_NO_ENCONTRADA']);
+
+    await h.db.insert(siwebMovimiento).values({
+      id: 940001,
+      variantId: 1,
+      cn: CN,
+      quantity: 2,
+      reason: 'manual',
+      batchNumber: 'dv-9',
+      createdAtSiweb: at,
+      leidoAt: at,
+    });
+    await h.db.insert(movimientoJustificacion).values({
+      movimientoId: 940001,
+      tipo: 'MOTIVO',
+      motivo: 'DEVOLUCION_CLIENTE',
+      nota: 'nota de prueba',
+      dispensadaEl: '2026-10-01',
+      actor: 'e',
+      at,
+    });
+    // Dos líneas de la misma retirada suman; otro lote no vale.
+    expect((await retirar({ ...devuelto, unidades: 2 }, devuelto)).status).toBe(409);
+    expect((await retirar({ ...devuelto, lote: 'OTRO' })).status).toBe(409);
+    const ok = await retirar(devuelto, { lote: 'DV-9' });
+    expect(ok.status).toBe(201);
+    const guardadas = await h.db
+      .select()
+      .from(retiradaLinea)
+      .where(eq(retiradaLinea.retiradaId, ok.json.id))
+      .orderBy(retiradaLinea.numero);
+    expect(guardadas.map((l) => l.devueltoPorCliente)).toEqual([true, false]);
+    expect((await retirar({ ...devuelto, unidades: 2 })).status).toBe(409);
+    // Al anular la retirada, la unidad devuelta vuelve a estar pendiente.
+    await api(app, 'dev-empleado', 'POST', `/api/retiradas/${ok.json.id}/anular`, {
+      motivo: 'error al registrar',
+    });
+    expect((await retirar({ ...devuelto, unidades: 2 })).status).toBe(201);
+  });
+});
+
 describe('retiradas: listado y filtros (US3)', () => {
   it.each<[string, (fecha: string) => string, ('A' | 'B')[]]>([
     ['sin filtros', () => '', ['A', 'B']],

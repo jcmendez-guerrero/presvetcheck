@@ -14,7 +14,11 @@ import {
   dispensacion,
   distribuidor,
   entradaImportada,
+  establecimiento,
   importacion,
+  informeAnual,
+  informeAnualLinea,
+  informeAnualPreparacion,
   oposicionDato,
   propietario,
   receta,
@@ -464,6 +468,30 @@ describe('worker', () => {
       '2025-10-20',
     ]);
     expect((await h.db.select().from(idempotenciaApi)).map((i) => i.clave)).toEqual(['reciente']);
+  });
+
+  it('retention-sweep borra los informes anuales de años terminados hace más de 5, con sus lotes (specs/030)', async () => {
+    const anios = [2019, 2020, 2021, 2025];
+    for (const anio of anios) {
+      await h.db.insert(informeAnualPreparacion).values({ anio });
+      await h.db.insert(informeAnualLinea).values({ anio, clave: 'x', origen: 'manual', nombre: 'X' });
+      await h.db.insert(informeAnual).values({
+        anio,
+        version: 1,
+        criterios: 1,
+        existencias: 0,
+        datos: {},
+        creadoPor: 'e',
+        creadoAt: new Date(`${anio + 1}-01-10T10:00:00Z`),
+      });
+    }
+    await h.db
+      .insert(establecimiento)
+      .values({ nombre: 'Tienda', nif: 'X0000000T', direccion: 'C', poblacion: 'P', actualizadoPor: 'e' });
+    expect(await JOBS['retention-sweep']!(ctx, {})).toMatchObject({ informesAnuales: 2 });
+    for (const t of [informeAnual, informeAnualPreparacion, informeAnualLinea])
+      expect((await h.db.select({ anio: t.anio }).from(t)).map((x) => x.anio).sort()).toEqual([2021, 2025]);
+    expect(await h.db.select().from(establecimiento)).toHaveLength(1);
   });
 
   it('retention-sweep borra los nombres del personal sin actividad en 5 años, no sus apuntes', async () => {
