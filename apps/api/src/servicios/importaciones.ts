@@ -15,6 +15,7 @@ import {
   analizarSalidas,
   leerHoja,
   sha256,
+  textoSinDni,
   type RetiradaImportada,
 } from '@mmx/reports';
 import { aplicarDatosCimavet, datosCimavetImportacion, llevaMarca } from '@mmx/cimavet';
@@ -378,8 +379,9 @@ export class ImportacionesService {
     return { id, filas: n, omitidas: a.omitidas.length };
   }
 
-  listar() {
-    return this.d.db.select().from(importacion).orderBy(desc(importacion.createdAt)).limit(100);
+  async listar() {
+    const filas = await this.d.db.select().from(importacion).orderBy(desc(importacion.createdAt)).limit(100);
+    return filas.map((i) => ({ ...i, motivoAnulacion: textoSinDni(i.motivoAnulacion) }));
   }
 
   /** Anula una importación: sus filas dejan de contar en registros e informes (siguen guardadas y auditadas). */

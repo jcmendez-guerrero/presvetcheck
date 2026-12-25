@@ -15,7 +15,7 @@ export { TextoReconocido };
 import { Boton, Campo, Cargando, Etiqueta, Info, Mensaje, Tarjeta } from '../componentes/ui';
 import { AYUDA } from '../lib/ayudas';
 import { useBusquedaMedicamentos } from '../lib/busqueda';
-import { dniNieValido } from '@mmx/domain';
+import { documentoValido } from '@mmx/domain';
 import { editar, type DatosVeterinario } from '../lib/ficha-veterinario';
 import { CampoDeVeterinario, FichaVeterinario } from '../componentes/ficha-veterinario';
 import { AvisosContacto } from '../componentes/avisos-contacto';
@@ -804,7 +804,7 @@ export function DatosRegistro({
           onChange={(e) => set((x) => ({ ...x, titular: { ...x.titular, direccion: txt(e.target.value) } }))}
         />
         <Campo
-          etiqueta="DNI / NIE del titular (opcional)"
+          etiqueta="DNI, NIE u otro documento del titular (opcional)"
           dudoso={dud('receta.titularDni')}
           info={AYUDA.titularDni}
           autoComplete="off"
@@ -813,9 +813,13 @@ export function DatosRegistro({
             set((x) => ({ ...x, titular: { ...x.titular, dni: txt(e.target.value.toUpperCase()) } }))
           }
           ayuda={
-            r.titular?.dni && !dniNieValido(r.titular.dni)
-              ? 'El DNI/NIE no es correcto: revisa la letra'
-              : undefined
+            !r.titular?.dni || documentoValido(r.titular.dni)
+              ? undefined
+              : r.titular.dni.startsWith('****')
+                ? 'Oculto porque la receta ya se ha dispensado. Para cambiarlo, escribe el documento entero.'
+                : documentoValido(r.titular.dni, 'OTRO')
+                  ? 'No es un DNI ni un NIE: se guarda como pasaporte u otro documento.'
+                  : 'El documento no es correcto: si es un DNI o un NIE, revisa la letra'
           }
         />
         <Campo

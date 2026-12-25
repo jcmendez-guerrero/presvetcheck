@@ -122,9 +122,9 @@ export async function api<T = unknown>(
   return datos as T;
 }
 
-/** Descarga un fichero de la API (exportaciones). */
-export async function descargar(url: string, nombre: string) {
-  const blob = await api<Blob>('GET', url);
+/** Descarga un fichero de la API (exportaciones). Con `cuerpo`, lo pide por POST. */
+export async function descargar(url: string, nombre: string, cuerpo?: unknown) {
+  const blob = await api<Blob>(cuerpo === undefined ? 'GET' : 'POST', url, cuerpo);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = nombre;
