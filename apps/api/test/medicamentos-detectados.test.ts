@@ -538,6 +538,17 @@ describe('el propietario no quiere uno de los recetados', () => {
     expect((await nombres())[0]).toEqual([u, 'Empleada de prueba']);
   });
 
+  it('un medicamento no querido y otro cerrado sin el resto (specs/033) cierran la receta', async () => {
+    const id = await crearReceta(E.app, 'demo-dos-medicamentos');
+    await confirmar(E.app, id, (r) => {
+      const c = dos([true, true])(r);
+      return { ...c, lineas: c.lineas!.map((l) => ({ ...l, cantidadEnvases: 2 })) };
+    });
+    await noQuerida(id, 2);
+    await entregada(id, 1, { cerrarResto: true });
+    expect(await estados(id)).toEqual(['DISPENSADA', 'DISPENSADA', 'NO_QUERIDA']);
+  });
+
   it('repetir la petición no añade eventos, y el evento no lleva datos personales', async () => {
     const id = await nueva([true, true], {
       titular: { nombre: 'TUTOR-SECRETO', telefono: '699111222', direccion: null, dni: null },

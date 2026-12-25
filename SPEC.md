@@ -306,6 +306,10 @@ Salida: `DISPENSAR | DISPENSAR_CON_AVISO | SUSTITUIR | PEDIR | NO_CONFORME`, con
 
 <!-- editorconfig-checker-enable -->
 
+**Elección de la presentación (specs/033).** En los pasos 2 y 3 la app propone una presentación y la persona puede elegir otra del mismo medicamento que cumpla la regla 4.3.1, aunque quede la prescrita: por ejemplo, 3 envases de 14 comprimidos en lugar de 1 de 140. En vivo debe tener existencias no caducadas, y el lote recomendado es el suyo.
+
+En una entrega pasada (modo formación o alta manual) no se miran las existencias de hoy. La API comprueba la elección; en alta manual, lo que incumple la regla se registra con aviso.
+
 #### 4.3.1 Regla de formato y concentración (D-09, resuelta)
 
 Criterio de JC: se puede dispensar otra presentación **siempre que la concentración por unidad sea igual o menor y la cantidad total de principio activo nunca sea mayor** que la prescrita. Ejemplo: prescrito amoxicilina 500 mg × 10 comprimidos (5.000 mg) → válido 2 cajas de 250 mg × 10 (5.000 mg) o 1 caja de 250 mg × 10 (2.500 mg); **no** válido 1 caja de 1.000 mg.
@@ -316,6 +320,7 @@ Condiciones (todas, calculadas en `packages/domain` con los datos normalizados d
 2. Misma **forma farmacéutica** y misma **vía de administración**; autorizado para la **especie** de la receta.
 3. **Concentración por unidad ≤ prescrita** para cada principio activo (mg/comprimido, mg/ml, %…). Mayor → descartado (`CONCENTRACION_SUPERIOR`).
 4. **Cantidad total de principio activo dispensada ≤ prescrita** (`unidades_por_envase × concentración × nº envases`). Superior → descartado (`CANTIDAD_SUPERIOR`). La app propone el número de envases que más se acerca sin pasarse.
+  El máximo **suma las entregas vigentes de todos los tamaños**: con 1 envase de 140 recetado y 3 de 14 entregados, caben 7 más de 14 y ninguno de 140. Si la receta indica menos unidades que las de sus envases, para otro tamaño cuentan esas unidades.
 5. Si la concentración es **menor**, la dosis prescrita debe poder alcanzarse con unidades enteras (500 → 2 × 250 sí; 500 → 200 no): si no es múltiplo exacto → AVISO "La dosis no se puede ajustar con comprimidos enteros" y confirmación expresa. Para formas líquidas o semisólidas se calcula el volumen equivalente.
 6. Cantidades no normalizables → no se propone automáticamente.
 
@@ -335,6 +340,7 @@ La receta en conjunto se resume como el peor estado de sus líneas, pero **cada 
 - Las recetas a la espera de pedido, también las que aún no han entregado nada, se listan en Pendientes (specs/024). El pedido queda vinculado a su línea, no se duplica y se cierra al completarla; «Ya no se espera» lo cancela.
 - **Medicamento que el propietario no quiere** (specs/032): sigue constando como recetado y no entregado. La receta queda `DISPENSADA` cuando hay alguna entrega vigente y cada línea está entregada, no querida o quitada en la revisión. Una línea no querida sigue contando para el plazo de validez.
 - Resguardo imprimible para el tutor: nº de receta, medicamentos pendientes, fecha y teléfono de la farmacia.
+- Un medicamento queda entregado cuando ya no cabe ningún envase más del tamaño entregado. Si cabe, la persona puede indicar que **el cliente no quiere el resto**: queda entregado, sin afectar a los demás de la receta, y la auditoría guarda cuántos envases no se entregaron. Anular esa entrega lo vuelve a abrir (specs/033).
 - Flag `ALLOW_PARTIAL_DISPENSATION` (por defecto `true`).
 
 ### 4.4 Sustitución
@@ -359,6 +365,8 @@ Calculada en `packages/domain` sobre los datos normalizados de la caché:
 6. **Autorizado para la misma indicación.** La indicación de la receta es texto libre; se compara con las indicaciones del candidato para esa especie (similitud de texto + sinónimos). El resultado es `COINCIDE | PROBABLE | NO_COINCIDE`; `PROBABLE` exige confirmación expresa del garante en la autorización.
 7. **Especies productoras de alimentos:** tiempo de espera del candidato ≤ el del prescrito para cada tejido y especie.
 8. Candidato en estado **autorizado** y **comercializado**.
+
+**Tamaño (specs/033).** El envase del sustituto puede ser igual o menor que el prescrito. La cantidad total de principio activo entregada, sumando todos los laboratorios y tamaños, nunca supera la prescrita: 1 envase de 140 comprimidos admite otro de 140 de otro laboratorio, o menores del mismo, de otro o combinados. Si la cantidad del envase no se puede calcular, no se propone automáticamente.
 
 Orden de propuesta: con stock disponible primero; después caducidad FEFO más lejana; después menor precio de coste conocido.
 

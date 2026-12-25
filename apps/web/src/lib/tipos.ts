@@ -1,4 +1,4 @@
-import type { EstadoLinea } from '@mmx/shared';
+import type { CodigoEquivalencia, EstadoLinea } from '@mmx/shared';
 import type { Motivo } from './textos';
 
 export interface Lote {
@@ -26,6 +26,23 @@ export interface Sustituto {
   equivalencia: { indicacion: string };
   psum?: boolean | null;
 }
+/** Tamaño del mismo medicamento que se puede entregar, o el motivo por el que no (specs/033). */
+export interface PresentacionElegible {
+  cn: string;
+  nombre: string;
+  contenido: string | null;
+  tipo: 'MISMA_PRESENTACION' | 'CAMBIO_FORMATO' | 'CAMBIO_CONCENTRACION';
+  /** Envases que aún caben sin superar lo recetado. */
+  restantes: number;
+  /** `null` en una entrega pasada: no cuentan las existencias de hoy. */
+  disponible: number | null;
+  motivos: CodigoEquivalencia[];
+  avisos: string[];
+  nota: string | null;
+  lotes: Fefo | null;
+  admiteFraccion: boolean;
+  porDefecto: boolean;
+}
 export interface Evidencias {
   forzable: boolean;
   forzado: boolean;
@@ -40,6 +57,7 @@ export interface Evidencias {
     lotes: Fefo;
     formato: { tipo: string; avisos: string[] };
   };
+  presentaciones?: PresentacionElegible[];
   sustitutos: Sustituto[];
   descartados: { cn: string; nombre: string; motivos: string[] }[];
   sustitucionBloqueada: string[];
