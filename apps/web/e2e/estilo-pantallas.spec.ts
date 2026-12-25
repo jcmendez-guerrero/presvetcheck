@@ -125,7 +125,7 @@ test.describe('a 1280 px', () => {
     await page.route('**/evaluar', async (r) => {
       const respuesta = await r.fetch();
       const ev = await respuesta.json();
-      ev.lineas[0].resultado.evidencias.lotes.recomendado.ubicacion = 'B-12';
+      ev.lineas[0].resultado.evidencias.presentaciones[0].lotes.recomendado.ubicacion = 'B-12';
       await r.fulfill({ response: respuesta, json: ev });
     });
     await accion.click();

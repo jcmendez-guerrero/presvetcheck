@@ -2431,6 +2431,10 @@
                         ],
                         "nullable": true
                       },
+                      "cerrarResto": {
+                        "default": false,
+                        "type": "boolean"
+                      },
                       "dniRetira": {
                         "default": null,
                         "type": "string",
