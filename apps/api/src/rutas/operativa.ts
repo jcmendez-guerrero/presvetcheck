@@ -139,7 +139,12 @@ export async function rutasOperativa(app: App, d: AppDeps) {
         summary: 'Inicia la sustitución con un sustituto propuesto',
         body: SustitucionCrearDto,
         response: { 201: SustitucionRespuesta },
-        'x-errores': ['CONFLICTO', 'PROCEDIMIENTO_NO_APROBADO', 'FECHA_ORIGINAL_INVALIDA'],
+        'x-errores': [
+          'CONFLICTO',
+          'PROCEDIMIENTO_NO_APROBADO',
+          'FECHA_ORIGINAL_INVALIDA',
+          'MEDICAMENTO_NO_DISPENSABLE',
+        ],
       },
     },
     async (req, reply) =>

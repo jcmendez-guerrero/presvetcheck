@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, ne, notInArray, or, sql } from 'drizzle-orm';
 import {
   appendAudit,
   cimavetPresentacion,
@@ -16,7 +16,7 @@ import { DomainError, type DiscrepanciaDto, type EquivalenciaIndicacion } from '
 import { ahoraDe, type AppDeps } from '../deps';
 import type { ContextoPeticion } from './recetas';
 import { ConciliacionService } from './conciliacion';
-import { cancelarPedidos, entregadoPorLinea, loQueFalta } from './pedidos';
+import { NO_DISPENSABLES, cancelarPedidos, entregadoPorLinea, loQueFalta } from './pedidos';
 import { ContactosApp } from './contactos';
 
 const DIA = 24 * 3600 * 1000;
@@ -31,10 +31,20 @@ const pedidoEn = (...estados: (typeof pedidoPendiente.$inferSelect.estado)[]) =>
  */
 const lineaEnEspera = and(
   ne(receta.origen, 'manual'),
-  ne(recetaLinea.estado, 'DISPENSADA'),
+  notInArray(recetaLinea.estado, ['DISPENSADA', ...NO_DISPENSABLES]),
   isNull(recetaLinea.esperaDescartadaAt),
   sql`(${recetaLinea.esperaDesde} is not null or ${recetaLinea.estado} = 'PENDIENTE_ENTREGA'
     or ${pedidoEn('pendiente', 'recibido')})`,
+);
+
+/** Sustituciones que esperan algún paso. Aprobar la de un medicamento que ya no se va a entregar no hace falta (specs/032). */
+const sustitucionEnCurso = or(
+  inArray(sustitucion.estado, ['DISPENSADA', 'RECETA_APARTADA']),
+  and(
+    eq(sustitucion.estado, 'PENDIENTE_AUTORIZACION_PREVIA'),
+    sql`not exists (select 1 from ${recetaLinea}
+      where ${recetaLinea.id} = ${sustitucion.recetaLineaId} and ${inArray(recetaLinea.estado, NO_DISPENSABLES)})`,
+  ),
 );
 
 const diaMadrid = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' });
@@ -68,7 +78,7 @@ export class PendientesService {
     const sust = await this.d.db
       .select()
       .from(sustitucion)
-      .where(inArray(sustitucion.estado, ['PENDIENTE_AUTORIZACION_PREVIA', 'DISPENSADA', 'RECETA_APARTADA']))
+      .where(sustitucionEnCurso)
       .orderBy(sustitucion.createdAt);
     const discrepancias = await this.d.db
       .select()
@@ -249,12 +259,7 @@ export class PendientesService {
     const contar = async (q: Promise<unknown[]>) => (await q).length;
     return {
       sustitucionesPendientes: await contar(
-        this.d.db
-          .select({ id: sustitucion.id })
-          .from(sustitucion)
-          .where(
-            inArray(sustitucion.estado, ['PENDIENTE_AUTORIZACION_PREVIA', 'DISPENSADA', 'RECETA_APARTADA']),
-          ),
+        this.d.db.select({ id: sustitucion.id }).from(sustitucion).where(sustitucionEnCurso),
       ),
       recetasNoConformes: await contar(
         this.d.db.select({ id: receta.id }).from(receta).where(eq(receta.estado, 'NO_CONFORME')),

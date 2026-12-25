@@ -141,6 +141,8 @@ export const EvaluacionRespuesta = z.object({
       lineaId: IdPublico.nullish(),
       /** Nulo si la línea aún no se ha guardado. Las evaluaciones anteriores a specs/024 no lo llevan. */
       estado: EstadoLinea.nullish(),
+      /** Quién marcó que el propietario no la quiere (specs/032). Las evaluaciones anteriores no lo llevan. */
+      noQuerida: z.object({ por: Autor, porNombre: Autor, at: FechaHora }).nullish(),
       resultado: z.object({
         decision: Decision,
         motivos: z.array(IncidenciaDto),
@@ -195,6 +197,8 @@ export const RecetaDetalle = z.object({
   extraccion: z
     .object({ ocrTexto: z.string().meta({ personal: 'titular' }).nullable(), modelo: TextoPublico })
     .nullable(),
+  /** Líneas detectadas al leer la imagen, antes de corregir nada (specs/032). */
+  extraido: z.object({ lineas: z.array(z.object({ orden: z.number() })) }).nullable(),
   dudosos: z.array(TextoPublico),
   confirmacion: RecetaConfirmada.nullable(),
   correcciones: z.array(
@@ -203,6 +207,7 @@ export const RecetaDetalle = z.object({
       extraido: ValorCorregido,
       corregido: ValorCorregido,
       por: Autor,
+      porNombre: Autor,
       at: FechaHora,
     }),
   ),
@@ -217,6 +222,8 @@ export const RecetaDetalle = z.object({
       cantidadEnvases: z.number().nullable(),
       decision: Decision.nullable(),
       estado: EstadoLinea,
+      /** Si tiene alguna entrega vigente, aunque sea en parte (specs/032). */
+      entregada: z.boolean(),
     }),
   ),
 });
@@ -250,5 +257,11 @@ export const ValidezRespuesta = z.object({
 });
 
 export const ComprobacionRespuesta = z.object({ incidencias: z.array(IncidenciaDto) });
+
+export const NoQueridaRespuesta = z.object({
+  estadoLinea: EstadoLinea,
+  estadoReceta: EstadoReceta,
+  pedidosCancelados: z.number(),
+});
 
 export const SustitucionManualRespuesta = z.object({ ok: z.literal(true), sustitucionId: IdPublico });

@@ -18,7 +18,8 @@ afterAll(async () => {
 describe('respuestas descritas', () => {
   it('la receta no lleva la lectura en bruto de la imagen, solo su texto y el modelo', async () => {
     const { json } = await api(E.app, 'dev-empleado', 'GET', `/api/recetas/${id}`);
-    expect(json).not.toHaveProperty('extraido');
+    // La pantalla solo necesita saber cuántos medicamentos se detectaron (specs/032).
+    expect(json.extraido).toEqual({ lineas: [{ orden: 1 }] });
     expect(Object.keys(json.extraccion).sort()).toEqual(['modelo', 'ocrTexto']);
   });
 

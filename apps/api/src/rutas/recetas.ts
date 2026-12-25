@@ -4,6 +4,7 @@ import {
   ConfirmacionGuardada,
   DomainError,
   EvaluacionRespuesta,
+  NoQueridaRespuesta,
   PaginasAdjuntadas,
   PeticionAltaManual,
   PeticionSobreescribirSustitucion,
@@ -151,6 +152,9 @@ export async function rutasRecetas(app: App, d: AppDeps) {
         response: { 200: ConfirmacionGuardada },
         'x-errores': [
           'CONFLICTO',
+          'MEDICAMENTOS_SIN_CONFIRMAR',
+          'RECETA_SIN_MEDICAMENTOS',
+          'MEDICAMENTO_YA_ENTREGADO',
           'MEDICAMENTO_NO_SELECCIONADO',
           'ESPECIE_NO_SELECCIONADA',
           'FECHA_ORIGINAL_INVALIDA',
@@ -261,9 +265,25 @@ export async function rutasRecetas(app: App, d: AppDeps) {
         params: z.object({ id: z.string().uuid(), orden: z.coerce.number().int().positive() }),
         body: PeticionSobreescribirSustitucion,
         response: { 200: SustitucionManualRespuesta },
-        'x-errores': ['SUSTITUCION_BLOQUEO_DURO'],
+        'x-errores': ['SUSTITUCION_BLOQUEO_DURO', 'MEDICAMENTO_NO_DISPENSABLE'],
       },
     },
     async (req) => svc.sustituirManual(req.params.id, req.params.orden, req.body, ctx(req)),
+  );
+
+  app.put(
+    '/api/recetas/:id/lineas/:orden/no-querida',
+    {
+      preHandler: pre,
+      schema: {
+        tags: ['recetas'],
+        summary: 'Marca que el propietario no quiere un medicamento recetado, o lo deshace (specs/032)',
+        params: z.object({ id: z.string().uuid(), orden: z.coerce.number().int().positive() }),
+        body: z.object({ noQuerida: z.boolean() }),
+        response: { 200: NoQueridaRespuesta },
+        'x-errores': ['CONFLICTO', 'MEDICAMENTO_YA_ENTREGADO', 'MEDICAMENTO_NO_DISPENSABLE'],
+      },
+    },
+    async (req) => svc.marcarNoQuerida(req.params.id, req.params.orden, req.body.noQuerida, ctx(req)),
   );
 }

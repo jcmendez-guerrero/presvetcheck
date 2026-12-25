@@ -507,6 +507,31 @@
                       "additionalProperties": false,
                       "nullable": true
                     },
+                    "extraido": {
+                      "type": "object",
+                      "properties": {
+                        "lineas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "orden": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "orden"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "lineas"
+                      ],
+                      "additionalProperties": false,
+                      "nullable": true
+                    },
                     "dudosos": {
                       "type": "array",
                       "items": {
@@ -950,6 +975,11 @@
                                 "type": "string",
                                 "pattern": "^\\d{6}$",
                                 "nullable": true
+                              },
+                              "enReceta": {
+                                "default": null,
+                                "type": "boolean",
+                                "nullable": true
                               }
                             },
                             "required": [
@@ -959,7 +989,8 @@
                               "posologia",
                               "declaracionAntimicrobiano",
                               "nregistro",
-                              "cn"
+                              "cn",
+                              "enReceta"
                             ],
                             "additionalProperties": false
                           }
@@ -1071,6 +1102,10 @@
                             ]
                           },
                           "por": {
+                            "type": "string",
+                            "x-personal": "profesional"
+                          },
+                          "porNombre": {
                             "type": "string",
                             "x-personal": "profesional"
                           },
@@ -1279,8 +1314,33 @@
                                   "DISPENSADA",
                                   "PENDIENTE_ENTREGA",
                                   "NO_CONFORME",
-                                  "PEDIDA"
+                                  "PEDIDA",
+                                  "NO_EN_RECETA",
+                                  "NO_QUERIDA"
                                 ],
+                                "nullable": true
+                              },
+                              "noQuerida": {
+                                "type": "object",
+                                "properties": {
+                                  "por": {
+                                    "type": "string",
+                                    "x-personal": "profesional"
+                                  },
+                                  "porNombre": {
+                                    "type": "string",
+                                    "x-personal": "profesional"
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                                  }
+                                },
+                                "required": [
+                                  "at"
+                                ],
+                                "additionalProperties": false,
                                 "nullable": true
                               },
                               "resultado": {
@@ -3598,8 +3658,13 @@
                               "DISPENSADA",
                               "PENDIENTE_ENTREGA",
                               "NO_CONFORME",
-                              "PEDIDA"
+                              "PEDIDA",
+                              "NO_EN_RECETA",
+                              "NO_QUERIDA"
                             ]
+                          },
+                          "entregada": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -3609,7 +3674,8 @@
                           "cnPrescrito",
                           "cantidadEnvases",
                           "decision",
-                          "estado"
+                          "estado",
+                          "entregada"
                         ],
                         "additionalProperties": false
                       }
@@ -3627,6 +3693,7 @@
                     "reglaVersion",
                     "imagenes",
                     "extraccion",
+                    "extraido",
                     "dudosos",
                     "confirmacion",
                     "correcciones",
@@ -4260,6 +4327,11 @@
                           "type": "string",
                           "pattern": "^\\d{6}$",
                           "nullable": true
+                        },
+                        "enReceta": {
+                          "default": null,
+                          "type": "boolean",
+                          "nullable": true
                         }
                       },
                       "required": [
@@ -4312,6 +4384,9 @@
         ],
         "x-errores": [
           "CONFLICTO",
+          "MEDICAMENTOS_SIN_CONFIRMAR",
+          "RECETA_SIN_MEDICAMENTOS",
+          "MEDICAMENTO_YA_ENTREGADO",
           "MEDICAMENTO_NO_SELECCIONADO",
           "ESPECIE_NO_SELECCIONADA",
           "FECHA_ORIGINAL_INVALIDA"
@@ -4364,7 +4439,7 @@
             "$ref": "#/components/responses/NoEncontrado"
           },
           "409": {
-            "description": "Códigos: `CONFLICTO`",
+            "description": "Códigos: `CONFLICTO`, `MEDICAMENTO_YA_ENTREGADO`",
             "content": {
               "application/json": {
                 "schema": {
@@ -4374,7 +4449,7 @@
             }
           },
           "422": {
-            "description": "Códigos: `MEDICAMENTO_NO_SELECCIONADO`, `ESPECIE_NO_SELECCIONADA`, `FECHA_ORIGINAL_INVALIDA`",
+            "description": "Códigos: `MEDICAMENTOS_SIN_CONFIRMAR`, `RECETA_SIN_MEDICAMENTOS`, `MEDICAMENTO_NO_SELECCIONADO`, `ESPECIE_NO_SELECCIONADA`, `FECHA_ORIGINAL_INVALIDA`",
             "content": {
               "application/json": {
                 "schema": {
@@ -4820,6 +4895,11 @@
                           "default": null,
                           "type": "string",
                           "pattern": "^\\d{6}$",
+                          "nullable": true
+                        },
+                        "enReceta": {
+                          "default": null,
+                          "type": "boolean",
                           "nullable": true
                         }
                       },
@@ -5421,6 +5501,11 @@
                           "default": null,
                           "type": "string",
                           "pattern": "^\\d{6}$",
+                          "nullable": true
+                        },
+                        "enReceta": {
+                          "default": null,
+                          "type": "boolean",
                           "nullable": true
                         }
                       },
@@ -6115,8 +6200,33 @@
                               "DISPENSADA",
                               "PENDIENTE_ENTREGA",
                               "NO_CONFORME",
-                              "PEDIDA"
+                              "PEDIDA",
+                              "NO_EN_RECETA",
+                              "NO_QUERIDA"
                             ],
+                            "nullable": true
+                          },
+                          "noQuerida": {
+                            "type": "object",
+                            "properties": {
+                              "por": {
+                                "type": "string",
+                                "x-personal": "profesional"
+                              },
+                              "porNombre": {
+                                "type": "string",
+                                "x-personal": "profesional"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                              }
+                            },
+                            "required": [
+                              "at"
+                            ],
+                            "additionalProperties": false,
                             "nullable": true
                           },
                           "resultado": {
@@ -8481,7 +8591,8 @@
           }
         ],
         "x-errores": [
-          "SUSTITUCION_BLOQUEO_DURO"
+          "SUSTITUCION_BLOQUEO_DURO",
+          "MEDICAMENTO_NO_DISPENSABLE"
         ],
         "x-roles": [
           "empleado",
@@ -8526,8 +8637,149 @@
           "404": {
             "$ref": "#/components/responses/NoEncontrado"
           },
+          "409": {
+            "description": "Códigos: `MEDICAMENTO_NO_DISPENSABLE`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Códigos: `SUSTITUCION_BLOQUEO_DURO`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/OtroError"
+          }
+        }
+      }
+    },
+    "/api/recetas/{id}/lineas/{orden}/no-querida": {
+      "put": {
+        "operationId": "putRecetasIdLineasOrdenNoQuerida",
+        "summary": "Marca que el propietario no quiere un medicamento recetado, o lo deshace (specs/032)",
+        "tags": [
+          "recetas"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "noQuerida": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "noQuerida"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": true,
+              "maximum": 9007199254740991,
+              "minimum": 0
+            },
+            "in": "path",
+            "name": "orden",
+            "required": true
+          }
+        ],
+        "x-errores": [
+          "CONFLICTO",
+          "MEDICAMENTO_YA_ENTREGADO",
+          "MEDICAMENTO_NO_DISPENSABLE"
+        ],
+        "x-roles": [
+          "empleado",
+          "veterinaria_responsable"
+        ],
+        "responses": {
+          "200": {
+            "description": "Correcto.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estadoLinea": {
+                      "type": "string",
+                      "enum": [
+                        "PENDIENTE",
+                        "DISPENSADA",
+                        "PENDIENTE_ENTREGA",
+                        "NO_CONFORME",
+                        "PEDIDA",
+                        "NO_EN_RECETA",
+                        "NO_QUERIDA"
+                      ]
+                    },
+                    "estadoReceta": {
+                      "type": "string",
+                      "enum": [
+                        "BORRADOR",
+                        "EXTRAIDA",
+                        "CONFIRMADA",
+                        "EVALUADA",
+                        "DISPENSADA_PARCIAL",
+                        "DISPENSADA",
+                        "NO_CONFORME"
+                      ]
+                    },
+                    "pedidosCancelados": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "estadoLinea",
+                    "estadoReceta",
+                    "pedidosCancelados"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Validacion"
+          },
+          "401": {
+            "$ref": "#/components/responses/SinIdentificar"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoEncontrado"
+          },
+          "409": {
+            "description": "Códigos: `CONFLICTO`, `MEDICAMENTO_YA_ENTREGADO`, `MEDICAMENTO_NO_DISPENSABLE`",
             "content": {
               "application/json": {
                 "schema": {
@@ -11565,7 +11817,8 @@
         "x-errores": [
           "CONFLICTO",
           "PROCEDIMIENTO_NO_APROBADO",
-          "FECHA_ORIGINAL_INVALIDA"
+          "FECHA_ORIGINAL_INVALIDA",
+          "MEDICAMENTO_NO_DISPENSABLE"
         ],
         "x-roles": [
           "empleado",
@@ -12218,7 +12471,7 @@
             "$ref": "#/components/responses/SinPermiso"
           },
           "409": {
-            "description": "Códigos: `CONFLICTO`",
+            "description": "Códigos: `CONFLICTO`, `MEDICAMENTO_NO_DISPENSABLE`",
             "content": {
               "application/json": {
                 "schema": {

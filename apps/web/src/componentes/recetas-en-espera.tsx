@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { normalizeText } from '@mmx/shared';
-import { ApiError, post } from '../lib/api';
+import { ApiError, post, put } from '../lib/api';
 import { CN, fecha } from '../lib/textos';
 import { Boton, Campo, Mensaje, Tarjeta } from './ui';
 
@@ -44,11 +44,17 @@ export function RecetasEnEspera({ recetas }: { recetas: RecetaEnEspera[] }) {
   const visibles = filtro.trim() ? filtrarEnEspera(recetas, filtro) : recetas;
 
   const dejarDeEsperar = async (r: RecetaEnEspera, l: RecetaEnEspera['lineas'][number]) => {
-    if (!window.confirm(`¿Dejar de esperar ${l.nombre}? Se quitará de esta lista y se cancelará su pedido.`))
-      return;
+    // Con la receta ya usada, dejar de esperar es renunciar: se cierra en vez de quedar a medias (specs/032).
+    const renuncia = r.entregadaEnParte;
+    const aviso = renuncia
+      ? `¿El propietario no quiere ${l.nombre}? La receta ya se ha usado: no servirá para recogerlo más adelante. ` +
+        'Se cancelará su pedido y, si es lo último que falta, la receta se cerrará y no se podrá deshacer.'
+      : `¿Dejar de esperar ${l.nombre}? Se quitará de esta lista y se cancelará su pedido.`;
+    if (!window.confirm(aviso)) return;
     setError(null);
     try {
-      await post(`/api/recetas/${r.recetaId}/lineas/${l.orden}/dejar-de-esperar`);
+      const linea = `/api/recetas/${r.recetaId}/lineas/${l.orden}`;
+      await (renuncia ? put(`${linea}/no-querida`, { noQuerida: true }) : post(`${linea}/dejar-de-esperar`));
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Error');
     }
@@ -102,10 +108,10 @@ export function RecetasEnEspera({ recetas }: { recetas: RecetaEnEspera[] }) {
                   </span>
                   <Boton
                     variante="texto"
-                    aria-label={`Ya no se espera ${l.nombre}`}
+                    aria-label={`${r.entregadaEnParte ? 'El propietario no quiere' : 'Ya no se espera'} ${l.nombre}`}
                     onClick={() => void dejarDeEsperar(r, l)}
                   >
-                    Ya no se espera
+                    {r.entregadaEnParte ? 'El propietario no lo quiere' : 'Ya no se espera'}
                   </Boton>
                 </li>
               ))}

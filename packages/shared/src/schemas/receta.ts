@@ -51,8 +51,25 @@ export const RecetaLineaConfirmada = z.object({
     .meta({ personal: false })
     .nullable()
     .default(null),
+  /** La persona confirma que el medicamento detectado está en la receta o que se leyó por error (specs/032). */
+  enReceta: z.boolean().nullable().default(null),
 });
 export type RecetaLineaConfirmada = z.output<typeof RecetaLineaConfirmada>;
+
+/** Los medicamentos que cuentan: todos menos los que la persona ha quitado. */
+export const lineasRecetadas = <T extends { enReceta?: boolean | null | undefined }>(lineas: T[]): T[] =>
+  lineas.filter((l) => l.enReceta !== false);
+
+/** Órdenes detectados que aún no tienen respuesta. Con uno o ninguno no se pregunta. */
+export const lineasSinRespuesta = (
+  detectadas: { orden: number }[],
+  lineas: { orden: number; enReceta?: boolean | null | undefined }[],
+): number[] =>
+  detectadas.length > 1
+    ? detectadas
+        .map((d) => d.orden)
+        .filter((orden) => (lineas.find((l) => l.orden === orden)?.enReceta ?? null) === null)
+    : [];
 
 /** Documento de identidad: `OTRO` es un pasaporte o un documento de otro país. */
 export const TipoDocumento = z.enum(['DNI', 'NIE', 'OTRO']);
