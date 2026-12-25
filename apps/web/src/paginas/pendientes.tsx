@@ -193,7 +193,7 @@ export function PaginaPendientes() {
               <Link
                 to="/recetas/$id/registro"
                 params={{ id: r.id }}
-                className="font-semibold text-marca underline"
+                className="inline-flex min-h-11 items-center font-semibold text-marca underline"
               >
                 Completar el registro
               </Link>

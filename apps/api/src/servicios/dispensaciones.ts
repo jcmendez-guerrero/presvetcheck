@@ -24,6 +24,7 @@ import {
   puedeDispensarSustitucion,
   transicionSustitucion,
   exigirMotivoLote,
+  esAvisoDeLaPropuesta,
   especieVentaSinReceta,
   planificarDispensacion,
   proponerLotes,
@@ -33,6 +34,7 @@ import {
   textoAnotacionDorso,
   textoResguardo,
   textoUnidadesDispensadas,
+  unidadesPendientesFraccion,
   validarUnidadesFraccion,
   validarEnvase,
   validarForzado,
@@ -57,6 +59,7 @@ import {
 import type { StockMovement } from '@mmx/siweb';
 import { ahoraDe, hoyDe, politica, type AppDeps } from '../deps';
 import { RecetasService, exigirAltaManual, fechaOriginalValida, type ContextoPeticion } from './recetas';
+import { entregadoPorLinea, prescritoDe, restantesSustituto } from './entregado';
 import { LIMITE_VERIFICACION_MS } from './medicamentos';
 import { estadoSustitucion } from './sustituciones';
 
@@ -90,6 +93,8 @@ export interface SolicitudConReceta {
   confirmaDosisNoAjustable: boolean;
   /** Dispensación fraccionada: unidades de dosificación de un único envase. */
   fraccion: { unidadesForma: number } | null;
+  /** El cliente no quiere el resto: la línea se cierra aunque no se entregue todo lo recetado (specs/033). */
+  cerrarResto: boolean;
   dniRetira: string | null;
   propietario: PropietarioDatos | null;
   pendientes: { lineas: number[]; contactoTutor: string | null } | null;
@@ -291,6 +296,8 @@ export class DispensacionesService {
 
   async dispensarConReceta(s: SolicitudConReceta, c: ContextoPeticion) {
     if (!s.envases.length) throw new DomainError('VALIDACION', 'Indica al menos un envase');
+    if (s.cerrarResto && s.fraccion)
+      throw new DomainError('VALIDACION', 'Una entrega en fracciones no cierra el medicamento');
     const manual = await this.prepararManual(s, c);
     // Entrega pasada (specs/017): alta manual o modo formación. Sin stock de hoy ni lote recomendado.
     const pasada =
@@ -306,6 +313,13 @@ export class DispensacionesService {
       }
     }
     const modoFormacion = s.modo === 'retrospectivo';
+    const [lineaDb] = await this.d.db
+      .select()
+      .from(recetaLinea)
+      .where(and(eq(recetaLinea.recetaId, s.recetaId), eq(recetaLinea.orden, s.lineaOrden)));
+    if (!lineaDb) throw new DomainError('NO_ENCONTRADO', 'Línea de receta no encontrada');
+    // Se lee antes de evaluar: si entretanto se entrega algo, el máximo calculado ya no vale y la transacción lo rechaza.
+    const { envases: ya, forma: yaForma } = await this.yaDispensado(this.d.db, lineaDb.id);
     // 1. Evaluación sin forzado para conocer los defectos de la línea; con forzado si procede.
     // Las dos evaluaciones comparten la espera máxima a CIMAVet.
     const limite = AbortSignal.timeout(LIMITE_VERIFICACION_MS);
@@ -342,53 +356,81 @@ export class DispensacionesService {
         forzables: r.evidencias.forzable ? codigos(linea.incidencias, 'BLOQUEANTE_FORMA') : [],
       });
     }
-    const [lineaDb] = await this.d.db
-      .select()
-      .from(recetaLinea)
-      .where(and(eq(recetaLinea.recetaId, s.recetaId), eq(recetaLinea.orden, s.lineaOrden)));
-    if (!lineaDb) throw new DomainError('NO_ENCONTRADO');
     const [rec] = await this.d.db.select().from(receta).where(eq(receta.id, s.recetaId));
     const conf = (await this.recetas.obtener(s.recetaId)).confirmacion!;
 
     // 2. Presentación permitida y tope de unidades según la decisión.
     let cnPermitido: string;
-    let max: number;
+    /** Envases que se admiten ahora y los que aún caben sin superar lo recetado (deciden si la línea queda completa). */
+    let admitidos: number;
+    let restantes: number;
     let loteRecomendado: string | null = null;
     let sust: typeof sustitucion.$inferSelect | null = null;
     let cambioFormato = false;
     let cambioConcentracion = false;
-    let nota: string | null = null;
+    let nota: string | null;
     const envasesPrescritos = lineaDb.cantidadEnvases ?? 1;
+    const ahoraEnvases = s.envases.reduce((a, e) => a + e.unidades, 0);
+    const presPrescrita = lineaDb.cnPrescrito
+      ? await this.recetas.med.presentacion(lineaDb.cnPrescrito)
+      : null;
+    const prescritoFormato = await prescritoDe(this.recetas.med, lineaDb);
+    const entregado =
+      (await entregadoPorLinea(this.d.db, this.d.cimavet, [lineaDb.id])).get(lineaDb.id) ?? [];
+    // Otra presentación que la propuesta: los avisos de la propuesta se cambian por los de la elegida.
+    let avisosLinea = r.motivos.filter((m) => m.severidad === 'AVISO').map((m) => m.code);
     // Entrega pasada: el stock de hoy no cuenta y la línea sale en DISPENSAR; si se entregó un sustituto ya
     // aprobado, se registra la sustitución (specs/017).
     const sustitucionPasada = pasada && !!s.sustitucionId;
-    if (r.decision === 'DISPENSAR' && !sustitucionPasada) {
-      cnPermitido = r.evidencias.cn as string;
-      max = envasesPrescritos;
-      loteRecomendado = r.evidencias.lotes?.recomendado?.lote ?? null;
-    } else if (r.decision === 'DISPENSAR_CON_AVISO' && !sustitucionPasada) {
-      const alt = r.evidencias.alternativaFormato!;
-      if (!s.confirmaCambioFormato)
+    if (r.decision !== 'SUSTITUIR' && !sustitucionPasada) {
+      // La persona elige entre la prescrita y los demás tamaños del mismo medicamento (specs/033).
+      const presentaciones = r.evidencias.presentaciones ?? [];
+      const elegida = presentaciones.find((p) => p.cn === s.cn);
+      const sePuede = (p: (typeof presentaciones)[number]) =>
+        manual || (!p.motivos.length && p.disponible !== 0);
+      if (!elegida || !sePuede(elegida))
+        throw new DomainError('VALIDACION', 'Esa presentación no se puede entregar en esta línea', {
+          cnPermitidos: presentaciones.filter(sePuede).map((p) => p.cn),
+          ...(elegida ? { motivos: elegida.motivos } : {}),
+        });
+      cambioFormato = elegida.tipo === 'CAMBIO_FORMATO';
+      cambioConcentracion = elegida.tipo === 'CAMBIO_CONCENTRACION';
+      const cambia = cambioFormato || cambioConcentracion;
+      // En alta manual el cambio ya pasó: consta como aviso para revisar, sin confirmaciones.
+      if (cambia && !manual && !s.confirmaCambioFormato)
         throw new DomainError('VALIDACION', 'Confirma el cambio de formato con el cliente', {
           requiere: 'confirmaCambioFormato',
         });
-      cambioFormato = alt.formato.tipo === 'CAMBIO_FORMATO';
-      cambioConcentracion = alt.formato.tipo === 'CAMBIO_CONCENTRACION';
-      if (cambioConcentracion && !s.notaEntregadaTutor)
+      if (cambioConcentracion && !manual && !s.notaEntregadaTutor)
         throw new DomainError('VALIDACION', 'Entrega la nota de administración al tutor', {
           requiere: 'notaEntregadaTutor',
         });
-      if (alt.formato.avisos.includes('DOSIS_NO_AJUSTABLE') && !s.confirmaDosisNoAjustable) {
+      if (elegida.avisos.includes('DOSIS_NO_AJUSTABLE') && !manual && !s.confirmaDosisNoAjustable) {
         throw new DomainError(
           'VALIDACION',
           'Confirma expresamente que la dosis no se ajusta con unidades enteras',
           { requiere: 'confirmaDosisNoAjustable' },
         );
       }
-      cnPermitido = alt.cn;
-      max = alt.formato.envasesPropuestos;
-      loteRecomendado = alt.lotes.recomendado?.lote ?? null;
-      nota = alt.nota;
+      if (cambia && elegida.disponible !== null && ahoraEnvases > elegida.disponible)
+        throw new DomainError('VALIDACION', `Solo hay ${elegida.disponible} envases disponibles`, {
+          disponible: elegida.disponible,
+        });
+      cnPermitido = elegida.cn;
+      restantes = elegida.restantes;
+      // Alta manual con una cantidad que no se puede comparar: consta el cambio, no un exceso que no se sabe.
+      admitidos =
+        elegida.motivos.length && !elegida.motivos.includes('CANTIDAD_SUPERIOR') ? Infinity : restantes;
+      loteRecomendado = elegida.lotes?.recomendado?.lote ?? null;
+      nota = elegida.nota;
+      if (elegida.cn !== r.evidencias.cn) {
+        const propuestos = (r.evidencias.alternativaFormato ?? r.evidencias).lotes;
+        avisosLinea = [
+          ...avisosLinea.filter((code) => !esAvisoDeLaPropuesta(code, propuestos)),
+          ...elegida.avisos,
+          ...(elegida.lotes?.avisos.map((a) => a.code) ?? []),
+        ];
+      }
     } else {
       if (!s.sustitucionId)
         throw new DomainError(
@@ -403,17 +445,29 @@ export class DispensacionesService {
       const st = estadoSustitucion(sust);
       if (!puedeDispensarSustitucion(st)) throw new DomainError('SUSTITUCION_REQUISITOS');
       cnPermitido = sust.cnPropuesto;
-      max = (sust.equivalencia as { envases?: number }).envases ?? envasesPrescritos;
+      restantes = await restantesSustituto(
+        this.recetas.med,
+        prescritoFormato,
+        entregado,
+        sust,
+        envasesPrescritos,
+      );
+      admitidos = restantes;
       // Entrega pasada: sin lote recomendado (no se consulta el almacén de hoy).
       if (!pasada) {
         const st2 = await this.d.stock.lotes(cnPermitido, null);
-        loteRecomendado =
-          proponerLotes({
-            lotes: st2.lotes,
-            unidades: 1,
-            hoy: hoyDe(this.d),
-            duracionDias: lineaDb.duracionDias,
-          }).recomendado?.lote ?? null;
+        const fefo = proponerLotes({
+          lotes: st2.lotes,
+          unidades: 1,
+          hoy: hoyDe(this.d),
+          duracionDias: lineaDb.duracionDias,
+        });
+        // Superar lo recetado es un bloqueo propio: solo se avisa aquí si cabe en la receta y no hay tantos.
+        if (ahoraEnvases <= restantes && ahoraEnvases > fefo.disponibleTotal)
+          throw new DomainError('VALIDACION', `Solo hay ${fefo.disponibleTotal} envases disponibles`, {
+            disponible: fefo.disponibleTotal,
+          });
+        loteRecomendado = fefo.recomendado?.lote ?? null;
       }
       nota = (sust.equivalencia as { nota?: string | null }).nota ?? null;
     }
@@ -428,9 +482,11 @@ export class DispensacionesService {
 
     // 2b. Dispensación fraccionada (guía §5.9): solo la presentación prescrita, autorizada para fraccionar,
     // en múltiplos de la fracción del laboratorio y sin superar las unidades prescritas pendientes.
-    const { envases: ya, forma: yaForma } = await this.yaDispensado(this.d.db, lineaDb.id);
+    // Con envases ya entregados, las unidades pendientes salen de la cantidad total; si no, de las recetadas.
+    const pendientesFraccion =
+      s.fraccion && prescritoFormato ? unidadesPendientesFraccion(prescritoFormato, entregado) : null;
     if (s.fraccion) {
-      if (r.decision !== 'DISPENSAR')
+      if (r.decision !== 'DISPENSAR' || s.cn !== r.evidencias.cn)
         throw new DomainError('FRACCION_NO_VALIDA', 'Solo se fracciona la presentación prescrita', {
           motivo: 'SOLO_PRESCRITA',
         });
@@ -446,7 +502,7 @@ export class DispensacionesService {
       const v = validarUnidadesFraccion(
         pres,
         s.fraccion.unidadesForma,
-        lineaDb.unidadesFormaPrescritas - yaForma,
+        pendientesFraccion ?? lineaDb.unidadesFormaPrescritas - yaForma,
       );
       if (!v.valida)
         throw new DomainError('FRACCION_NO_VALIDA', `Fracción no válida: ${v.motivo}`, {
@@ -470,7 +526,8 @@ export class DispensacionesService {
       loteRecomendado,
       motivo: s.motivoLoteDistinto,
       yaDispensadas: ya,
-      max,
+      // Las fracciones se limitan por unidades (2b); sin poder calcularlas, por envases.
+      max: !s.fraccion ? ya + admitidos : pendientesFraccion !== null ? ya + 1 : envasesPrescritos,
       psicotropo: med.psicotropo,
       linea: s.lineaOrden,
       ...(fechaRef ? { hoy: fechaRef } : {}),
@@ -495,6 +552,12 @@ export class DispensacionesService {
         escaneo.push(incidencia('LOTE_NO_RECIBIDO', politica(this.d), { linea: s.lineaOrden }));
     }
     const forzados = this.comprobarBloqueos(linea.incidencias, escaneo, s.forzado);
+    // Quedaba cantidad por entregar y aun así consta como entregada: se cerró porque el cliente no quiso el resto.
+    if (lineaDb.estado === 'DISPENSADA' && restantes > 0)
+      throw new DomainError(
+        'CONFLICTO',
+        'Este medicamento ya consta como entregado. Para entregar más, anula antes la última entrega.',
+      );
     if (s.propietario) validarPropietario('presencial', s.propietario);
     if (s.pendientes?.lineas.length) {
       const plan = planificarDispensacion(
@@ -520,25 +583,20 @@ export class DispensacionesService {
         ', ',
       );
     const ahora = ahoraDe(this.d);
-    const avisos = [
-      ...r.motivos.filter((m) => m.severidad === 'AVISO').map((m) => m.code),
-      ...escaneo.filter((i) => i.severidad === 'AVISO').map((i) => i.code),
-    ];
-    const prescrito =
-      r.decision === 'SUSTITUIR' || r.decision === 'DISPENSAR_CON_AVISO'
-        ? await this.recetas.med.presentacion(lineaDb.cnPrescrito ?? '')
-        : null;
+    const avisos = [...avisosLinea, ...escaneo.filter((i) => i.severidad === 'AVISO').map((i) => i.code)];
+    const prescrito = sust || cambioFormato || cambioConcentracion ? presPrescrita : null;
 
     const ids = await this.d.db.transaction(async (tx) => {
       // Bloquea la línea y comprueba que nadie ha dispensado de ella desde las validaciones (doble clic,
       // dos pestañas, reintento de red): si no, se superarían las unidades prescritas.
-      await tx
-        .select({ id: recetaLinea.id })
+      const [bloqueada] = await tx
+        .select({ estado: recetaLinea.estado })
         .from(recetaLinea)
         .where(eq(recetaLinea.id, lineaDb.id))
         .for('update');
       const ahoraYa = await this.yaDispensado(tx, lineaDb.id);
-      if (ahoraYa.envases !== ya || ahoraYa.forma !== yaForma)
+      const cerrada = bloqueada?.estado === 'DISPENSADA' && lineaDb.estado !== 'DISPENSADA';
+      if (cerrada || ahoraYa.envases !== ya || ahoraYa.forma !== yaForma)
         throw new DomainError('CONFLICTO', 'Se acaba de dispensar esta línea: vuelve a cargar la receta');
       const propietarioId = s.propietario ? await this.guardarPropietario(tx, s.propietario, c) : null;
       const out: string[] = [];
@@ -576,7 +634,7 @@ export class DispensacionesService {
             metodoCaptura: e.metodoCaptura,
             loteFefoRecomendado: loteRecomendado,
             motivoLoteDistinto: loteRecomendado && e.lote !== loteRecomendado ? s.motivoLoteDistinto : null,
-            esSustitucion: r.decision === 'SUSTITUIR',
+            esSustitucion: !!sust,
             cnPrescrito: lineaDb.cnPrescrito,
             nombrePrescrito: prescrito?.nombre ?? null,
             sustitucionId: sust?.id ?? null,
@@ -619,15 +677,16 @@ export class DispensacionesService {
             .onConflictDoNothing();
         }
       }
-      const total = ya + (s.fraccion ? 0 : s.envases.reduce((a, e) => a + e.unidades, 0));
-      const totalForma = yaForma + (s.fraccion?.unidadesForma ?? 0);
-      const completa =
-        s.fraccion || yaForma > 0
-          ? totalForma >= (lineaDb.unidadesFormaPrescritas ?? Infinity) || total >= max
-          : total >= max;
+      // Completa cuando ya no cabe nada más de lo que se entrega: por unidades en las fracciones, por envases en el resto.
+      const completa = s.fraccion
+        ? s.fraccion.unidadesForma >=
+            (pendientesFraccion ?? (lineaDb.unidadesFormaPrescritas ?? Infinity) - yaForma) ||
+          (pendientesFraccion === null && ya >= envasesPrescritos)
+        : ahoraEnvases >= restantes;
+      const cierraResto = s.cerrarResto && !completa;
       await tx
         .update(recetaLinea)
-        .set({ estado: completa ? 'DISPENSADA' : 'PENDIENTE_ENTREGA' })
+        .set({ estado: completa || cierraResto ? 'DISPENSADA' : 'PENDIENTE_ENTREGA' })
         .where(eq(recetaLinea.id, lineaDb.id));
       for (const orden of s.pendientes?.lineas ?? []) {
         if (orden === s.lineaOrden) continue;
@@ -681,9 +740,12 @@ export class DispensacionesService {
         despues: {
           dispensaciones: out,
           cn: cnPermitido,
+          ...(cnPermitido !== lineaDb.cnPrescrito ? { cnPrescrito: lineaDb.cnPrescrito } : {}),
           decision: r.decision,
           forzado: forzados,
           lotes: s.envases.map((e) => e.lote),
+          // Envases del tamaño entregado que el cliente no quiso.
+          ...(cierraResto ? { cerrarResto: true, restantes: restantes - ahoraEnvases } : {}),
         },
         ip: c.ip,
         userAgent: c.userAgent,
@@ -691,7 +753,7 @@ export class DispensacionesService {
       return out;
     });
 
-    const apartar = r.decision === 'SUSTITUIR' || forzados.length > 0 || cambioFormato || cambioConcentracion;
+    const apartar = !!sust || forzados.length > 0 || cambioFormato || cambioConcentracion;
     const pendientes = (s.pendientes?.lineas ?? []).filter((o) => o !== s.lineaOrden);
     return {
       dispensaciones: ids,
@@ -706,21 +768,19 @@ export class DispensacionesService {
       apartarReceta: apartar
         ? {
             // El garante no usa la app: revisa y firma sobre el papel y el reporte semanal.
-            motivo:
-              r.decision === 'SUSTITUIR'
-                ? 'Separar la receta para la firma del garante en la anotación del dorso; después registra la firma en Pendientes'
-                : forzados.length
-                  ? 'Receta con defecto forzado: sepárala para la revisión del garante (figura en el reporte semanal)'
-                  : 'Cambio de formato: separa la receta para la revisión del garante (figura en el reporte semanal)',
-            etiqueta:
-              r.decision === 'SUSTITUIR'
-                ? textoAnotacionDorso({
-                    nombre: pres.nombre,
-                    cn: cnPermitido,
-                    lote: s.envases.map((e) => e.lote).join(', '),
-                    fecha: fechaEs(hoyDe(this.d)),
-                  })
-                : null,
+            motivo: sust
+              ? 'Separar la receta para la firma del garante en la anotación del dorso; después registra la firma en Pendientes'
+              : forzados.length
+                ? 'Receta con defecto forzado: sepárala para la revisión del garante (figura en el reporte semanal)'
+                : 'Cambio de formato: separa la receta para la revisión del garante (figura en el reporte semanal)',
+            etiqueta: sust
+              ? textoAnotacionDorso({
+                  nombre: pres.nombre,
+                  cn: cnPermitido,
+                  lote: s.envases.map((e) => e.lote).join(', '),
+                  fecha: fechaEs(hoyDe(this.d)),
+                })
+              : null,
           }
         : null,
       notaAdministracion: nota,

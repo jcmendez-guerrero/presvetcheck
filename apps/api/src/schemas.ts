@@ -60,6 +60,8 @@ export const DispensacionConRecetaDto = z.object({
     .object({ unidadesForma: z.number().int().positive().max(10000) })
     .nullable()
     .default(null),
+  /** El cliente no quiere el resto: la línea queda entregada aunque no se cubra lo recetado (specs/033). */
+  cerrarResto: z.boolean().default(false),
   /** Psicótropos: DNI/NIE de quien retira el medicamento (identidad comprobada por el empleado). */
   dniRetira: z.string().trim().max(20).nullable().default(null),
   propietario: PropietarioDto.nullable().default(null),

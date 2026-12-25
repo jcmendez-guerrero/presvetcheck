@@ -404,6 +404,47 @@ describe('psicótropos (guía: identidad de quien retira)', () => {
   });
 });
 
+describe('psicótropos: un envase por receta, sea del tamaño que sea (specs/033)', () => {
+  it('con uno entregado no admite otro de otro tamaño', async () => {
+    // DOLETHAL (737 ESP): se receta el de 250 ml (570682); por cantidad cabrían dos de 100 ml (570681).
+    const cns = ['570681', '570682'];
+    for (const cn of cns) E.stock.datos[cn] = [{ lote: `PS-${cn}`, caducidad: '2027-04-30', disponible: 5 }];
+    const id = await crearReceta(E.app);
+    await confirmar(E.app, id, (r) => {
+      const b = recetaCorrecta(`R-PS-${Math.random().toString(36).slice(2, 7)}`)(r);
+      return {
+        ...b,
+        indicacion: 'Eutanasia',
+        lineas: b.lineas.map((l) => ({ ...l, cn: '570682', nregistro: '737 ESP', cantidadEnvases: 1 })),
+      };
+    });
+    const entregar = (cn: string) =>
+      dispensar('dev-empleado', {
+        recetaId: id,
+        cn,
+        confirmaCambioFormato: true,
+        dniRetira: '12345678Z',
+        envases: [
+          {
+            lote: `PS-${cn}`,
+            caducidad: '2027-04-30',
+            unidades: 1,
+            metodoCaptura: 'camara',
+            cnEscaneado: cn,
+          },
+        ],
+      });
+    expect((await entregar('570681')).status).toBe(201);
+    for (const cn of cns) {
+      const r = await entregar(cn);
+      expect(r.json.error).toMatchObject({
+        code: 'DISPENSACION_BLOQUEADA',
+        detalles: { codigos: ['PSICOTROPO_MAS_DE_UN_ENVASE'] },
+      });
+    }
+  });
+});
+
 describe('defectos de forma, corrección manual y forzado', () => {
   it('campo mal leído corregido a mano → reevaluación sin forzado y con traza extraído/corregido', async () => {
     const id = await crearReceta(E.app);
