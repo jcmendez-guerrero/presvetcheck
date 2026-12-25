@@ -165,7 +165,7 @@ Texto, campos y tablas de 14 px o más; rótulos y notas, de 12 px o más. Los i
 1. **Captura.** Foto (cámara de la PWA, varias páginas permitidas) o subida de PDF/JPEG/PNG/HEIC. Se normaliza a PNG por página, se corrige orientación, se calcula SHA‑256 y un _hash_ perceptual (pHash) para detectar resubidas.
 2. **Extracción** (sección 5.3). Devuelve cada campo con `valor`, `confianza (0–1)`, `evidencia` (texto OCR y región) y `fuente` (`ocr`, `llm`, `manual`).
 3. **Revisión humana obligatoria.** Pantalla dividida: imagen ampliable a la izquierda, campos a la derecha. Los campos con confianza < umbral (`EXTRACTION_CONFIDENCE_THRESHOLD`, por defecto 0,85) o ausentes se marcan y requieren confirmación individual. El empleado debe marcar "He comprobado los datos con el original" antes de continuar. Se guardan el valor extraído y el confirmado.
-   Si se detecta más de un medicamento, indica para cada uno si está en la receta; sin respuesta no se puede continuar, y los quitados no cuentan para nada (specs/032).
+    Si se detecta más de un medicamento, indica para cada uno si está en la receta; sin respuesta no se puede continuar, y los quitados no cuentan para nada (specs/032).
 4. **Evaluación de reglas** (motor determinista) → lista de incidencias con severidad `BLOQUEANTE` o `AVISO`.
 5. **Resultado por línea** (sección 4.3).
 
