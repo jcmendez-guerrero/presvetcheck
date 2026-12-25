@@ -52,7 +52,8 @@ valida el principal (`AUTH_EASYAUTH=true`) o el Bearer.
 | `nomenclator-import`, `db-migrate` | manual | — |
 
 El job de contactos se llama `siweb-contacts` en Azure: el nombre completo pasa de 32 caracteres. La CI actualiza la
-imagen de todos los jobs, así que hay que desplegar Bicep **antes** de fusionar un cambio que añada uno.
+imagen de todos los jobs, pero no los crea: hay que desplegar Bicep **antes** de fusionar un cambio que añada uno. Si
+falta alguno, la CI actualiza la app y los demás jobs y termina en error con el nombre de los que faltan.
 
 La réplica caliente de la app (D-08) usa reglas KEDA `cron` con zona `Europe/Madrid`, así que no depende del
 cambio de hora: L–V 10:15–20:15 y S 10:15–14:15 con `minReplicas=1`; el resto, 0.
