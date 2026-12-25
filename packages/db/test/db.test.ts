@@ -71,7 +71,7 @@ describe('seed de maestros', () => {
   it('carga las plataformas del listado del MAPA de 29/07/2026 como reconocidas (D-14)', async () => {
     const plats = await h.db.select().from(plataformaRecetaElectronica);
     expect(plats).toHaveLength(18);
-    expect(plats.every((p) => p.reconocidaMapa === true && p.urlVerificacion)).toBe(true);
+    expect(plats.every((p) => p.reconocidaMapa === true)).toBe(true);
   });
 
   it('la migración 0030 verifica las pendientes y respeta lo que decidió administración', async () => {
@@ -81,6 +81,11 @@ describe('seed de maestros', () => {
         .set({ reconocidaMapa })
         .where(eq(plataformaRecetaElectronica.id, id));
     await poner('recevet', null);
+    const urlVerificacion = 'https://example.com/verificar';
+    await h.db
+      .update(plataformaRecetaElectronica)
+      .set({ urlVerificacion })
+      .where(eq(plataformaRecetaElectronica.id, 'recevet'));
     await poner('koolvet', false);
     await h.db.execute(
       sql.raw(readFileSync(new URL('../migrations/0030_plataformas_mapa.sql', import.meta.url), 'utf8')),
@@ -88,6 +93,7 @@ describe('seed de maestros', () => {
     const plats = await h.db.select().from(plataformaRecetaElectronica);
     expect(plats).toHaveLength(18);
     expect(plats.filter((p) => !p.reconocidaMapa).map((p) => p.id)).toEqual(['koolvet']);
+    expect(plats.find((p) => p.id === 'recevet')?.urlVerificacion).toBe(urlVerificacion);
     await poner('koolvet', true);
   });
 

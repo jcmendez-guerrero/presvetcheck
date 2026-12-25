@@ -227,7 +227,7 @@ El texto normativo (Anexo A) exige **nombre del medicamento y principio activo**
 
 - **Duplicados:** si ya existe una dispensación completada para `(nº receta, nº colegiado)` en receta en papel → `NO_CONFORME` (`RECETA_YA_DISPENSADA`). Mismo pHash que una receta anterior → AVISO con enlace a la anterior.
 - **Tipo de receta:** `papel | electronica`. Si es electrónica se registra la plataforma y su identificador/CSV. Plataforma fuera de la lista → AVISO.
-  - **Contenido de `plataforma_receta_electronica` (D-14):** las 18 plataformas del listado del MAPA de 29/07/2026, con `reconocida_mapa = true` (migración `0030_plataformas_mapa`). Un listado posterior se carga con otra migración; quien tenga rol garante o admin puede cambiar `reconocida_mapa` a mano y la migración 0030 no pisa esa decisión.
+  - **Contenido de `plataforma_receta_electronica` (D-14):** las 18 plataformas del listado del MAPA de 29/07/2026, con `reconocida_mapa = true` (migración `0030_plataformas_mapa`). Un listado posterior se carga con otra migración; administración puede cambiar `reconocida_mapa` a mano y la migración 0030 no pisa esa decisión.
     Plataforma con `reconocida_mapa=false` → AVISO destacado; `null` → AVISO "plataforma pendiente de verificar".
   - La extracción intenta detectar la plataforma por logotipo, cabecera, dominio o formato del CSV/QR; el empleado la confirma.
   - Validación del CSV/QR contra la plataforma: fuera de alcance en v1 (no hay API pública conocida); si la plataforma ofrece una URL de verificación, se guarda en la tabla (`url_verificacion`) y la app ofrece un botón para abrirla.
