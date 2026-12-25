@@ -5,6 +5,7 @@ import {
   COLUMNAS_B,
   COLUMNAS_INTERNAS,
   COLUMNAS_PROPIETARIO,
+  COLUMNAS_TODAS_SALIDAS,
   aCsv,
   aXlsx,
   fechaEs,
@@ -12,6 +13,7 @@ import {
   tablaBajas,
   tablaEntradas,
   tablaPsicotropos,
+  tablaTodasSalidas,
   tablasSalidas,
   type Salida,
 } from '../src';
@@ -354,5 +356,48 @@ describe('entradas y psicótropos', () => {
       ['SALIDA', 2],
       ['ANULACIÓN SALIDA', 3],
     ]);
+  });
+});
+
+describe('DNI de quien retira (specs/023)', () => {
+  it('solo aparece, al final, si se pide; las columnas de siempre no cambian', () => {
+    const s = salida({ dniRetira: 'X1234567L', tieneDni: true });
+    const normal = tablaTodasSalidas([s], { incluirPropietario: true });
+    expect(normal.columnas).toEqual([...COLUMNAS_TODAS_SALIDAS, ...COLUMNAS_PROPIETARIO]);
+    const dni = tablaTodasSalidas([s], { incluirPropietario: true, dniRetira: true });
+    expect(dni.columnas).toEqual([...normal.columnas, 'DNI DE QUIEN RETIRA']);
+    expect(dni.filas[0]).toEqual([...normal.filas[0]!, 'X1234567L']);
+    for (const p of ['A', 'B', 'C'] as const)
+      expect(
+        JSON.stringify(
+          tablasSalidas([{ ...s, conReceta: p === 'A', canal: p === 'C' ? 'online' : 'presencial' }], p, {
+            incluirPropietario: true,
+            internas: 'final',
+          }),
+        ),
+      ).not.toContain('X1234567L');
+  });
+
+  it('salidasConDni sigue el orden de las filas y no sale en los ficheros', async () => {
+    const id = 'id-que-no-sale';
+    const tarde = salida({ id, lote: 'TARDE', tieneDni: true, fechaVenta: '2026-10-20' });
+    const pronto = salida({ id: 'd2', lote: 'PRONTO', tieneDni: false, fechaVenta: '2026-10-01' });
+    const t = tablaTodasSalidas([tarde, pronto]);
+    const iLote = t.columnas.indexOf('LOTE');
+    expect(t.filas.map((f) => f[iLote])).toEqual(['PRONTO', 'TARDE']);
+    expect(t.salidasConDni).toEqual([null, id]);
+    const o = { incluirPropietario: false, internas: 'ninguna' } as const;
+    expect(tablasSalidas([tarde, pronto], 'A', o)[0]!.salidasConDni).toEqual([id, null]);
+    expect(tablasSalidas([tarde, pronto], 'A', { ...o, internas: 'final' })[0]!.salidasConDni).toEqual([
+      id,
+      null,
+    ]);
+
+    const { salidasConDni: _, ...sin } = t;
+    expect(aCsv(t)).toBe(aCsv(sin));
+    expect(aCsv(t)).not.toContain(id);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load((await aXlsx([t])) as never);
+    expect(JSON.stringify(wb.worksheets.map((w) => w.getSheetValues()))).not.toContain(id);
   });
 });

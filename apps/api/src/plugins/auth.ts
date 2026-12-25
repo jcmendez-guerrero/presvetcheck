@@ -53,7 +53,7 @@ export function verificadorEntra(tenant: string, clientId: string) {
     ).payload;
 }
 
-/** Nombre de una sesión que no trae ninguno. */
+/** Lo que se enseña si la sesión no trae ningún nombre. */
 export const SIN_NOMBRE = 'Usuario';
 
 export function usuarioDesdeClaims(p: JWTPayload): Usuario {

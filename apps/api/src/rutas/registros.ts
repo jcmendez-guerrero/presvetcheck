@@ -15,10 +15,10 @@ import {
   tablaPsicotropos,
   tablaTodasSalidas,
   tablasSalidas,
+  type Tabla,
 } from '@mmx/reports';
 import type { AppDeps } from '../deps';
-import { appendAudit } from '@mmx/db';
-import { ROLES, exigirMfa, requiereRol, usuario } from '../plugins/auth';
+import { ROLES, requiereRol } from '../plugins/auth';
 import { IdParam, RegistrosQuery, ResolverDiscrepanciaDto } from '../schemas';
 import { PendientesService } from '../servicios/pendientes';
 import { ConciliacionService } from '../servicios/conciliacion';
@@ -34,6 +34,10 @@ export async function rutasRegistros(app: App, d: AppDeps) {
   const reg = new RegistrosService(d);
   const pend = new PendientesService(d);
   const lectura = requiereRol(...ROLES.lecturaRegistros);
+  /** Qué filas tienen un DNI que consultar solo lo necesita administración (specs/023). */
+  const paraPantalla = (req: FastifyRequest, tablas: Tabla[]) => ({
+    tablas: ctx(req).usuario.roles.includes('admin') ? tablas : tablas.map(({ salidasConDni: _, ...t }) => t),
+  });
 
   app.get(
     '/api/registros/salidas',
@@ -47,27 +51,10 @@ export async function rutasRegistros(app: App, d: AppDeps) {
     },
     async (req, reply) => {
       const q = req.query;
-      const u = usuario(req);
-      // DNI completo solo para administración con MFA y queda auditado (p. ej. requerimiento de la
-      // inspección); el resto lo ve enmascarado (D-07). El garante no usa la app.
-      const dniCompleto = q.dniCompleto === '1';
-      if (dniCompleto) {
-        if (!u.roles.includes('admin'))
-          throw new DomainError('PROHIBIDO', 'El DNI completo solo lo exporta administración');
-        exigirMfa(req);
-        await d.db.transaction((tx) =>
-          appendAudit(tx, {
-            actor: u.id,
-            accion: 'exportar_dni_completo',
-            entidad: 'registro_salidas',
-            entidadId: null,
-            despues: { desde: q.desde, hasta: q.hasta, plantilla: q.plantilla },
-          }),
-        );
-      }
       const todas = await reg.salidas(q.desde, q.hasta, {
         incluirPropietario: q.incluirPropietario === '1',
-        dniCompleto,
+        // El DNI completo solo sale por /api/registros/dni, con motivo y apunte (specs/023).
+        dniCompleto: false,
       });
       const salidas = q.origen === 'manual' ? todas.filter((s) => s.altaManual) : todas;
       const tablas = tablasSalidas(salidas, q.plantilla, {
@@ -84,7 +71,7 @@ export async function rutasRegistros(app: App, d: AppDeps) {
           'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
           await aXlsx(tablas),
         );
-      return { tablas };
+      return paraPantalla(req, tablas);
     },
   );
 
@@ -129,7 +116,7 @@ export async function rutasRegistros(app: App, d: AppDeps) {
       if (req.query.formato === 'csv')
         return enviarFichero(reply, `${base}.csv`, 'text/csv; charset=utf-8', aCsv(t));
       if (req.query.formato === 'xlsx') return enviarFichero(reply, `${base}.xlsx`, XLSX, await aXlsx([t]));
-      return { tablas: [t] };
+      return paraPantalla(req, [t]);
     },
   );
   app.get(
