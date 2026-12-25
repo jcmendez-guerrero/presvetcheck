@@ -73,6 +73,11 @@ export const CODIGOS_ERROR = [
   'CONTACTO_YA_RELACIONADO',
   'CONTACTO_INCOMPLETO',
   'SIWEB_CONTACTOS_DESACTIVADO',
+  // Medicamentos detectados en la receta (specs/032)
+  'MEDICAMENTOS_SIN_CONFIRMAR',
+  'RECETA_SIN_MEDICAMENTOS',
+  'MEDICAMENTO_YA_ENTREGADO',
+  'MEDICAMENTO_NO_DISPENSABLE',
 ] as const;
 export type CodigoError = (typeof CODIGOS_ERROR)[number];
 

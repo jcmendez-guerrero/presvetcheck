@@ -1,3 +1,4 @@
+import type { EstadoLinea } from '@mmx/shared';
 import type { Motivo } from './textos';
 
 export interface Lote {
@@ -55,7 +56,9 @@ export interface LineaEvaluada {
   /** Id de la línea guardada; null si aún no se ha guardado. */
   lineaId: string | null;
   /** Estado guardado: una línea `DISPENSADA` ya no se entrega ni se pide. */
-  estado: string | null;
+  estado: EstadoLinea | null;
+  /** Quién marcó que el propietario no lo quiere, y cuándo (specs/032). */
+  noQuerida: { por: string; at: string } | null;
   resultado: { decision: string; motivos: Motivo[]; evidencias: Evidencias };
   incidencias: Motivo[];
   opcionesSoloPA: { cn: string; nombre: string; labtitular: string | null; enStock: boolean }[] | null;

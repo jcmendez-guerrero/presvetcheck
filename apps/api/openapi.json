@@ -638,6 +638,11 @@
                           "type": "string",
                           "pattern": "^\\d{6}$",
                           "nullable": true
+                        },
+                        "enReceta": {
+                          "default": null,
+                          "type": "boolean",
+                          "nullable": true
                         }
                       },
                       "required": [
@@ -1099,6 +1104,11 @@
                           "default": null,
                           "type": "string",
                           "pattern": "^\\d{6}$",
+                          "nullable": true
+                        },
+                        "enReceta": {
+                          "default": null,
+                          "type": "boolean",
                           "nullable": true
                         }
                       },
@@ -1562,6 +1572,11 @@
                           "type": "string",
                           "pattern": "^\\d{6}$",
                           "nullable": true
+                        },
+                        "enReceta": {
+                          "default": null,
+                          "type": "boolean",
+                          "nullable": true
                         }
                       },
                       "required": [
@@ -1825,6 +1840,60 @@
                 "required": [
                   "cn",
                   "motivo"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": true,
+              "maximum": 9007199254740991,
+              "minimum": 0
+            },
+            "in": "path",
+            "name": "orden",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/recetas/{id}/lineas/{orden}/no-querida": {
+      "put": {
+        "summary": "Marca que el propietario no quiere un medicamento recetado, o lo deshace (specs/032)",
+        "tags": [
+          "recetas"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "noQuerida": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "noQuerida"
                 ]
               }
             }

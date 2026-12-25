@@ -64,5 +64,9 @@
   "RETIRADA_YA_ANULADA": "Esta retirada ya está anulada.",
   "CONTACTO_YA_RELACIONADO": "Ese contacto de Siweb360 ya corresponde a otro veterinario o a otra clínica.",
   "CONTACTO_INCOMPLETO": "Faltan datos para registrarlo en Siweb360. Complétalos primero.",
-  "SIWEB_CONTACTOS_DESACTIVADO": "El registro de veterinarios y clínicas en Siweb360 está desactivado."
+  "SIWEB_CONTACTOS_DESACTIVADO": "El registro de veterinarios y clínicas en Siweb360 está desactivado.",
+  "MEDICAMENTOS_SIN_CONFIRMAR": "Indica, para cada medicamento detectado, si está en la receta.",
+  "RECETA_SIN_MEDICAMENTOS": "La receta debe tener al menos un medicamento. Revisa los que has quitado.",
+  "MEDICAMENTO_YA_ENTREGADO": "Este medicamento ya se ha entregado. Si es un error, anula primero la entrega.",
+  "MEDICAMENTO_NO_DISPENSABLE": "Este medicamento no se puede entregar: no está en la receta o el propietario no lo quiere."
 }

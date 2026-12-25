@@ -7,7 +7,12 @@ import { prepararPagina, type PaginaPreparada } from '../lib/imagen';
 import { Pagina } from '../componentes/layout';
 import { Boton, claseBoton, Mensaje, Tarjeta } from '../componentes/ui';
 
-const DEMOS = ['demo-compania-papel', 'demo-solo-principio-activo', 'demo-produccion-electronica'];
+const DEMOS = [
+  'demo-compania-papel',
+  'demo-dos-medicamentos',
+  'demo-solo-principio-activo',
+  'demo-produccion-electronica',
+];
 
 /** Captura multipágina (cámara o fichero), guía de encuadre e indicador de calidad (SPEC §8.2). */
 export function NuevaReceta() {
