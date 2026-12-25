@@ -305,7 +305,9 @@ Salida: `DISPENSAR | DISPENSAR_CON_AVISO | SUSTITUIR | PEDIR | NO_CONFORME`, con
 
 <!-- editorconfig-checker-enable -->
 
-**Elección de la presentación (specs/033).** En los pasos 2 y 3 la app propone una presentación y la persona puede elegir otra del mismo medicamento que cumpla la regla 4.3.1, aunque quede la prescrita: por ejemplo, 3 envases de 14 comprimidos en lugar de 1 de 140. En vivo debe tener existencias no caducadas, y el lote recomendado es el suyo. En una entrega pasada (modo formación o alta manual) no se miran las existencias de hoy. La API comprueba la elección; en alta manual, lo que incumple la regla se registra con aviso.
+**Elección de la presentación (specs/033).** En los pasos 2 y 3 la app propone una presentación y la persona puede elegir otra del mismo medicamento que cumpla la regla 4.3.1, aunque quede la prescrita: por ejemplo, 3 envases de 14 comprimidos en lugar de 1 de 140. En vivo debe tener existencias no caducadas, y el lote recomendado es el suyo.
+
+En una entrega pasada (modo formación o alta manual) no se miran las existencias de hoy. La API comprueba la elección; en alta manual, lo que incumple la regla se registra con aviso.
 
 #### 4.3.1 Regla de formato y concentración (D-09, resuelta)
 
@@ -316,7 +318,8 @@ Condiciones (todas, calculadas en `packages/domain` con los datos normalizados d
 1. Mismos principios activos (mismo conjunto de `pa_id`) y, si hay varios, **misma proporción** entre ellos.
 2. Misma **forma farmacéutica** y misma **vía de administración**; autorizado para la **especie** de la receta.
 3. **Concentración por unidad ≤ prescrita** para cada principio activo (mg/comprimido, mg/ml, %…). Mayor → descartado (`CONCENTRACION_SUPERIOR`).
-4. **Cantidad total de principio activo dispensada ≤ prescrita** (`unidades_por_envase × concentración × nº envases`). Superior → descartado (`CANTIDAD_SUPERIOR`). La app propone el número de envases que más se acerca sin pasarse. El máximo **suma las entregas vigentes de todos los tamaños**: con 1 envase de 140 recetado y 3 de 14 entregados, caben 7 más de 14 y ninguno de 140. Si la receta indica menos unidades que las de sus envases, para otro tamaño cuentan esas unidades.
+4. **Cantidad total de principio activo dispensada ≤ prescrita** (`unidades_por_envase × concentración × nº envases`). Superior → descartado (`CANTIDAD_SUPERIOR`). La app propone el número de envases que más se acerca sin pasarse.
+   El máximo **suma las entregas vigentes de todos los tamaños**: con 1 envase de 140 recetado y 3 de 14 entregados, caben 7 más de 14 y ninguno de 140. Si la receta indica menos unidades que las de sus envases, para otro tamaño cuentan esas unidades.
 5. Si la concentración es **menor**, la dosis prescrita debe poder alcanzarse con unidades enteras (500 → 2 × 250 sí; 500 → 200 no): si no es múltiplo exacto → AVISO "La dosis no se puede ajustar con comprimidos enteros" y confirmación expresa. Para formas líquidas o semisólidas se calcula el volumen equivalente.
 6. Cantidades no normalizables → no se propone automáticamente.
 
