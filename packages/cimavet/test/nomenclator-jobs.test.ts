@@ -266,6 +266,49 @@ describe('jobs de sincronización', () => {
     expect(r.errores).toBe(1);
   });
 
+  it('cimavet-delta: guarda un medicamento autorizado antes de 1970 (fecha en ms negativos)', async () => {
+    server.use(
+      http.get(`${BASE}registroCambios`, () =>
+        HttpResponse.json(
+          registroCambiosApi([{ nregistro: '1868 ESP', fecha: '2026-10-14', tipoCambio: 3 }]),
+        ),
+      ),
+      http.get(`${BASE}medicamento`, () =>
+        HttpResponse.json({ ...med1868, primeraAutorizacion: -64544400000 }),
+      ),
+      http.get(`${BASE}notas/:n`, () => HttpResponse.json([])),
+    );
+    const r = await jobCimavetDelta({ client, repo, now: () => new Date('2026-10-15T04:30:00Z') });
+    expect(r).toMatchObject({ actualizados: 1, errores: 0 });
+    const [m] = await h.db
+      .select()
+      .from(cimavetMedicamento)
+      .where(eq(cimavetMedicamento.nregistro, '1868 ESP'));
+    expect(m?.primeraAutorizacion).toBe('1967-12-16');
+  });
+
+  it('cimavet-delta: si la base de datos rechaza un medicamento, el registro dice por qué', async () => {
+    server.use(
+      http.get(`${BASE}registroCambios`, () =>
+        HttpResponse.json(
+          registroCambiosApi([{ nregistro: '1868 ESP', fecha: '2026-10-14', tipoCambio: 3 }]),
+        ),
+      ),
+      http.get(`${BASE}medicamento`, () =>
+        HttpResponse.json({ ...med1868, primeraAutorizacion: '99/99/2026' }),
+      ),
+    );
+    const datos: unknown[] = [];
+    const r = await jobCimavetDelta({
+      client,
+      repo,
+      now: () => new Date('2026-10-15T04:30:00Z'),
+      log: (_msg, d) => datos.push(d),
+    });
+    expect(r.errores).toBe(1);
+    expect(datos).toMatchObject([{ nregistro: '1868 ESP', causa: expect.stringContaining('2026-99-99') }]);
+  });
+
   it('cimavet-delta: si registroCambios falla, el job falla y se registra el error', async () => {
     server.use(http.get(`${BASE}registroCambios`, () => new HttpResponse(null, { status: 500 })));
     await expect(
