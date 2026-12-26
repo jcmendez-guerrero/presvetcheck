@@ -893,7 +893,7 @@ Todo cambio de estado relevante genera `audit_event` (quién, cuándo, antes/des
 
 - Grupo de recursos `rg-mmx-recetas-{env}` (`dev`, `prod`).
 - **Log Analytics** con límite diario de ingesta (p. ej. 0,15 GB/día) + **Application Insights** (muestreo).
-- **Container Apps Environment** (_workload profiles_, solo perfil Consumo) integrado en una **VNet** propia.
+- **Container Apps Environment** (_workload profiles_, solo perfil Consumo) integrado en una **VNet** propia. El entorno np (`infra/np`) usa uno compartido ya existente (ADR-25).
   - App `mmx-api`: 0,5 vCPU / 1 GiB, `minReplicas=0`, `maxReplicas=2`, escalado HTTP; autenticación integrada con Entra.
   - Jobs programados (cron en UTC, documentar equivalencia con hora de Madrid): `cimavet-delta`, `cimavet-full`, `outbox-dispatcher`, `weekly-reports`, `siweb-contacts-reconciliation`, `retention-sweep`; job manual `nomenclator-import`.
   - **Réplica caliente en horario comercial (D-08, resuelta):** regla de escalado `cron` (KEDA) que fija `minReplicas=1` de lunes a viernes de 10:15 a 20:15 y los sábados de 10:15 a 14:15, hora de Madrid (zona `Europe/Madrid` en la regla). Fuera de ese horario, `minReplicas=0`. En reposo la réplica se factura a tarifa reducida.
