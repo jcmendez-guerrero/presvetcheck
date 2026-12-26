@@ -156,15 +156,11 @@ const FECHA_MADRID = new Intl.DateTimeFormat('en-CA', {
 /**
  * Fecha de CIMAVet → AAAA-MM-DD. La API real devuelve milisegundos epoch de la medianoche de Madrid
  * (p. ej. 1207778400000 = 2008-04-10 00:00 CEST), así que el día se toma en Europe/Madrid, no en UTC.
- * También acepta segundos, texto dd/mm/aaaa o ISO.
+ * Son negativos antes de 1970. También acepta texto dd/mm/aaaa o ISO.
  */
 export function fechaCimavet(v: string | number | null | undefined): string | null {
   if (v === null || v === undefined || v === '') return null;
-  if (typeof v === 'number' || /^\d+$/.test(v)) {
-    const n = Number(v);
-    const ms = n > 1e11 ? n : n * 1000;
-    return FECHA_MADRID.format(new Date(ms));
-  }
+  if (typeof v === 'number' || /^-?\d+$/.test(v)) return FECHA_MADRID.format(new Date(Number(v)));
   const es = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(v);
   if (es) return `${es[3]}-${es[2]}-${es[1]}`;
   const iso = /^(\d{4}-\d{2}-\d{2})/.exec(v);
