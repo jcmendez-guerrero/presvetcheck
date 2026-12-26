@@ -17,11 +17,16 @@ param escrituraStock = readEnvironmentVariable('ESCRITURA_STOCK', 'off')
 param fechaCorteEntradas = readEnvironmentVariable('FECHA_CORTE_ENTRADAS', '')
 // Alta de veterinarios y clínicas en Siweb360 (specs/027): 'true' tras superar la prueba de contactos.
 param escrituraContactos = bool(readEnvironmentVariable('ESCRITURA_CONTACTOS', 'false'))
-// Job azu-caj-import-fix-np: 'true' para aplicar la corrección con CIMAVet (por defecto solo informa).
+// Job azu-caj-import-fix-<jobSufijo>: 'true' para aplicar la corrección con CIMAVet (por defecto solo informa).
 param importFixApply = bool(readEnvironmentVariable('IMPORT_FIX_APPLY', 'false'))
 
 param sufijo = '<proyecto>-<entorno>'
-// Dominios propios ya enlazados a la app; [] solo si aún no hay ninguno (con [] se borran los que tenga).
+// Entorno de Container Apps existente; la plantilla no lo crea. Para mover la app a otro: appNombre y jobSufijo nuevos.
+param entornoId = '/subscriptions/<suscripcion>/resourceGroups/<grupo-recursos-compartidos>/providers/Microsoft.App/managedEnvironments/<entorno>'
+param appNombre = '<app>'
+param jobSufijo = '<de-1-a-3-caracteres>'
+// Dominios propios ya enlazados a la app, con su certificado de ese entorno; [] mientras no haya ninguno
+// (p. ej. una app nueva antes de mover el dominio). Con [] se borran los que tenga.
 param dominios = [{ nombre: '<app>.<dominio>', certificado: '<certificado-gestionado-del-entorno>' }]
 param identidadAppNombre = '<identidad-app>'
 param identidadMigrNombre = '<identidad-migraciones>'
@@ -32,8 +37,4 @@ param rgCompartido = '<grupo-recursos-compartidos>'
 param keyVaultNombre = '<key-vault>'
 param acrNombre = '<acr>'
 param acrServidor = '<acr>-<hash>.azurecr.io'
-param rgRed = '<grupo-red>'
-param vnetNombre = '<vnet>'
-param subredNombre = '<subred-container-apps>'
-param subredPrefijo = '<x.x.x.x/27>'
 param nombreSecretoSiweb = '<secreto-token-siweb>'
