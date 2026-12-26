@@ -237,7 +237,14 @@
       "idx": 33,
       "version": "7",
       "when": 1795700000000,
-      "tag": "0033_api_clientes",
+      "tag": "0033_fracciones",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1795800000000,
+      "tag": "0034_api_clientes",
       "breakpoints": true
     }
   ]

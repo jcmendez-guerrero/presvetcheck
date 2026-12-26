@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { delay, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import { siwebVariantMap, type DbHandle } from '@mmx/db';
+import { siwebVarianteFormato, siwebVariantMap, type DbHandle } from '@mmx/db';
 import { createTestDb } from '@mmx/db/testing';
 import { SiwebClient } from '../src/client';
 import { leerInventario } from '../src/inventario';
@@ -89,6 +89,24 @@ describe('leerInventario (specs/030, R6)', () => {
     ]);
     expect(r.lineas[0]!.nombre).toBe('CLAVUBAY 400 mg/100 mg comprimidos CN570016');
     expect(pedidos).toEqual(['lista almacén 21', '9001']);
+  });
+
+  it('no cuenta los productos de fracción: su caja ya contó entera al abrirla (specs/031)', async () => {
+    await h.db.insert(siwebVarianteFormato).values(
+      [
+        { variantId: 703, tipo: 'fraccion' as const, formato: 'comprimido' },
+        { variantId: 704, tipo: 'caja' as const, formato: null },
+      ].map((f) => ({
+        ...f,
+        cn: '570016',
+        metodo: 'manual' as const,
+        verificadoPor: 'e',
+        verificadoAt: new Date(),
+      })),
+    );
+    const fraccionada = { attributes: { variant: 'Fraccionada Blister 10 comprimidos' } };
+    servir([producto(701), producto(702, fraccionada), producto(703), producto(704, fraccionada)]);
+    expect((await leer()).lineas.map((l) => l.variantId)).toEqual([701, 704]);
   });
 
   it('usa lo que hay en mano, no lo disponible, y suma las ubicaciones de un lote', async () => {

@@ -28,6 +28,8 @@ Decisiones de la Fase 0. No queda ninguna duda sin resolver. El código citado e
   cuenta en la fecha de la primera entrega vigente, aunque sea de un año anterior. Sin número de serie, cada entrega es una caja y
   se avisa.
 - **Consecuencia**: si una caja se abrió en diciembre y se entrega más en enero, enero suma 1 entrega y 0 cajas.
+- **Varios formatos** (specs/031): una entrega con un blíster y comprimidos sueltos del mismo lote son varias filas del registro, pero
+  una sola entrega y una caja.
 - **Lectura**: para las series que aparecen en el año se consultan también sus entregas anteriores.
 
 ## R4. Cantidades importadas en texto
@@ -68,6 +70,8 @@ Decisiones de la Fase 0. No queda ninguna duda sin resolver. El código citado e
 - **Casos especiales**: sin relacionar, sin lote, sin caducidad, negativo o ilimitado salen como línea con su aviso. Un producto
   ilimitado solo se incluye si está relacionado con un medicamento: el resto del catálogo no pertenece a ningún almacén. Los
   ilimitados que se dejan fuera se cuentan y la pantalla dice cuántos son.
+- **Productos de fracción** (specs/031): no salen en la lista. Su caja ya contó entera al abrirla y sus unidades no son envases. Los
+  dudosos, sin clasificar, sí salen para que alguien los revise.
 - **Sin comprobar con datos reales**: que `warehouse_id` limite los totales, como dice `docs/ref/siweb360-openapi.json`. El detalle se
   filtra igualmente por almacén.
 - **Demo**: sin token se usa `fixtures/siweb/demo-stock.json`, como en el resto de la app.

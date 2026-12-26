@@ -141,6 +141,14 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
             ' (o dispensar con aviso): hay stock y la receta es correcta. Se indica el lote recomendado (el que caduca antes).',
           ],
           [
+            { b: 'Dispensar en fracción' },
+            ': no queda la caja, pero sí blísteres o unidades sueltas, y CIMAVet autoriza fraccionar el medicamento. Cada formato se muestra por separado. Si el propietario no la quiere, púlsalo y la app propone la siguiente opción.',
+          ],
+          [
+            { b: 'Productos por clasificar' },
+            ': la app no sabe si un producto de Siweb360 es la caja o una fracción y no usa sus existencias. Pulsa «Clasificar productos» e indícalo; si es una fracción, escribe también su formato.',
+          ],
+          [
             { b: 'Sustituir' },
             ': no hay el prescrito, pero sí un equivalente según las reglas (misma composición, forma compatible, vía, especie e indicación, sin exclusiones).',
           ],
@@ -180,7 +188,12 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
             ', con la fecha original, la app propone el lote que consta en las ventas de ese día. Compruébalo y pulsa «Confirmar este lote»; si hubo varios, elige el que se entregó. Si fue otro, escanéalo o escríbelo. En ventas antiguas puede no constar el lote.',
           ],
           [
-            'Según el caso aparecen: dispensación parcial o fraccionada, cambio de formato, nota de administración para el tutor, identidad de quien retira un psicótropo y la etiqueta para el dorso de la receta.',
+            'Según el caso aparecen: dispensación parcial, cambio de formato, nota de administración para el tutor, identidad de quien retira un psicótropo y la etiqueta para el dorso de la receta.',
+          ],
+          [
+            'Para entregar una ',
+            { b: 'fracción' },
+            ', marca «Dispensación fraccionada» e indica formato, cantidad, lote, motivo y que el propietario está de acuerdo. Al registrarla, ese medicamento queda cerrado: no se puede entregar el resto con la misma receta. Cobra el producto de fracción que indica la app, no la caja.',
           ],
           [
             'Al terminar, rellena los ',

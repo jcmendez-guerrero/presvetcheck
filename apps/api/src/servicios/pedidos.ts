@@ -16,8 +16,10 @@ import type { ContextoPeticion } from './recetas';
 export interface Entregado {
   envases: number;
   forma: number;
+  /** false: de alguna fracción no se sabe cuántas unidades tiene (specs/031). */
+  comparable: boolean;
 }
-const NADA: Entregado = { envases: 0, forma: 0 };
+const NADA: Entregado = { envases: 0, forma: 0, comparable: true };
 
 /** Lo ya entregado por línea (sin anuladas): envases y unidades de dosificación en fracciones. */
 export async function entregadoPorLinea(tx: DbOrTx, lineas: string[]): Promise<Map<string, Entregado>> {
@@ -27,11 +29,12 @@ export async function entregadoPorLinea(tx: DbOrTx, lineas: string[]): Promise<M
       id: dispensacion.recetaLineaId,
       envases: sql<number>`coalesce(sum(${dispensacion.unidades}), 0)::int`,
       forma: sql<number>`coalesce(sum(${dispensacion.unidadesForma}), 0)::int`,
+      comparable: sql<boolean>`bool_and(${dispensacion.fraccion} is null or jsonb_typeof(${dispensacion.fraccion}->'contenido') = 'number')`,
     })
     .from(dispensacion)
     .where(and(inArray(dispensacion.recetaLineaId, lineas), dispensacionVigente))
     .groupBy(dispensacion.recetaLineaId);
-  return new Map(filas.map((f) => [f.id!, { envases: f.envases, forma: f.forma }]));
+  return new Map(filas.map(({ id, ...f }) => [id!, f]));
 }
 
 export const entregadoEnLinea = async (tx: DbOrTx, lineaId: string): Promise<Entregado> =>

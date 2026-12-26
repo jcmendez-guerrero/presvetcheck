@@ -66,6 +66,8 @@ export const ConsultaStockRetrospectivoBody = z.object({
   cn: z.string().regex(/^\d{6,7}$/, 'Código nacional no válido'),
   fechaOriginal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato de fecha AAAA-MM-DD requerido'),
   unidadesRequeridas: z.number().int().positive(),
+  /** Producto de fracción (specs/031): solo sus ventas. Sin él, las de los envases completos. */
+  variantId: z.number().int().positive().optional(),
 });
 export type ConsultaStockRetrospectivoBody = z.infer<typeof ConsultaStockRetrospectivoBody>;
 

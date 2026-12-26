@@ -1,14 +1,16 @@
 import { resolve } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import {
   albaranDocumento,
   auditEvent,
+  cimavetPresentacion,
   discrepancia,
   dispensacion,
   outbox,
   propietario,
   receta,
+  recetaLinea,
   retirada,
   retiradaLinea,
   verifyAuditChain,
@@ -203,6 +205,8 @@ describe('receta → revisión → resultado → dispensación', () => {
         cn: '570016',
         lote: 'CLV-2705',
         unidades: 1,
+        sku: null,
+        formato: null,
         texto: 'Cobrar en el TPV seleccionando el lote CLV-2705',
       },
     ]);
@@ -289,77 +293,292 @@ describe('dispensación fraccionada (guía §5.9)', () => {
         })),
       };
     };
-  const envFr = {
-    lote: 'BNZ-2709',
+  const COMPRIMIDO = 9101;
+  const BLISTER = 9102;
+  const formato = (variantId: number, nombre: string, contenido: number, lotes: object[]) => ({
+    variantId,
+    sku: `PRUEBA-0002-CN570361-V${variantId - 9100}`,
+    formato: nombre,
+    contenido,
+    lotes,
+  });
+  const parte = (varianteFraccion: number | null, unidades: number, o: object = {}) => ({
+    lote: varianteFraccion === BLISTER ? 'BLI-1' : 'COM-1',
     caducidad: '2027-09-30',
-    unidades: 1,
-    metodoCaptura: 'camara',
-    cnEscaneado: '570361',
+    unidades,
+    metodoCaptura: 'manual',
+    varianteFraccion,
+    ...o,
+  });
+  const FRACCION = { motivo: 'tratamiento', acuerdoPropietario: true };
+  /** Sin cajas de BENAZECARE y con sus dos formatos. */
+  beforeEach(() => {
+    E.stock.datos['570361'] = [];
+    E.stock.formatos['570361'] = [
+      formato(COMPRIMIDO, 'comprimido', 1, [{ lote: 'COM-1', caducidad: '2027-09-30', disponible: 30 }]),
+      formato(BLISTER, 'blíster 14 comprimidos', 14, [
+        { lote: 'BLI-1', caducidad: '2027-09-30', disponible: 1 },
+        { lote: 'BLI-2', caducidad: '2027-12-31', disponible: 3 },
+      ]),
+    ];
+  });
+  type Receta = Parameters<ReturnType<typeof recetaCorrecta>>[0];
+  const recetaDe = async (cambios: (r: Receta) => object = lineaBenazecare(28)) => {
+    const id = await crearReceta(E.app);
+    await confirmar(E.app, id, cambios as never);
+    return id;
+  };
+  const enCajas = (cajas: number) => (r: Receta) => {
+    const b = lineaBenazecare(null)(r);
+    return { ...b, lineas: b.lineas.map((l) => ({ ...l, cantidadEnvases: cajas })) };
+  };
+  const entregar = (
+    recetaId: string,
+    envases: object[],
+    fraccion: object | null = FRACCION,
+    o: object = {},
+  ) => dispensar('dev-empleado', { recetaId, cn: '570361', envases, fraccion, ...o });
+  const guardadas = (recetaId: string) =>
+    E.h.db.select().from(dispensacion).where(eq(dispensacion.recetaId, recetaId)).orderBy(dispensacion.lote);
+  const linea1 = async (recetaId: string) => {
+    const [l] = await E.h.db.select().from(recetaLinea).where(eq(recetaLinea.recetaId, recetaId));
+    return l!.estado;
   };
 
-  it('fracción autorizada (14 comprimidos): registra las unidades y el texto de la fracción; la línea queda dispensada', async () => {
-    E.stock.datos['570361'] = [{ lote: 'BNZ-2709', caducidad: '2027-09-30', disponible: 3 }];
-    const id = await crearReceta(E.app);
-    await confirmar(E.app, id, lineaBenazecare(14));
-    const ev = await api(E.app, 'dev-empleado', 'POST', `/api/recetas/${id}/evaluar`, {});
-    expect(ev.json.lineas[0].resultado.decision).toBe('DISPENSAR');
-    const mal = await dispensar('dev-empleado', {
-      recetaId: id,
-      cn: '570361',
-      envases: [envFr],
-      fraccion: { unidadesForma: 7 },
-    });
-    expect(mal.status).toBe(422);
-    expect(mal.json.error).toMatchObject({
-      code: 'FRACCION_NO_VALIDA',
-      detalles: { motivo: 'NO_MULTIPLO', fraccion: 14 },
-    });
-    const r = await dispensar('dev-empleado', {
-      recetaId: id,
-      cn: '570361',
-      envases: [envFr],
-      fraccion: { unidadesForma: 14 },
-    });
+  it('sin cajas, registra dos formatos y dos lotes con 0 cajas, cierra la receta y no escribe en Siweb360', async () => {
+    const id = await recetaDe();
+    const r = await entregar(id, [parte(BLISTER, 1), parte(COMPRIMIDO, 4)]);
     expect(r.status).toBe(201);
-    const [d] = await E.h.db.select().from(dispensacion).where(eq(dispensacion.id, r.json.dispensaciones[0]));
-    expect(d).toMatchObject({
-      unidades: 0,
-      unidadesForma: 14,
-      unidadesTexto: '14 comprimidos (fracción de caja 28 comprimidos)',
-    });
+    expect(r.json.recordatorioTpv).toMatchObject([
+      { sku: 'PRUEBA-0002-CN570361-V2', formato: 'blíster 14 comprimidos', unidades: 1, lote: 'BLI-1' },
+      { sku: 'PRUEBA-0002-CN570361-V1', formato: 'comprimido', unidades: 4, lote: 'COM-1' },
+    ]);
+    const filas = await guardadas(id);
+    expect(filas).toMatchObject([
+      {
+        lote: 'BLI-1',
+        unidades: 0,
+        unidadesForma: 14,
+        loteFefoRecomendado: 'BLI-1',
+        fraccion: {
+          variantId: BLISTER,
+          cantidad: 1,
+          contenido: 14,
+          motivo: 'tratamiento',
+          acuerdoPropietario: true,
+        },
+      },
+      { lote: 'COM-1', unidades: 0, unidadesForma: 4, fraccion: { variantId: COMPRIMIDO, cantidad: 4 } },
+    ]);
+    expect(filas[0]!.unidadesTexto).toContain('blíster');
+    // Menos de lo recetado: la receta se cierra igual y no queda nada pendiente de pedir.
     expect((await api(E.app, 'dev-empleado', 'GET', `/api/recetas/${id}`)).json.estado).toBe('DISPENSADA');
+    expect(await E.h.db.select().from(outbox)).toHaveLength(0);
+    expect((await verifyAuditChain(E.h.db)).ok).toBe(true);
   });
 
-  it('sin unidades prescritas en la receta, o presentación no fraccionable → no se fracciona', async () => {
-    const id = await crearReceta(E.app);
-    await confirmar(E.app, id, (r) => ({
-      ...lineaBenazecare(null)(r),
-      lineas: lineaBenazecare(null)(r).lineas.map((l) => ({ ...l, cantidadEnvases: 1 })),
-    }));
-    const r = await dispensar('dev-empleado', {
-      recetaId: id,
-      cn: '570361',
-      envases: [envFr],
-      fraccion: { unidadesForma: 14 },
+  it('cerrada con una fracción, no admite otra entrega: ni en fracción ni en caja', async () => {
+    const id = await recetaDe();
+    expect((await entregar(id, [parte(BLISTER, 1)])).status).toBe(201);
+    E.stock.datos['570361'] = [{ lote: 'CAJ-1', caducidad: '2027-09-30' }];
+    for (const r of [
+      await entregar(id, [parte(BLISTER, 1)]),
+      await entregar(id, [parte(null, 1, { lote: 'CAJ-1' })], null),
+    ]) {
+      expect(r.status).toBe(409);
+      expect(r.json.error.code).toBe('CONFLICTO');
+    }
+    expect(await guardadas(id)).toHaveLength(1);
+  });
+
+  it('dos peticiones a la vez → solo se guarda una', async () => {
+    const id = await recetaDe();
+    const db = E.deps.db;
+    const original = db.transaction;
+    let primera: Awaited<ReturnType<typeof entregar>> | null = null;
+    db.transaction = (async (...args: Parameters<typeof original>) => {
+      db.transaction = original;
+      primera = await entregar(id, [parte(COMPRIMIDO, 3)]);
+      return original.apply(db, args);
+    }) as typeof original;
+    let segunda: Awaited<ReturnType<typeof entregar>>;
+    try {
+      segunda = await entregar(id, [parte(BLISTER, 1)]);
+    } finally {
+      db.transaction = original;
+    }
+    expect([primera!.status, segunda.status]).toEqual([201, 409]);
+    expect(await guardadas(id)).toHaveLength(1);
+  });
+
+  it('receta en cajas: se fracciona con el aviso; lo entregado se compara con las cajas recetadas', async () => {
+    const id = await recetaDe(enCajas(1));
+    const r = await entregar(id, [parte(COMPRIMIDO, 10)], { ...FRACCION, motivo: 'propietario' });
+    expect(r.status).toBe(201);
+    // Unidades sueltas y 10, no múltiplo de 14: se avisa, no se impide.
+    expect(r.json.avisos).toEqual(
+      expect.arrayContaining(['FRACCION_RECETA_SIN_UNIDADES', 'FRACCION_DISTINTA_AUTORIZADA']),
+    );
+    const otra = await recetaDe(enCajas(1));
+    const mal = await entregar(otra, [parte(COMPRIMIDO, 29)]);
+    expect(mal.json.error.detalles.motivo).toBe('SUPERA_PRESCRITAS');
+  });
+
+  it('cierra solo su medicamento: el otro de la receta sigue pendiente', async () => {
+    const id = await recetaDe((r) => {
+      const b = lineaBenazecare(14)(r);
+      return {
+        ...b,
+        lineas: [
+          ...b.lineas,
+          {
+            ...b.lineas[0]!,
+            orden: 2,
+            cn: '570016',
+            nregistro: '1868 ESP',
+            cantidadEnvases: 1,
+            unidadesForma: null,
+          },
+        ],
+      };
     });
-    expect(r.json.error).toMatchObject({
-      code: 'FRACCION_NO_VALIDA',
-      detalles: { motivo: 'SIN_UNIDADES_PRESCRITAS' },
-    });
-    const id2 = await crearReceta(E.app);
-    await confirmar(E.app, id2, (x) => ({
-      ...recetaCorrecta()(x),
-      lineas: recetaCorrecta()(x).lineas.map((l) => ({ ...l, unidadesForma: 5 })),
-    }));
-    const r2 = await dispensar('dev-empleado', {
-      recetaId: id2,
-      envases: [envase()],
-      fraccion: { unidadesForma: 5 },
-    });
-    expect(r2.json.error).toMatchObject({
-      code: 'FRACCION_NO_VALIDA',
-      detalles: { motivo: 'NO_FRACCIONABLE' },
-    });
+    expect((await entregar(id, [parte(BLISTER, 1)])).status).toBe(201);
+    const lineas = await E.h.db
+      .select({ estado: recetaLinea.estado })
+      .from(recetaLinea)
+      .where(eq(recetaLinea.recetaId, id))
+      .orderBy(recetaLinea.orden);
+    expect(lineas.map((l) => l.estado)).toEqual(['DISPENSADA', 'PENDIENTE']);
+    expect((await api(E.app, 'dev-empleado', 'GET', `/api/recetas/${id}`)).json.estado).toBe(
+      'DISPENSADA_PARCIAL',
+    );
+  });
+
+  it('con cajas, la fracción se puede tomar de una caja, pero no la caja entera', async () => {
+    E.stock.datos['570361'] = [{ lote: 'CAJ-1', caducidad: '2027-09-30' }];
+    const id = await recetaDe();
+    const entera = await entregar(id, [parte(null, 28, { lote: 'CAJ-1' })]);
+    expect(entera.json.error.detalles.motivo).toBe('SUPERA_ENVASE');
+    const r = await entregar(id, [parte(null, 14, { lote: 'CAJ-1', cnEscaneado: '570361' })]);
+    expect(r.status).toBe(201);
+    expect(await guardadas(id)).toMatchObject([
+      { unidades: 0, unidadesForma: 14, fraccion: { variantId: null } },
+    ]);
+  });
+
+  it.each([
+    ['sin motivo', { acuerdoPropietario: true }],
+    ['sin acuerdo del propietario', { motivo: 'tratamiento', acuerdoPropietario: false }],
+  ])('%s → petición no válida', async (_c, fraccion) => {
+    const id = await recetaDe();
+    expect((await entregar(id, [parte(BLISTER, 1)], fraccion)).status).toBe(400);
+    expect(await linea1(id)).toBe('PENDIENTE');
+  });
+
+  it('rechaza un producto ajeno, un exceso y la fracción sin cajas de las que tomarla', async () => {
+    const id = await recetaDe(lineaBenazecare(14));
+    const motivo = async (envases: object[]) => {
+      const r = await entregar(id, envases);
+      expect(r.status).toBe(422);
+      expect(r.json.error.code).toBe('FRACCION_NO_VALIDA');
+      return r.json.error.detalles.motivo;
+    };
+    expect(await motivo([parte(7777, 1)])).toBe('PRODUCTO_NO_ES_FRACCION');
+    expect(await motivo([parte(BLISTER, 1), parte(COMPRIMIDO, 1)])).toBe('SUPERA_PRESCRITAS');
+    expect(await motivo([parte(null, 7)])).toBe('SIN_CAJAS');
+    // Un producto de fracción sin marcar la entrega como fraccionada no pasa como si fuera una caja.
+    expect((await entregar(id, [parte(BLISTER, 1)], null)).status).toBe(400);
+    expect(await linea1(id)).toBe('PENDIENTE');
+  });
+
+  it('contenido desconocido: hace falta confirmar que no supera lo recetado', async () => {
+    E.stock.formatos['570361'] = [
+      { ...formato(BLISTER, 'blíster', 1, [{ lote: 'BLI-1' }]), contenido: null },
+    ];
+    const id = await recetaDe();
+    const r = await entregar(id, [parte(BLISTER, 1)]);
+    expect(r.json.error.detalles.motivo).toBe('CONFIRMAR_CANTIDAD');
+    expect((await entregar(id, [parte(BLISTER, 1)], { ...FRACCION, confirmaNoSupera: true })).status).toBe(
+      201,
+    );
+  });
+
+  it('otro lote que el que caduca antes, dentro del formato, pide motivo', async () => {
+    const id = await recetaDe();
+    const env = [parte(BLISTER, 1, { lote: 'BLI-2', caducidad: '2027-12-31' })];
+    expect((await entregar(id, env)).json.error.code).toBe('MOTIVO_LOTE_OBLIGATORIO');
+    const r = await entregar(id, env, FRACCION, { motivoLoteDistinto: 'El otro blíster está abierto' });
+    expect(r.status).toBe(201);
+  });
+
+  it.each([
+    [false, 'NO_FRACCIONABLE'],
+    [null, 'SIN_DATO_AUTORIZACION'],
+  ])('autorización de CIMAVet %s → %s', async (dispensacionFraccionada, motivo) => {
+    const poner = (v: boolean | null) =>
+      E.h.db
+        .update(cimavetPresentacion)
+        .set({ dispensacionFraccionada: v })
+        .where(eq(cimavetPresentacion.cn, '570361'));
+    await poner(dispensacionFraccionada);
+    try {
+      const r = await entregar(await recetaDe(), [parte(BLISTER, 1)]);
+      expect(r.status).toBe(422);
+      expect(r.json.error).toMatchObject({ code: 'FRACCION_NO_VALIDA', detalles: { motivo } });
+    } finally {
+      await poner(true);
+    }
+  });
+
+  it('con las severidades de D-20 en bloqueo duro, se rechaza sin cambiar el código', async () => {
+    const severidades = E.deps.rules.bundle.recetaCampos.incidencias as Record<string, string>;
+    const id = await recetaDe();
+    const antes = severidades.FRACCION_DISTINTA_AUTORIZADA!;
+    severidades.FRACCION_DISTINTA_AUTORIZADA = 'BLOQUEANTE_DURO';
+    try {
+      const r = await entregar(id, [parte(COMPRIMIDO, 5)]);
+      expect(r.status).toBe(422);
+      expect(r.json.error).toMatchObject({
+        code: 'DISPENSACION_BLOQUEADA',
+        detalles: { codigos: ['FRACCION_DISTINTA_AUTORIZADA'] },
+      });
+    } finally {
+      severidades.FRACCION_DISTINTA_AUTORIZADA = antes;
+    }
+  });
+
+  it('psicótropo que no se puede comparar con un envase: bloqueado aunque se confirme', async () => {
+    E.stock.datos['570681'] = [{ lote: 'DOL-2704', caducidad: '2027-04-30', disponible: 2 }];
+    const poner = (v: boolean, fraccionesAutorizadas: string | null) =>
+      E.h.db
+        .update(cimavetPresentacion)
+        .set({ dispensacionFraccionada: v, fraccionesAutorizadas })
+        .where(eq(cimavetPresentacion.cn, '570681'));
+    await poner(true, 'según ficha técnica');
+    try {
+      const id = await recetaDe((r) => {
+        const b = recetaCorrecta()(r);
+        return {
+          ...b,
+          indicacion: 'Eutanasia',
+          lineas: b.lineas.map((l) => ({ ...l, cn: '570681', nregistro: '737 ESP', cantidadEnvases: 1 })),
+        };
+      });
+      const r = await dispensar('dev-empleado', {
+        recetaId: id,
+        cn: '570681',
+        envases: [parte(null, 1, { lote: 'DOL-2704', caducidad: '2027-04-30' })],
+        fraccion: { ...FRACCION, confirmaNoSupera: true },
+        dniRetira: '12345678z',
+      });
+      expect(r.status).toBe(422);
+      expect(r.json.error).toMatchObject({
+        code: 'DISPENSACION_BLOQUEADA',
+        detalles: { codigos: ['PSICOTROPO_MAS_DE_UN_ENVASE'] },
+      });
+    } finally {
+      await poner(false, null);
+    }
   });
 });
 

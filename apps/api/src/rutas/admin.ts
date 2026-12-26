@@ -345,9 +345,11 @@ export async function rutasAdmin(app: App, d: AppDeps) {
     async (req) => {
       const pres = await d.cimavet.presentacion(req.body.cn);
       const m = pres ? await d.cimavet.medicamento(pres.nregistro) : null;
-      return conSiweb(() =>
-        siweb().resolver.resolver(req.body.cn, m ? { nombre: m.nombre, labtitular: m.labtitular } : null),
-      );
+      const { resolver } = siweb();
+      return conSiweb(async () => ({
+        ...(await resolver.resolver(req.body.cn, m ? { nombre: m.nombre, labtitular: m.labtitular } : null)),
+        productos: await resolver.productos(req.body.cn),
+      }));
     },
   );
   app.put(
@@ -356,11 +358,14 @@ export async function rutasAdmin(app: App, d: AppDeps) {
       preHandler: requiereRol(...ROLES.operativa, 'admin'),
       schema: {
         tags: ['admin'],
-        summary: 'Mapeo manual: por candidato (variantId) o por SKU',
+        summary: 'Mapeo manual: por candidato (variantId) o por SKU, como caja o como fracción',
         body: z.object({
           cn: z.string().regex(/^\d{6,7}$/),
           variantId: z.number().int().optional(),
           sku: z.string().optional(),
+          tipo: z.enum(['caja', 'fraccion']).optional(),
+          formato: z.string().trim().max(80).optional(),
+          contenido: z.number().int().positive().max(100_000).nullable().optional(),
         }),
       },
     },
@@ -369,6 +374,27 @@ export async function rutasAdmin(app: App, d: AppDeps) {
       const s = siweb();
       if (req.body.variantId === undefined && !req.body.sku?.trim())
         throw new DomainError('VALIDACION', 'Indica el SKU de Siweb360', { campo: 'sku' });
+      const { cn, variantId, sku, tipo, formato, contenido } = req.body;
+      if (tipo) {
+        if (tipo === 'fraccion' && !formato)
+          throw new DomainError('VALIDACION', 'Indica el formato de la fracción', { campo: 'formato' });
+        const variante = await conSiweb(() =>
+          s.resolver.variante(variantId !== undefined ? { variantId } : { sku: sku ?? '' }),
+        );
+        await s.resolver.indicarTipo(
+          cn,
+          variante,
+          tipo === 'caja' ? { tipo } : { tipo, formato: formato!, contenido: contenido ?? null },
+          c.usuario.id,
+        );
+        const cumpleConvencion = s.resolver.cumpleConvencion(cn, variante);
+        return {
+          variante,
+          cumpleConvencion,
+          reencoladas: tipo === 'caja' ? await s.outbox.reencolarPendientesAlta(cn, variante.id) : 0,
+          preguntarRenombrado: tipo === 'caja' && !cumpleConvencion,
+        };
+      }
       const r = await conSiweb(() =>
         req.body.variantId !== undefined
           ? s.resolver.mapearVariante(req.body.cn, req.body.variantId, c.usuario.id)

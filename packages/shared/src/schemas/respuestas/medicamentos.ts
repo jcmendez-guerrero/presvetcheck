@@ -16,7 +16,8 @@ export const PresentacionDto = z.object({
   estado: EstadoAutorizacion,
   contenido: TextoPublico.nullable(),
   unidadContenido: TextoPublico.nullable(),
-  fraccionable: z.boolean().optional(),
+  /** null = no consta en CIMAVet. */
+  fraccionable: z.boolean().nullish(),
   fracciones: TextoPublico.nullable().optional(),
   fetchedAt: FechaHora,
 });
@@ -150,10 +151,25 @@ export const PropuestaLotesDto = z.object({
   ordenados: z.array(LoteStockDto),
 });
 
+/** Producto de fracción del medicamento, con sus existencias (specs/031). */
+export const FormatoFraccionDto = z.object({
+  variantId: z.number(),
+  sku: TextoPublico.nullable(),
+  formato: TextoPublico,
+  contenido: z.number().nullable(),
+  disponible: z.number(),
+});
+
 export const FefoRespuesta = z.object({
   estado: EstadoStock,
   avisosStock: z.array(IncidenciaDto).optional(),
   propuesta: PropuestaLotesDto.nullable(),
+  fracciones: z
+    .object({
+      estado: z.enum(['OK', 'NO_DISPONIBLE']),
+      formatos: z.array(FormatoFraccionDto.extend({ primerLote: LoteStockDto.nullable() })),
+    })
+    .nullable(),
 });
 
 const escaneo = {

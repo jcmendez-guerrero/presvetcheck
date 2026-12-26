@@ -15,6 +15,7 @@ import {
   mismoMedicamento,
   nombreComercial,
   notaAdministracion,
+  unidadesEntregadas,
   unidadesPendientesFraccion,
   validarEnvasesFormato,
   type Entregado,
@@ -461,5 +462,18 @@ describe('envases que aún caben sumando todos los tamaños (specs/033, R4)', ()
   `('fracciones: $caso → $quedan', ({ unidades, entregado, quedan }) => {
     const P = { medicamento: M, presentacion: p('100'), envases: 1, unidadesForma: unidades };
     expect(unidadesPendientesFraccion(P, entregado)).toBe(quedan);
+  });
+
+  it.each`
+    caso                               | entregado                                         | unidades
+    ${'nada'}                          | ${[]}                                             | ${0}
+    ${'envases más pequeños'}          | ${[dado('10', 3)]}                                | ${30}
+    ${'la mitad de concentración'}     | ${[{ ...dado('10', 3), medicamento: M250 }]}      | ${15}
+    ${'un envase y una fracción'}      | ${[dado('14', 1), dado('100', 0, 20)]}            | ${34}
+    ${'un envase sin contenido'}       | ${[dado(null, 1)]}                                | ${null}
+    ${'una fracción que no se conoce'} | ${[{ ...dado('100', 0, 2), sinContenido: true }]} | ${null}
+  `('equivale en unidades recetadas: $caso → $unidades', ({ entregado, unidades }) => {
+    const P = { medicamento: M, presentacion: p('100'), envases: 1 };
+    expect(unidadesEntregadas(P, entregado)).toBe(unidades);
   });
 });

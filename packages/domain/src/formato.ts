@@ -56,6 +56,8 @@ export interface Entregado {
   envases: number;
   /** Unidades de dosificación entregadas en fracciones. */
   unidadesForma: number;
+  /** De alguna fracción no se sabe cuántas unidades tiene (specs/031): la cantidad no se puede calcular. */
+  sinContenido?: boolean;
 }
 
 export interface ResultadoFormato {
@@ -91,7 +93,7 @@ function paPendiente(p: PrescritoFormato, entregado: Entregado[]): Decimal | nul
   if (paId === undefined || !c1 || !pendiente) return null;
   for (const e of entregado) {
     const c = e.medicamento ? (concentraciones(e.medicamento).get(paId) ?? null) : null;
-    if (!c || !e.presentacion || c.num !== c1.num || c.den !== c1.den) return null;
+    if (!c || !e.presentacion || e.sinContenido || c.num !== c1.num || c.den !== c1.den) return null;
     if (e.envases) {
       const porEnvase = totalPaEnvase(c, contenidoEnvase(e.presentacion));
       if (!porEnvase) return null;
@@ -152,6 +154,18 @@ export function envasesRestantesSustituto(
   const pendiente = paPendiente(prescrito, entregado);
   if (!pendiente || !porEnvase || porEnvase.isZero()) return null;
   return Math.max(0, pendiente.div(porEnvase).floor().toNumber());
+}
+
+/**
+ * Unidades del envase prescrito a las que equivale todo lo entregado, de cualquier tamaño y concentración (specs/031), o `null`
+ * si no se puede calcular.
+ */
+export function unidadesEntregadas(prescrito: PrescritoFormato, entregado: Entregado[]): number | null {
+  const [c1] = concentraciones(prescrito.medicamento).values();
+  const total = totalPaPrescrito(c1 ?? null, prescrito);
+  const pendiente = paPendiente(prescrito, entregado);
+  if (!c1 || c1.den !== 'unidad' || !total || !pendiente) return null;
+  return total.minus(pendiente).div(c1.valor).toNumber();
 }
 
 /**

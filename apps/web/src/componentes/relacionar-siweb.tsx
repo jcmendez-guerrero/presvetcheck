@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link2 } from 'lucide-react';
 import { ApiError, post, put } from '../lib/api';
 import { CN } from '../lib/textos';
+import { ProductosSiweb, type ProductoSiweb } from './productos-siweb';
 import { Boton, Campo, Cargando, Mensaje } from './ui';
 
 interface Variante {
@@ -11,9 +12,10 @@ interface Variante {
   name?: string | null;
   product_name?: string | null;
 }
-type Resolucion =
+type Resolucion = { productos: ProductoSiweb[] } & (
   | { estado: 'MAPEADO'; variantes: { variantId: number; sku: string | null }[] }
-  | { estado: 'ELEGIR' | 'NO_ENCONTRADO'; candidatos: Variante[] };
+  | { estado: 'ELEGIR' | 'NO_ENCONTRADO'; candidatos: Variante[] }
+);
 interface Mapeo {
   variante: Variante;
   cumpleConvencion: boolean;
@@ -32,6 +34,7 @@ const mensajeDe = (e: unknown) =>
  * producto o no se ha podido leer), la persona indica qué producto de Siweb360 va a dispensar: se guarda la
  * relación CN ↔ SKU y se vuelve a leer el stock. La API de Siweb360 no permite editar productos, así que si el
  * SKU o el nombre no llevan el CN se ofrece crear la tarea de renombrado (bandeja «Pendiente en Siweb360»).
+ * Los productos del mismo código nacional se listan juntos, para indicar cuál es la caja y cuál una fracción.
  */
 export function RelacionarSiweb({
   cn,
@@ -39,7 +42,7 @@ export function RelacionarSiweb({
   onRelacionado,
 }: {
   cn: string;
-  estado: 'SIN_MAPEO' | 'NO_DISPONIBLE' | null;
+  estado: 'SIN_MAPEO' | 'NO_DISPONIBLE' | 'POR_CLASIFICAR' | null;
   onRelacionado: () => void;
 }) {
   const [sku, setSku] = useState('');
@@ -54,7 +57,11 @@ export function RelacionarSiweb({
     retry: false,
     refetchOnWindowFocus: false,
   });
-  const candidatos = cand.data && cand.data.estado !== 'MAPEADO' ? cand.data.candidatos : [];
+  const productos = cand.data?.productos ?? [];
+  const candidatos =
+    cand.data && cand.data.estado !== 'MAPEADO'
+      ? cand.data.candidatos.filter((v) => !productos.some((p) => p.variantId === v.id))
+      : [];
 
   const relacionar = async (cuerpo: { variantId: number } | { sku: string }) => {
     setOcupado(true);
@@ -144,14 +151,29 @@ export function RelacionarSiweb({
     >
       <p className="font-semibold">
         <Link2 aria-hidden className="mr-1 inline h-4 w-4" />
-        {estado === 'SIN_MAPEO'
-          ? `Este código nacional no está relacionado con ningún producto de Siweb360.`
-          : estado === 'NO_DISPONIBLE'
-            ? 'No se ha podido validar el stock en Siweb360.'
-            : `${CN} ${cn}.`}{' '}
-        Indica el producto de Siweb360 que vas a dispensar y quedará relacionado para las próximas veces.
+        {estado === 'POR_CLASIFICAR' ? (
+          'Indica cuál es la caja completa y cuál una fracción.'
+        ) : (
+          <>
+            {estado === 'SIN_MAPEO'
+              ? `Este código nacional no está relacionado con ningún producto de Siweb360.`
+              : estado === 'NO_DISPONIBLE'
+                ? 'No se ha podido validar el stock en Siweb360.'
+                : `${CN} ${cn}.`}{' '}
+            Indica el producto de Siweb360 que vas a dispensar y quedará relacionado para las próximas veces.
+          </>
+        )}
       </p>
       {cand.isFetching && <Cargando texto="Buscando productos parecidos en Siweb360…" />}
+      {cand.error && <Mensaje tipo="error">{mensajeDe(cand.error)}</Mensaje>}
+      <ProductosSiweb
+        cn={cn}
+        productos={productos}
+        onCambio={() => {
+          void cand.refetch();
+          onRelacionado();
+        }}
+      />
       {candidatos.length > 0 && (
         <ul className="flex flex-col gap-1">
           {candidatos.map((v) => (
@@ -172,22 +194,24 @@ export function RelacionarSiweb({
           ))}
         </ul>
       )}
-      <form
-        className="flex flex-wrap items-end gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (sku.trim()) void relacionar({ sku: sku.trim() });
-        }}
-      >
-        <Campo
-          etiqueta="SKU en Siweb360 del envase que vas a dispensar"
-          value={sku}
-          onChange={(e) => setSku(e.target.value)}
-        />
-        <Boton type="submit" disabled={ocupado || !sku.trim()}>
-          {ocupado ? 'Comprobando en Siweb360…' : 'Relacionar'}
-        </Boton>
-      </form>
+      {estado !== 'POR_CLASIFICAR' && (
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (sku.trim()) void relacionar({ sku: sku.trim() });
+          }}
+        >
+          <Campo
+            etiqueta="SKU en Siweb360 del envase que vas a dispensar"
+            value={sku}
+            onChange={(e) => setSku(e.target.value)}
+          />
+          <Boton type="submit" disabled={ocupado || !sku.trim()}>
+            {ocupado ? 'Comprobando en Siweb360…' : 'Relacionar'}
+          </Boton>
+        </form>
+      )}
       {error && <Mensaje tipo="error">{error}</Mensaje>}
     </div>
   );

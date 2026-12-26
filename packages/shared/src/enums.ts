@@ -7,6 +7,8 @@ export type Severidad = z.infer<typeof Severidad>;
 /** Resultado por línea del motor de decisión (SPEC §4.3). */
 export const Decision = z.enum([
   'DISPENSAR',
+  /** Sin envases completos, pero con productos de fracción del mismo medicamento (specs/031). */
+  'DISPENSAR_FRACCION',
   'DISPENSAR_CON_AVISO',
   'SUSTITUIR',
   'PEDIR',

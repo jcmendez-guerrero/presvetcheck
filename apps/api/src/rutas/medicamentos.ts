@@ -158,7 +158,12 @@ export async function rutasMedicamentos(app: App, d: AppDeps) {
       const pres = await med.presentacion(req.params.cn);
       const m = pres ? await med.info(pres.nregistro) : null;
       const s = await d.stock.lotes(req.params.cn, m ? { nombre: m.nombre, labtitular: m.labtitular } : null);
-      if (s.estado !== 'OK') return { estado: s.estado, propuesta: null };
+      if (s.estado !== 'OK') return { estado: s.estado, propuesta: null, fracciones: null };
+      const f = await d.stock.fracciones(req.params.cn);
+      const formatos = f.formatos.map(({ lotes, ...x }) => {
+        const p = proponerLotes({ lotes, unidades: 1, hoy: hoyDe(d), duracionDias: null });
+        return { ...x, disponible: p.disponibleTotal, primerLote: p.recomendado };
+      });
       return {
         estado: s.estado,
         avisosStock: s.avisos,
@@ -168,6 +173,10 @@ export async function rutasMedicamentos(app: App, d: AppDeps) {
           hoy: hoyDe(d),
           duracionDias: req.query.duracionDias ?? null,
         }),
+        fracciones:
+          formatos.length || (pres?.fraccionable && f.estado === 'NO_DISPONIBLE')
+            ? { estado: f.estado, formatos }
+            : null,
       };
     },
   );

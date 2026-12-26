@@ -13,7 +13,8 @@ export function normalizarCn(cn: string): string {
  * CN escrito a mano en un nombre: «CN 584187.8», «CN: 584187», «C.N. 5841878», «CN584187-8»… El 7.º dígito
  * (control) es opcional y se descarta.
  */
-const CN_AL_FINAL = /C\.?N[\s.:#-]*(\d{6})(?:[.-]?\d)?$/i;
+// Al final admite dos cifras tras el separador («CN591970.06») y el sufijo de los productos de fracción («-V1», specs/031).
+const CN_AL_FINAL = /C\.?N[\s.:#-]*(\d{6})(?:\d|[.-]\d{1,2})?(?:-V\d{1,2})?$/i;
 // Separador tras «CN»: espacios, un «:», «#» o «-» opcional y más espacios. Se escribe con el separador dentro del
 // grupo opcional para que dos `\s*` seguidos no se repartan los mismos espacios (coste cuadrático).
 const CN_EN_NOMBRE = /\bC\.?\s?N\.?(?:\s*[:#-])?\s*(\d{6})(?:[.\-\s]?\d)?(?!\d)/i;

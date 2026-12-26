@@ -42,6 +42,7 @@ import {
   DomainError,
   TEXTO_MOTIVO,
   TEXTO_MOTIVO_RETIRADA,
+  claveLote,
   diaMadrid,
   rangoMadrid,
   type MotivoJustificacion,
@@ -794,6 +795,7 @@ export class RegistrosService {
           cnPrescrito: dispensacion.cnPrescrito,
           nombrePrescrito: dispensacion.nombrePrescrito,
           lote: dispensacion.lote,
+          lineaId: dispensacion.recetaLineaId,
           serie: dispensacion.serial,
           unidades: dispensacion.unidades,
           unidadesForma: dispensacion.unidadesForma,
@@ -863,6 +865,7 @@ export class RegistrosService {
             : dispensado,
           antibiotico: ficha?.antibiotico ?? null,
           lote: d.lote,
+          lineaId: d.lineaId,
           serie: d.serie,
           envases: fraccion ? 0 : d.unidades,
           cantidadTexto: null,
@@ -903,13 +906,20 @@ export class RegistrosService {
     hasta: string,
     filtro: FiltroRegistros = {},
   ): Promise<MovimientoInforme[]> {
-    const [entradas, salidas, bajas, altas] = await Promise.all([
+    const [entradas, filasSalidas, bajas, altas] = await Promise.all([
       this.entradas(desde, hasta, filtro),
       // Es un registro oficial: cuenta también las entregas de quien se opone a las estadísticas (specs/026, FR-033).
       this.salidasAnalisis(desde, hasta, { ...filtro, incluirOpuestas: true }),
       this.bajas(desde, hasta, filtro),
       this.altas(desde, hasta, filtro),
     ]);
+    // Una entrega en fracción con varios formatos del mismo lote son varias filas, pero una sola entrega (specs/031).
+    const entregas = new Set<string>();
+    const salidas = filasSalidas.filter((s) => {
+      if (!s.fraccion || s.serie || !s.lineaId) return true;
+      const clave = `${s.lineaId}|${claveLote(s.lote ?? '')}`;
+      return !entregas.has(clave) && !!entregas.add(clave);
+    });
     const series = [...new Set(salidas.flatMap((s) => (s.fraccion && s.serie ? [s.serie] : [])))];
     const anteriores = series.length
       ? await this.d.db

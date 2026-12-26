@@ -4,6 +4,7 @@ import {
   CodigoIncidencia,
   IsoDate,
   MetodoCaptura,
+  MotivoFraccion,
   PlantillaSalidas,
   TipoDocumento,
 } from '@mmx/shared';
@@ -26,6 +27,8 @@ export const EvaluarBody = z
     fechaReferencia: IsoDate.nullable().optional(),
     /** Modo formación (specs/017): la entrega ya ocurrió; no cuenta el stock de hoy y la validez es la de esa fecha. */
     retrospectivo: z.boolean().optional(),
+    /** Líneas en las que el propietario no quiere la fracción (specs/031). */
+    sinFraccion: z.array(z.number().int().positive()).max(50).optional(),
   })
   .default({});
 
@@ -45,6 +48,8 @@ export const EnvaseDto = z.object({
     .default(null),
   serie: z.string().max(40).nullable().default(null),
   metodoCaptura: MetodoCaptura,
+  /** Solo con `fraccion`: producto de fracción entregado; null = tomada de una caja, en unidades de dosificación. */
+  varianteFraccion: z.number().int().positive().nullable().default(null),
 });
 
 const texto = z.string().trim().max(300).nullable().default(null);
@@ -68,9 +73,14 @@ export const DispensacionConRecetaDto = z.object({
   confirmaCambioFormato: z.boolean().default(false),
   notaEntregadaTutor: z.boolean().default(false),
   confirmaDosisNoAjustable: z.boolean().default(false),
-  /** Dispensación fraccionada (solo presentaciones autorizadas): unidades de dosificación de un único envase abierto. */
+  /** Entrega en fracción (specs/031): cada envase es una parte, un lote de un formato. */
   fraccion: z
-    .object({ unidadesForma: z.number().int().positive().max(10000) })
+    .object({
+      motivo: MotivoFraccion,
+      acuerdoPropietario: z.literal(true),
+      /** La persona ha comprobado que no supera lo recetado, cuando las unidades no se pueden comparar. */
+      confirmaNoSupera: z.boolean().default(false),
+    })
     .nullable()
     .default(null),
   /** El cliente no quiere el resto: la línea queda entregada aunque no se cubra lo recetado (specs/033). */

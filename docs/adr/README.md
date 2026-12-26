@@ -25,3 +25,4 @@ Una ADR por fichero, a partir de la tabla de SPEC §1.
 - [ADR-21 · Veterinarios y clínicas como proveedores en Siweb360](./0021-contactos-proveedor-en-siweb.md)
 - [ADR-22 · La API de la app, abierta con permiso a agentes de IA y servicios](./0022-api-para-agentes-y-servicios.md)
 - [ADR-23 · Informe anual: copia completa de solo inserción por versión](./0023-informe-anual-versiones-definitivas.md)
+- [ADR-24 · Los productos de fracción de Siweb360 van en una tabla aparte](./0024-productos-de-fraccion-en-tabla-aparte.md)

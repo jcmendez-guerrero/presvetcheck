@@ -32,12 +32,12 @@ import {
   validarEleccionSoloPA,
   comoAvisosAltaManual,
   validarForzado,
+  ofreceFraccion,
   type ForzadoAceptado,
   type Incidencia,
   type ResultadoDecision,
   type SolicitudForzado,
   type StockPorCn,
-  parseFraccion,
   conservarTapado,
   ocultarConocidos,
   ocultarDnis,
@@ -221,13 +221,6 @@ export interface LineaEvaluada {
   incidencias: Incidencia[];
   forzado: ForzadoAceptado | null;
   opcionesSoloPA: Awaited<ReturnType<MedicamentosService['opcionesSoloPA']>> | null;
-  /** Presentación prescrita autorizada para dispensación fraccionada (guía §5.9), si lo está. */
-  fraccion: {
-    texto: string;
-    unidades: number | null;
-    unidad: string | null;
-    prescritas: number | null;
-  } | null;
 }
 
 export interface EvaluacionReceta {
@@ -1104,6 +1097,8 @@ export class RecetasService {
     fechaReferencia: string | null = null,
     retrospectivo?: boolean,
     limite?: AbortSignal,
+    /** Líneas en las que no se propone la fracción (specs/031): el propietario no la quiere. */
+    sinFraccion: readonly number[] | 'todas' = [],
   ): Promise<EvaluacionReceta> {
     const { r, conf, pol, especieId, receta2, lineas, ev } = await this.evaluacionDocumental(
       id,
@@ -1161,6 +1156,9 @@ export class RecetasService {
               ctxL.medicamento,
               candidatos.map((x) => x.presentacion.cn),
             );
+        // Después de las cajas y no a la vez: las dos lecturas pueden separar las fracciones guardadas como caja.
+        const fracciones =
+          stock.stock === 'NO_DISPONIBLE' ? null : await this.d.stock.fracciones(ctxL.presentacion.cn);
         res = decidirLinea({
           linea: l.orden,
           incidencias: incs,
@@ -1175,7 +1173,9 @@ export class RecetasService {
           entregaPasada: pasada,
           candidatos,
           stock: stock.stock,
-          avisosStock: stock.avisos,
+          fracciones,
+          omitirFraccion: sinFraccion === 'todas' || sinFraccion.includes(l.orden),
+          avisosStock: [...stock.avisos, ...(fracciones?.avisos ?? [])],
           ctx: {
             especieId,
             especieProduccion: conf.especieProduccion,
@@ -1229,14 +1229,6 @@ export class RecetasService {
         incidencias: incs,
         forzado,
         opcionesSoloPA: soloPA ? await this.med.opcionesSoloPA(l.principioActivoTexto, especieId) : null,
-        fraccion: ctxL.presentacion?.fraccionable
-          ? {
-              texto: ctxL.presentacion.fracciones ?? '',
-              unidades: parseFraccion(ctxL.presentacion.fracciones)?.unidades ?? null,
-              unidad: parseFraccion(ctxL.presentacion.fracciones)?.unidad ?? null,
-              prescritas: l.unidadesForma,
-            }
-          : null,
       });
     }
 
@@ -1254,7 +1246,8 @@ export class RecetasService {
       reglaVersion: ev.reglaVersion,
       evaluadaAt: ahoraDe(this.d).toISOString(),
     };
-    if (persistir) await this.persistirEvaluacion(id, r.estado, evaluacion, c);
+    if (persistir)
+      await this.persistirEvaluacion(id, r.estado, evaluacion, c, sinFraccion === 'todas' ? [] : sinFraccion);
     return evaluacion;
   }
 
@@ -1323,6 +1316,7 @@ export class RecetasService {
     estadoActual: EstadoReceta,
     e: EvaluacionReceta,
     c: ContextoPeticion,
+    sinFraccion: readonly number[],
   ) {
     await this.d.db.transaction(async (tx) => {
       const activas = await tx
@@ -1378,6 +1372,9 @@ export class RecetasService {
           decision: l.resultado.decision,
           motivos: l.resultado.motivos.map((m) => m.code),
           forzado: l.forzado?.codigos ?? null,
+          ...(sinFraccion.includes(l.orden) && ofreceFraccion(l.resultado.evidencias)
+            ? { fraccionRechazada: true }
+            : {}),
         })),
       });
     });

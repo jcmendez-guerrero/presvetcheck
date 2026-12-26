@@ -7,6 +7,7 @@ import { fecha } from '../lib/textos';
 import { Pagina } from '../componentes/layout';
 import { catalogoErrores, type ConsumoMesDto } from '@mmx/shared';
 import { Boton, Campo, Cargando, Mensaje, Tarjeta } from '../componentes/ui';
+import { ProductosSiweb, type ProductoSiweb } from '../componentes/productos-siweb';
 
 const PESTANAS = [
   'Probar lector',
@@ -343,19 +344,23 @@ export function Siweb() {
   const [cn, setCn] = useState('');
   const [sku, setSku] = useState('');
   const [res, setRes] = useState<unknown>(null);
+  // Con el código nacional buscado: el campo puede cambiar después.
+  const [relacion, setRelacion] = useState<{ cn: string; productos: ProductoSiweb[] } | null>(null);
   const { run, aviso } = useAccion();
+  const buscar = async (codigo: string) => {
+    const { productos, ...r } = await post<{ productos: ProductoSiweb[] }>(
+      '/api/admin/mapeo-siweb/resolver',
+      { cn: codigo },
+    );
+    setRelacion({ cn: codigo, productos });
+    setRes(productos.length ? null : r);
+  };
   return (
     <>
       <Tarjeta titulo="Mapeo código nacional ↔ Siweb360">
         <div className="grid gap-3 sm:grid-cols-4">
           <Campo etiqueta="Código nacional" value={cn} onChange={(e) => setCn(e.target.value)} />
-          <Boton
-            className="self-end"
-            variante="secundario"
-            onClick={() =>
-              void run(async () => setRes(await post('/api/admin/mapeo-siweb/resolver', { cn })))
-            }
-          >
+          <Boton className="self-end" variante="secundario" onClick={() => void run(() => buscar(cn))}>
             Buscar en Siweb360
           </Boton>
           <Campo etiqueta="SKU en Siweb360" value={sku} onChange={(e) => setSku(e.target.value)} />
@@ -375,6 +380,11 @@ export function Siweb() {
         >
           Hay que crearlo en Siweb360
         </Boton>
+        {relacion && (
+          <div className="mt-3">
+            <ProductosSiweb {...relacion} onCambio={() => void run(() => buscar(relacion.cn))} />
+          </div>
+        )}
         {res !== null && (
           <pre className="mt-3 overflow-auto rounded-xl bg-fondo p-3 text-sm">
             {JSON.stringify(res, null, 2)}

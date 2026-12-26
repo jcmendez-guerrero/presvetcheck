@@ -67,8 +67,17 @@ export function BandaPsicotropo() {
   );
 }
 
+export interface Cobro {
+  cn: string;
+  lote: string;
+  unidades: number;
+  /** Producto de fracción (specs/031); sin formato es un envase completo. */
+  sku?: string | null;
+  formato?: string | null;
+}
+
 /** Recordatorio fijo de cobro en el TPV con el lote (SPEC §5.2.4, D-02). */
-export function RecordatorioTpv({ items }: { items: { cn: string; lote: string; unidades: number }[] }) {
+export function RecordatorioTpv({ items }: { items: Cobro[] }) {
   const [copiados, setCopiados] = useState<Record<string, boolean>>({});
 
   const copiar = async (lote: string) => {
@@ -93,13 +102,22 @@ export function RecordatorioTpv({ items }: { items: { cn: string; lote: string; 
           const copiado = !!copiados[i.lote];
           return (
             <div
-              key={`${i.cn}-${i.lote}`}
+              key={`${i.cn}-${i.lote}-${i.formato ?? ''}`}
               className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-superficie p-3.5 shadow-xs ring-1 ring-borde"
             >
               <div className="flex flex-wrap items-baseline gap-3">
                 <span className="font-mono text-3xl font-extrabold text-marca">{i.lote}</span>
                 <span className="text-sm text-texto">
-                  Código nacional {i.cn} · <strong>{i.unidades}</strong> envase(s)
+                  {i.formato ? (
+                    <strong>
+                      Cobra: {i.formato}
+                      {i.sku ? `, ${i.sku}` : ''}, {i.unidades}
+                    </strong>
+                  ) : (
+                    <>
+                      Código nacional {i.cn} · <strong>{i.unidades}</strong> envase(s)
+                    </>
+                  )}
                 </span>
               </div>
 

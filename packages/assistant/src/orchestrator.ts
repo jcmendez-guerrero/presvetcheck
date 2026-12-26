@@ -19,7 +19,7 @@ import { TEXTO_SIN_INFORMACION } from './textos';
 
 export const MAX_RONDAS = 4;
 export const MAX_LLAMADAS = 8;
-export const MAX_CARACTERES_RESULTADO = 6000;
+export const MAX_CARACTERES_RESULTADO = 8000;
 export const MAX_HISTORIAL = 10;
 
 export interface EntradaTurno {

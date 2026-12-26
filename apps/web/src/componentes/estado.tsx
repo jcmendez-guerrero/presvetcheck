@@ -1,8 +1,18 @@
-import { AlertTriangle, CheckCircle2, Clock, Package, Repeat, ShieldAlert, XCircle } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Package,
+  PackageOpen,
+  Repeat,
+  ShieldAlert,
+  XCircle,
+} from 'lucide-react';
 import { DECISION, textoMotivo, type Motivo } from '../lib/textos';
 
 const ICONO = {
   DISPENSAR: CheckCircle2,
+  DISPENSAR_FRACCION: PackageOpen,
   DISPENSAR_CON_AVISO: AlertTriangle,
   SUSTITUIR: Repeat,
   PEDIR: Package,

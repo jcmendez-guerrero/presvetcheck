@@ -13,7 +13,7 @@ import { AvisoContacto } from '../contactos';
 import { RecetaConfirmada } from '../receta';
 import { Autor, FechaPublica, IdPublico, IncidenciaDto, TextoLibre, TextoPublico } from './comun';
 import { RecuentoConciliacion, SalidasConciliadas } from './conciliacion';
-import { PropuestaLotesDto } from './medicamentos';
+import { FormatoFraccionDto, PropuestaLotesDto } from './medicamentos';
 
 /** Respuestas de `rutas/recetas.ts` (specs/028). */
 
@@ -82,6 +82,17 @@ const Evidencias = z.object({
   psicotropo: z.boolean(),
   cn: TextoPublico.nullable(),
   lotes: PropuestaLotesDto.optional(),
+  /** Fracciones del medicamento prescrito (specs/031). */
+  fraccion: z
+    .object({
+      autorizada: z.boolean().nullable(),
+      texto: TextoPublico.nullable(),
+      prescritas: z.number().nullable(),
+      unidadesCaja: z.number().nullable(),
+      formatos: z.array(FormatoFraccionDto.extend({ lotes: PropuestaLotesDto })),
+      porClasificar: z.number(),
+    })
+    .optional(),
   alternativaFormato: z
     .object({
       cn: TextoPublico,
@@ -163,14 +174,6 @@ export const EvaluacionRespuesta = z.object({
           }),
         )
         .nullable(),
-      fraccion: z
-        .object({
-          texto: TextoPublico,
-          unidades: z.number().nullable(),
-          unidad: TextoPublico.nullable(),
-          prescritas: z.number().nullable(),
-        })
-        .nullish(),
     }),
   ),
   reglaVersion: TextoPublico,

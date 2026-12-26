@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Repeat, Search } from 'lucide-react';
 import { estadoRecetaSegunLineas } from '@mmx/domain';
 import type { CodigoIncidencia, RespuestaCompararMedicamentos } from '@mmx/shared';
@@ -11,6 +11,7 @@ import { guardarForzado } from '../lib/flujo';
 import { CN, fecha } from '../lib/textos';
 import type { Evaluacion, LineaEvaluada } from '../lib/tipos';
 import { EstadoDecision, ListaMotivos } from '../componentes/estado';
+import { FormatosDisponibles } from '../componentes/fraccion';
 import { ModalForzado } from '../componentes/forzado';
 import { EstadoBusqueda, ListaResultados } from '../componentes/estado-busqueda';
 import { Pagina } from '../componentes/layout';
@@ -24,9 +25,12 @@ import { BotonPreguntarLinea, TablaComparativaCriterios } from '../componentes/a
 export function Resultado() {
   const { id } = useParams({ from: '/recetas/$id/resultado' });
   const { avisos } = useSearch({ from: '/recetas/$id/resultado' });
+  // Líneas en las que el propietario no quiere la fracción: se propone la siguiente opción.
+  const [sinFraccion, setSinFraccion] = useState<number[]>([]);
   const q = useQuery({
-    queryKey: ['evaluacion', id],
-    queryFn: () => post<Evaluacion>(`/api/recetas/${id}/evaluar`),
+    queryKey: ['evaluacion', id, sinFraccion],
+    queryFn: () => post<Evaluacion>(`/api/recetas/${id}/evaluar`, { sinFraccion }),
+    placeholderData: keepPreviousData,
     refetchOnWindowFocus: false,
     // Al volver no se enseña la comprobación anterior: ofrecería entregar lo que ya se ha entregado.
     gcTime: 0,
@@ -76,6 +80,10 @@ export function Resultado() {
             recetaId={id}
             receta={qReceta.data}
             todas={e.lineas}
+            sinFraccion={sinFraccion}
+            onSinFraccion={(quiere) =>
+              setSinFraccion((x) => (quiere ? x.filter((o) => o !== l.orden) : [...x, l.orden]))
+            }
             medicamento={
               qReceta.data?.confirmacion?.lineas?.find((x) => x.orden === l.orden)?.medicamentoTexto ??
               undefined
@@ -89,11 +97,13 @@ export function Resultado() {
   );
 }
 
-function TarjetaLinea({
+export function TarjetaLinea({
   l,
   recetaId,
   receta,
   todas,
+  sinFraccion,
+  onSinFraccion,
   medicamento,
   especieTexto,
   indicacionTexto,
@@ -102,6 +112,9 @@ function TarjetaLinea({
   recetaId: string;
   receta: { estado: string; tipo: string } | undefined;
   todas: LineaEvaluada[];
+  sinFraccion: number[];
+  /** true = vuelve a ofrecer la fracción; false = el propietario no la quiere. */
+  onSinFraccion: (quiere: boolean) => void;
   medicamento?: string | undefined;
   especieTexto?: string | undefined;
   indicacionTexto?: string | undefined;
@@ -110,6 +123,7 @@ function TarjetaLinea({
   const qc = useQueryClient();
   const { usuario } = useAuth();
   const [forzar, setForzar] = useState(false);
+  const [clasificar, setClasificar] = useState(false);
   const [preguntarNoQuerida, setPreguntarNoQuerida] = useState(false);
   const [msg, setMsg] = useState<{ t: 'ok' | 'error'; m: string } | null>(null);
   const ev = l.resultado.evidencias;
@@ -123,7 +137,9 @@ function TarjetaLinea({
         x.orden !== l.orden &&
         x.estado !== 'DISPENSADA' &&
         x.estado !== 'NO_QUERIDA' &&
-        !['DISPENSAR', 'DISPENSAR_CON_AVISO', 'SUSTITUIR'].includes(x.resultado.decision),
+        !['DISPENSAR', 'DISPENSAR_FRACCION', 'DISPENSAR_CON_AVISO', 'SUSTITUIR'].includes(
+          x.resultado.decision,
+        ),
     )
     .map((x) => x.orden);
 
@@ -131,7 +147,11 @@ function TarjetaLinea({
     nav({
       to: '/recetas/$id/dispensar/$linea',
       params: { id: recetaId, linea: String(l.orden) },
-      search: { pendientes: pendientes.join(','), ...extra },
+      search: {
+        pendientes: pendientes.join(','),
+        ...(sinFraccion.includes(l.orden) ? { sinFraccion: '1' } : {}),
+        ...extra,
+      },
     });
 
   const sustituir = async (cn: string) => {
@@ -224,6 +244,30 @@ function TarjetaLinea({
           Lote recomendado <strong className="font-mono">{ev.lotes.recomendado.lote}</strong> (caduca el{' '}
           {fecha(ev.lotes.recomendado.caducidad)})
         </p>
+      )}
+      {decision === 'DISPENSAR_FRACCION' && ev.fraccion && <FormatosDisponibles fraccion={ev.fraccion} />}
+      {!!ev.fraccion?.porClasificar && (
+        <Mensaje tipo="aviso">
+          Hay productos por clasificar como caja o fracción en Siweb360: sus existencias no se tienen en
+          cuenta.{' '}
+          {ev.cn && !clasificar && (
+            <Boton variante="texto" onClick={() => setClasificar(true)}>
+              Clasificar productos
+            </Boton>
+          )}
+        </Mensaje>
+      )}
+      {clasificar && ev.cn && (
+        <RelacionarSiweb
+          cn={ev.cn}
+          estado="POR_CLASIFICAR"
+          onRelacionado={() => void qc.invalidateQueries({ queryKey: ['evaluacion', recetaId] })}
+        />
+      )}
+      {sinFraccion.includes(l.orden) && (
+        <Boton variante="texto" onClick={() => onSinFraccion(true)}>
+          Volver a ofrecer la fracción
+        </Boton>
       )}
       {decision === 'DISPENSAR_CON_AVISO' && ev.alternativaFormato && (
         <div className="mt-3 rounded-xl bg-dispensar-bg p-3">
@@ -318,6 +362,20 @@ function TarjetaLinea({
           </Boton>
         </div>
       )}
+      {decision === 'DISPENSAR_FRACCION' && (
+        <div className={ACCIONES_FIJAS}>
+          <Boton data-testid={`dispensar-fraccion-${l.orden}`} onClick={() => void irADispensar()}>
+            Dispensar en fracción
+          </Boton>
+          <Boton
+            variante="secundario"
+            data-testid={`sin-fraccion-${l.orden}`}
+            onClick={() => onSinFraccion(false)}
+          >
+            El propietario no quiere la fracción
+          </Boton>
+        </div>
+      )}
       {decision === 'NO_CONFORME' && ev.forzable && (
         <div className="mt-4">
           <Boton variante="peligro" onClick={() => setForzar(true)}>
@@ -395,9 +453,12 @@ function TarjetaLinea({
             try {
               const r = await post<Evaluacion>(`/api/recetas/${recetaId}/evaluar`, {
                 forzados: { [l.orden]: s },
+                sinFraccion,
               });
               const nueva = r.lineas.find((x) => x.orden === l.orden)!;
-              if (!['DISPENSAR', 'DISPENSAR_CON_AVISO'].includes(nueva.resultado.decision)) {
+              if (
+                !['DISPENSAR', 'DISPENSAR_FRACCION', 'DISPENSAR_CON_AVISO'].includes(nueva.resultado.decision)
+              ) {
                 setMsg({
                   t: 'error',
                   m: `Tras forzar, la línea queda en «${nueva.resultado.decision}»: no hay stock para dispensar.`,

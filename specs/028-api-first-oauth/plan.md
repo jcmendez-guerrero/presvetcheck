@@ -89,7 +89,7 @@ packages/
 │   ├── errors.ts, i18n/errores.es.json   # códigos de contracts/api.md
 │   └── ayuda/secciones.ts           # qué significa «Preparado por»
 ├── db/
-│   ├── migrations/0033_api_clientes.sql  # NUEVO
+│   ├── migrations/0034_api_clientes.sql  # NUEVO
 │   └── src/schema/api.ts            # NUEVO; + version en entradas.ts y recetas.ts
 └── reports/src/                     # movimientos con campos a partir de RegistrosService
 apps/api/

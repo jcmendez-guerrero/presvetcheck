@@ -7,6 +7,7 @@ import { useAuth } from '../lib/auth';
 import { CN } from '../lib/textos';
 import { DatosRegistro } from '../paginas/revision';
 import { AvisosContacto } from './avisos-contacto';
+import type { Cobro } from './bandas';
 import { Boton, Campo, Mensaje, Tarjeta } from './ui';
 import { TicketMultiRxModal } from './ticket-multi-rx';
 
@@ -33,13 +34,7 @@ const TEXTO_ESTADO: Record<EstadoSalida, { t: string; c: string }> = {
  * Tras confirmar la dispensación: datos para el registro de salidas (ahora o «Dejar pendiente») y estado de la
  * conciliación con el ticket del TPV. En la demo, «Simular cobro en TPV» crea el ticket.
  */
-export function TrasDispensar({
-  recetaId,
-  cobro,
-}: {
-  recetaId: string;
-  cobro: { cn: string; lote: string; unidades: number }[];
-}) {
+export function TrasDispensar({ recetaId, cobro }: { recetaId: string; cobro: Cobro[] }) {
   const { config } = useAuth();
   const qc = useQueryClient();
   const q = useQuery({
@@ -55,6 +50,8 @@ export function TrasDispensar({
         `/api/recetas/${recetaId}/conciliacion`,
       ),
   });
+  // El ticket simulado es siempre de cajas: una fracción no se puede simular.
+  const cajas = cobro.filter((c) => !c.formato);
   const [r, setR] = useState<RecetaConfirmadaInput | null>(null);
   const [estado, setEstado] = useState<'editando' | 'guardado' | 'pendiente'>('editando');
   const [avisos, setAvisos] = useState<AvisoContacto[]>([]);
@@ -105,9 +102,9 @@ export function TrasDispensar({
 
   return (
     <>
-      {config?.ventas === 'demo' && (
+      {config?.ventas === 'demo' && cajas.length > 0 && (
         <CobroDemo
-          cobro={cobro}
+          cobro={cajas}
           onCobrado={() => void qc.invalidateQueries({ queryKey: ['conciliacion', recetaId] })}
         />
       )}

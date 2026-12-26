@@ -102,10 +102,12 @@ const rDisp = createRoute({
   staticData: { anchoCompleto: true },
   validateSearch: (
     s: Record<string, unknown>,
-  ): { pendientes?: string; forzado?: string; sustitucion?: string } => ({
+  ): { pendientes?: string; forzado?: string; sustitucion?: string; sinFraccion?: string } => ({
     ...(typeof s.pendientes === 'string' ? { pendientes: s.pendientes } : {}),
     ...(s.forzado ? { forzado: String(s.forzado) } : {}),
     ...(typeof s.sustitucion === 'string' ? { sustitucion: s.sustitucion } : {}),
+    // El propietario no quiso la fracción (specs/031): aquí tampoco se propone.
+    ...(s.sinFraccion ? { sinFraccion: '1' } : {}),
   }),
 });
 const rVenta = createRoute({

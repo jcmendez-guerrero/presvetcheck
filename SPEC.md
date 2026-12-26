@@ -285,7 +285,7 @@ Severidades resultantes: `AVISO` (informativo) · `BLOQUEANTE_FORMA` (no se pued
 
 ### 4.3 Motor de decisión (por línea)
 
-Salida: `DISPENSAR | DISPENSAR_CON_AVISO | SUSTITUIR | PEDIR | NO_CONFORME`, con motivos y datos de soporte. Orden de evaluación:
+Salida: `DISPENSAR | DISPENSAR_FRACCION | DISPENSAR_CON_AVISO | SUSTITUIR | PEDIR | NO_CONFORME`, con motivos y datos de soporte. Orden de evaluación:
 
 <!-- editorconfig-checker-disable -->
 
@@ -294,6 +294,9 @@ Salida: `DISPENSAR | DISPENSAR_CON_AVISO | SUSTITUIR | PEDIR | NO_CONFORME`, con
     ¿Hay incidencias BLOQUEANTE_FORMA?                          → NO_CONFORME (forzable, 4.1.6);
         si se fuerza, se continúa en el paso 2 con forzado=true
  2. ¿Stock disponible de la presentación prescrita (mismo CN)?  → DISPENSAR (lote FEFO)
+    Si no, ¿stock en productos de fracción y CIMAVet autoriza fraccionar?
+                                                                 → DISPENSAR_FRACCION (4.3.2)
+        (si el propietario no la quiere, se continúa en el paso 3)
  3. ¿Stock de otra presentación que cumpla la REGLA DE FORMATO Y CONCENTRACIÓN (4.3.1)?
                                                                  → DISPENSAR_CON_AVISO
         (cambio de formato o de concentración; requiere confirmación del empleado
@@ -342,6 +345,17 @@ La receta en conjunto se resume como el peor estado de sus líneas, pero **cada 
 - Resguardo imprimible para el tutor: nº de receta, medicamentos pendientes, fecha y teléfono de la farmacia.
 - Un medicamento queda entregado cuando ya no cabe ningún envase más del tamaño entregado. Si cabe, la persona puede indicar que **el cliente no quiere el resto**: queda entregado, sin afectar a los demás de la receta, y la auditoría guarda cuántos envases no se entregaron. Anular esa entrega lo vuelve a abrir (specs/033).
 - Flag `ALLOW_PARTIAL_DISPENSATION` (por defecto `true`).
+
+#### 4.3.2 Dispensación fraccionada (specs/031, D-20)
+
+- Solo se fracciona la **presentación prescrita**, si CIMAVet lo **autoriza**. «No autorizada» y «no consta» son respuestas distintas y ninguna permite fraccionar.
+- El empleado indica formato, cantidad, lote, **motivo** (lo que requiere el tratamiento, o lo pide el propietario) y que el propietario **está de acuerdo** (acuerdo verbal).
+- La cantidad nunca supera lo prescrito; lo que se toma de una caja no puede llegar a la caja completa. Si no se puede comparar, el empleado confirma que no lo supera; en un psicótropo no se dispensa.
+- Una fracción distinta de la que nombra CIMAVet se permite con aviso y sale en la hoja «4d» del reporte semanal. **TODO(decision D-20)**.
+- Si antes se entregaron envases más pequeños (specs/033), cuentan por su cantidad de principio activo, no como cajas de las recetadas. De un psicótropo, un envase de cualquier tamaño ya agota la receta.
+- Una vez entregada la fracción, **la línea queda cerrada**: no se entrega el resto con esa receta. Anular la única salida la reabre.
+- Cada formato y lote es una salida con `unidades = 0`, `unidades_forma` y `fraccion`. Las cajas y las fracciones nunca se suman.
+- En el alta manual de una entrega pasada, estos incumplimientos quedan como aviso.
 
 ### 4.4 Sustitución
 
@@ -576,6 +590,8 @@ La API no expone un campo CN. Tabla `siweb_variant_map (cn, variant_id, product_
   c) **Marcar "Hay que crearlo en Siweb360"**.
   En a) y b) se guarda el mapeo (`manual`) y, si el SKU o el nombre no siguen la convención, se pregunta: "¿Actualizar el SKU y el nombre en Siweb360?" mostrando la propuesta.
 4. Un CN puede tener varias variantes (p. ej. duplicados): se admiten y se agregan para stock.
+5. **Fracciones** (specs/031, ADR-24): el SKU también puede acabar en `CN{cn}.{dd}` y llevar el sufijo `-Vn` (`LAB-00001-CN599970.06-V1`). Un producto cuyo nombre dice «Fraccionada» se guarda en `siweb_variante_formato` con su formato y su contenido, nunca en `siweb_variant_map`.
+  El sufijo `-Vn` por sí solo no basta: el producto queda por clasificar y sus existencias no se usan. La conciliación nocturna revisa las relaciones ya guardadas.
 
 **Alta y edición de productos — limitación de la API:** la documentación de Inventario indica que _el alta y edición de productos, variantes y almacenes se hace desde la aplicación_; la API pública no lo permite. Por tanto:
 
@@ -708,7 +724,7 @@ Convenciones: `snake_case`, PK `uuid` (v7), `created_at/updated_at timestamptz`,
 - `especie_id_individual` (especie_id, obligatorio bool)
 - `plataforma_receta_electronica` (id, nombre, reconocida_mapa bool null, url_verificacion null, patrones_deteccion jsonb)
 - `distribuidor` (id, nombre, cif, activo)
-- `siweb_variant_map` (ver 5.2.2), `gtin_cn` (gtin, cn, confirmado_por, confirmado_at)
+- `siweb_variant_map` (ver 5.2.2; solo cajas), `siweb_variante_formato` (cn, variant_id único, product_id, sku, nombre, tipo caja|fraccion, formato, contenido null, metodo auto|manual, verificado_por, verificado_at) — specs/031, `gtin_cn` (gtin, cn, confirmado_por, confirmado_at)
 - `siweb_tarea` (id, tipo crear|renombrar|codigo_barras|iva, cn null, variant_id null, nregistro, propuesta jsonb, origen recepcion_linea|mapeo|dispensacion, estado pendiente|hecha|descartada, creada_por, resuelta_por, resuelta_at)
 - `laboratorio_sku_prefijo` (labtitular_cimavet PK, prefijo único, ultimo_reservado int)
 - `usuario` (entra_oid PK, nombre, rol cache)
@@ -725,7 +741,7 @@ Convenciones: `snake_case`, PK `uuid` (v7), `created_at/updated_at timestamptz`,
 - `receta_linea` (id, receta_id, orden, texto_medicamento, texto_principio_activo, forma_texto, concentracion_texto, cantidad_envases, formato_texto, unidades_max, posologia jsonb, duracion_dias, tiempo_espera_texto, nregistro null, cn_prescrito null, decision, motivos jsonb,
   estado PENDIENTE|DISPENSADA|PENDIENTE_ENTREGA|NO_CONFORME|PEDIDA|NO_EN_RECETA|NO_QUERIDA, espera_desde null, espera_descartada_at null)
 - `dispensacion` (id, receta_linea_id null, canal presencial|online, con_receta bool, cn, nregistro, nombre_farmaco, principio_activo_txt, forma_txt, especie_txt, lote, caducidad, unidades, gtin, serial, metodo_captura scanner|camara|manual, lote_fefo_recomendado, motivo_lote_distinto,
-  es_sustitucion bool, cn_prescrito, sustitucion_id null, cambio_formato bool, forzado bool, defectos_forzados text[], motivo_forzado, revisado_garante jsonb null, propietario_id null, referencia_pedido null, empleado, fecha_venta timestamptz, anulada_por null) — **append-only**
+  es_sustitucion bool, cn_prescrito, sustitucion_id null, cambio_formato bool, forzado bool, defectos_forzados text[], motivo_forzado, revisado_garante jsonb null, propietario_id null, referencia_pedido null, empleado, fecha_venta timestamptz, anulada_por null, unidades_forma null, unidades_texto null, fraccion jsonb null: producto, motivo, acuerdo y fracción autorizada) — **append-only**
 - `sustitucion` (id, receta_linea_id, cn_propuesto, equivalencia jsonb, consentimiento_tutor jsonb, aviso_veterinario jsonb, urgencia jsonb null, autorizacion jsonb, anotacion jsonb, estado, modo PRE|POST)
 - `pedido_pendiente` (id, cn, nregistro, unidades, motivo, receta_linea_id null, contacto_tutor cifrado null, estado pendiente|recibido|entregado|cancelado)
 
@@ -1003,6 +1019,7 @@ Script `apps/worker/src/spikes/siweb-write-check.ts`. Como solo existe el almac�
 | D-15  | ~~Coste de compra del proveedor~~ **RESUELTA (2026-11-19):** se envía a Siweb360 `precio_coste` (con recargo de equivalencia); configurable con `coste_proveedor_base` en `config/rules/precios.v2.yaml` (specs/016)                                 | `precio_coste`                    | JC                                    |
 | D-16  | ~~Base jurídica del panel de análisis~~ **RESUELTA (2026-12-25):** interés legítimo, con alta en el RAT, aviso a los clientes y derecho de oposición (specs/026, FR-033). `ANALYTICS_DASHBOARD` se activa en cada entorno                            | `disabled`                        | Protección de datos                   |
 | D-19a | Cambiar el IVA de un producto por la API de Siweb360 (hoy solo se puede leer), por el outbox cuando exista (specs/019)                                                                                                                               | Tarea manual                      | JC                                    |
+| D-20  | Fracciones (specs/031): ¿vale una fracción distinta de la que nombra CIMAVet? ¿Y si la receta solo indica cajas? Severidades en `receta-campos.v1.yaml`                                                                                              | Permitir con aviso y revisión     | Veterinaria responsable               |
 
 ---
 

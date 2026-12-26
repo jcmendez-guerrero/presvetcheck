@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { and, desc, eq } from 'drizzle-orm';
 import {
   auditEvent,
+  cimavetPresentacion,
   conciliacion,
   dispensacion,
   outbox,
@@ -222,22 +223,23 @@ describe('specs/033 – US2: nunca más de lo recetado, sumando todos los tamañ
   });
 });
 
-describe('specs/033 – US2: fracciones (sin cambios salvo al mezclar tamaños)', () => {
+describe('specs/033 – US2: fracciones, que cierran el medicamento (specs/031)', () => {
   // BENAZECARE 5 mg (1865 ESP, 570361): 28 comprimidos, fracción de 14.
   const BNZ = '570361';
   beforeEach(
     async () =>
       void (await vivo({ stock: { [BNZ]: [{ lote: 'BNZ', caducidad: '2027-09-30', disponible: 9 }] } })),
   );
-  const benazecare = async (unidadesForma: number, cantidadEnvases: number | null) => {
+  const benazecare = async (unidadesForma: number, cantidadEnvases: number | null, ordenes = [1]) => {
     const id = await crearReceta(e.app);
     await confirmar(e.app, id, (r) => {
       const c = recetaCorrecta()(r);
       return {
         ...c,
         indicacion: 'Insuficiencia renal crónica',
-        lineas: c.lineas.map((l) => ({
-          ...l,
+        lineas: ordenes.map((orden) => ({
+          ...c.lineas[0]!,
+          orden,
           cn: BNZ,
           nregistro: '1865 ESP',
           cantidadEnvases,
@@ -247,36 +249,68 @@ describe('specs/033 – US2: fracciones (sin cambios salvo al mezclar tamaños)'
     });
     return id;
   };
-  const fraccion = { fraccion: { unidadesForma: 14 }, envases: envases(BNZ, 1, 'BNZ') };
+  const fraccion = (cn: string, unidades: number, lote = `P-${cn}`) => ({
+    fraccion: { motivo: 'tratamiento', acuerdoPropietario: true },
+    envases: envases(cn, unidades, lote),
+  });
 
-  it('una fracción a medias deja la línea pendiente y la siguiente la completa', async () => {
+  it('una fracción cierra la línea aunque falte cantidad: ni otra fracción ni un envase', async () => {
     const id = await benazecare(28, 1);
-    expect((await entregar(id, BNZ, 1, fraccion)).status).toBe(201);
-    expect(await estados(id)).toEqual(['PENDIENTE_ENTREGA']);
-    expect(opcion(await evaluar(id), BNZ)).toMatchObject({ admiteFraccion: true, porDefecto: true });
-    expect((await entregar(id, BNZ, 1, { envases: envases(BNZ, 1, 'BNZ') })).json.error).toMatchObject(
-      EXCESO,
-    );
-    expect((await entregar(id, BNZ, 1, fraccion)).status).toBe(201);
+    expect((await entregar(id, BNZ, 1, fraccion(BNZ, 14, 'BNZ'))).status).toBe(201);
     expect(await estados(id)).toEqual(['DISPENSADA']);
+    for (const o of [fraccion(BNZ, 14, 'BNZ'), { envases: envases(BNZ, 1, 'BNZ') }])
+      expect((await entregar(id, BNZ, 1, o)).json.error.code).toBe('CONFLICTO');
+  });
+
+  it('con lo demás marcado como «no lo quiere» (specs/032), la fracción cierra la receta', async () => {
+    const id = await benazecare(28, 1, [1, 2]);
+    const r = await api(e.app, 'dev-empleado', 'PUT', `/api/recetas/${id}/lineas/2/no-querida`, {
+      noQuerida: true,
+    });
+    expect(r.status).toBe(200);
+    expect((await entregar(id, BNZ, 1, fraccion(BNZ, 14, 'BNZ'))).status).toBe(201);
+    expect(await estados(id)).toEqual(['DISPENSADA', 'NO_QUERIDA']);
+    expect(await estadoReceta(id)).toBe('DISPENSADA');
   });
 
   it('tras un envase entero solo se fracciona lo que falta', async () => {
     const id = await benazecare(42, 2);
     expect((await entregar(id, BNZ, 1, { envases: envases(BNZ, 1, 'BNZ') })).status).toBe(201);
     expect(await estados(id)).toEqual(['PENDIENTE_ENTREGA']);
-    expect((await entregar(id, BNZ, 1, fraccion)).status).toBe(201);
-    expect(await estados(id)).toEqual(['DISPENSADA']);
-    expect((await entregar(id, BNZ, 1, fraccion)).json.error).toMatchObject({
+    expect((await entregar(id, BNZ, 1, fraccion(BNZ, 15, 'BNZ'))).json.error).toMatchObject({
       code: 'FRACCION_NO_VALIDA',
       detalles: { motivo: 'SUPERA_PRESCRITAS' },
     });
+    expect((await entregar(id, BNZ, 1, fraccion(BNZ, 14, 'BNZ'))).status).toBe(201);
+    expect(await estados(id)).toEqual(['DISPENSADA']);
+  });
+
+  it('tras envases más pequeños, la fracción se limita por comprimidos y no por envases', async () => {
+    await vivo();
+    const autorizar = (dispensacionFraccionada: boolean, fraccionesAutorizadas: string | null) =>
+      e.h.db
+        .update(cimavetPresentacion)
+        .set({ dispensacionFraccionada, fraccionesAutorizadas })
+        .where(eq(cimavetPresentacion.cn, DE100));
+    await autorizar(true, '10 fracciones de 1 blister de 10 comprimidos');
+    try {
+      const id = await recetaDe();
+      expect((await entregar(id, DE10, 3)).status).toBe(201);
+      expect((await entregar(id, DE100, 1, fraccion(DE100, 80))).json.error).toMatchObject({
+        code: 'FRACCION_NO_VALIDA',
+        detalles: { motivo: 'SUPERA_PRESCRITAS' },
+      });
+      expect((await entregar(id, DE100, 1, fraccion(DE100, 70))).status).toBe(201);
+      expect(await estados(id)).toEqual(['DISPENSADA']);
+    } finally {
+      await autorizar(false, null);
+    }
   });
 
   it('solo se fracciona la presentación prescrita', async () => {
     await vivo();
     const id = await recetaDe();
-    const r = await entregar(id, DE10, 1, { fraccion: { unidadesForma: 5 } });
+    const r = await entregar(id, DE10, 1, fraccion(DE10, 5));
     expect(r.json.error).toMatchObject({
       code: 'FRACCION_NO_VALIDA',
       detalles: { motivo: 'SOLO_PRESCRITA' },
@@ -520,7 +554,10 @@ describe('specs/033 – US5: el cliente no quiere el resto', () => {
   it('si la entrega lo cubre todo no anota nada; con una fracción se rechaza', async () => {
     await vivo();
     const id = await recetaDe();
-    const f = await entregar(id, DE100, 1, { cerrarResto: true, fraccion: { unidadesForma: 10 } });
+    const f = await entregar(id, DE100, 1, {
+      cerrarResto: true,
+      fraccion: { motivo: 'tratamiento', acuerdoPropietario: true },
+    });
     expect(f.json.error.code).toBe('VALIDACION');
     expect((await entregar(id, DE100, 1, { cerrarResto: true })).status).toBe(201);
     expect(await auditoria(id)).not.toHaveProperty('cerrarResto');

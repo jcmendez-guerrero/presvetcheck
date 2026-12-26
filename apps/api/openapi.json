@@ -1133,6 +1133,7 @@
                           "type": "string",
                           "enum": [
                             "DISPENSAR",
+                            "DISPENSAR_FRACCION",
                             "DISPENSAR_CON_AVISO",
                             "SUSTITUIR",
                             "PEDIR",
@@ -1246,7 +1247,13 @@
                                   "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                                   "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                                   "LOTE_NO_RECIBIDO",
-                                  "DNI_RETIRA_NO_INDICADO"
+                                  "DNI_RETIRA_NO_INDICADO",
+                                  "FRACCION_SIN_ENVASE_COMPLETO",
+                                  "FRACCION_NO_AUTORIZADA",
+                                  "FRACCION_AUTORIZACION_NO_CONSTA",
+                                  "FRACCIONES_NO_COMPROBADAS",
+                                  "FRACCION_DISTINTA_AUTORIZADA",
+                                  "FRACCION_RECETA_SIN_UNIDADES"
                                 ]
                               },
                               "severidad": {
@@ -1350,6 +1357,7 @@
                                     "type": "string",
                                     "enum": [
                                       "DISPENSAR",
+                                      "DISPENSAR_FRACCION",
                                       "DISPENSAR_CON_AVISO",
                                       "SUSTITUIR",
                                       "PEDIR",
@@ -1441,7 +1449,13 @@
                                             "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                                             "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                                             "LOTE_NO_RECIBIDO",
-                                            "DNI_RETIRA_NO_INDICADO"
+                                            "DNI_RETIRA_NO_INDICADO",
+                                            "FRACCION_SIN_ENVASE_COMPLETO",
+                                            "FRACCION_NO_AUTORIZADA",
+                                            "FRACCION_AUTORIZACION_NO_CONSTA",
+                                            "FRACCIONES_NO_COMPROBADAS",
+                                            "FRACCION_DISTINTA_AUTORIZADA",
+                                            "FRACCION_RECETA_SIN_UNIDADES"
                                           ]
                                         },
                                         "severidad": {
@@ -1580,7 +1594,13 @@
                                             "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                                             "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                                             "LOTE_NO_RECIBIDO",
-                                            "DNI_RETIRA_NO_INDICADO"
+                                            "DNI_RETIRA_NO_INDICADO",
+                                            "FRACCION_SIN_ENVASE_COMPLETO",
+                                            "FRACCION_NO_AUTORIZADA",
+                                            "FRACCION_AUTORIZACION_NO_CONSTA",
+                                            "FRACCIONES_NO_COMPROBADAS",
+                                            "FRACCION_DISTINTA_AUTORIZADA",
+                                            "FRACCION_RECETA_SIN_UNIDADES"
                                           ]
                                         }
                                       },
@@ -1801,6 +1821,283 @@
                                         ],
                                         "additionalProperties": false
                                       },
+                                      "fraccion": {
+                                        "type": "object",
+                                        "properties": {
+                                          "autorizada": {
+                                            "type": "boolean",
+                                            "nullable": true
+                                          },
+                                          "texto": {
+                                            "type": "string",
+                                            "nullable": true
+                                          },
+                                          "prescritas": {
+                                            "type": "number",
+                                            "nullable": true
+                                          },
+                                          "unidadesCaja": {
+                                            "type": "number",
+                                            "nullable": true
+                                          },
+                                          "formatos": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "properties": {
+                                                "variantId": {
+                                                  "type": "number"
+                                                },
+                                                "sku": {
+                                                  "type": "string",
+                                                  "nullable": true
+                                                },
+                                                "formato": {
+                                                  "type": "string"
+                                                },
+                                                "contenido": {
+                                                  "type": "number",
+                                                  "nullable": true
+                                                },
+                                                "disponible": {
+                                                  "type": "number"
+                                                },
+                                                "lotes": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "recomendado": {
+                                                      "type": "object",
+                                                      "properties": {
+                                                        "lote": {
+                                                          "type": "string"
+                                                        },
+                                                        "caducidad": {
+                                                          "type": "string",
+                                                          "nullable": true
+                                                        },
+                                                        "disponible": {
+                                                          "type": "number"
+                                                        },
+                                                        "creadoAt": {
+                                                          "type": "string",
+                                                          "nullable": true
+                                                        },
+                                                        "variantId": {
+                                                          "type": "number"
+                                                        },
+                                                        "ubicacion": {
+                                                          "type": "string",
+                                                          "nullable": true
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "lote",
+                                                        "caducidad",
+                                                        "disponible",
+                                                        "creadoAt",
+                                                        "variantId"
+                                                      ],
+                                                      "additionalProperties": false,
+                                                      "nullable": true
+                                                    },
+                                                    "reparto": {
+                                                      "type": "array",
+                                                      "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "lote": {
+                                                            "type": "string"
+                                                          },
+                                                          "unidades": {
+                                                            "type": "number"
+                                                          },
+                                                          "caducidad": {
+                                                            "type": "string",
+                                                            "nullable": true
+                                                          },
+                                                          "variantId": {
+                                                            "type": "number"
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "lote",
+                                                          "unidades",
+                                                          "caducidad",
+                                                          "variantId"
+                                                        ],
+                                                        "additionalProperties": false
+                                                      }
+                                                    },
+                                                    "alternativaQueCubre": {
+                                                      "type": "object",
+                                                      "properties": {
+                                                        "lote": {
+                                                          "type": "string"
+                                                        },
+                                                        "caducidad": {
+                                                          "type": "string",
+                                                          "nullable": true
+                                                        },
+                                                        "disponible": {
+                                                          "type": "number"
+                                                        },
+                                                        "creadoAt": {
+                                                          "type": "string",
+                                                          "nullable": true
+                                                        },
+                                                        "variantId": {
+                                                          "type": "number"
+                                                        },
+                                                        "ubicacion": {
+                                                          "type": "string",
+                                                          "nullable": true
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "lote",
+                                                        "caducidad",
+                                                        "disponible",
+                                                        "creadoAt",
+                                                        "variantId"
+                                                      ],
+                                                      "additionalProperties": false,
+                                                      "nullable": true
+                                                    },
+                                                    "avisos": {
+                                                      "type": "array",
+                                                      "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "code": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                              "LOTE_CADUCA_ANTES_FIN_TRATAMIENTO",
+                                                              "LOTE_SIN_CADUCIDAD",
+                                                              "STOCK_INSUFICIENTE"
+                                                            ]
+                                                          },
+                                                          "params": {
+                                                            "type": "object",
+                                                            "additionalProperties": {
+                                                              "anyOf": [
+                                                                {
+                                                                  "type": "string"
+                                                                },
+                                                                {
+                                                                  "type": "number"
+                                                                }
+                                                              ]
+                                                            }
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "code",
+                                                          "params"
+                                                        ],
+                                                        "additionalProperties": false
+                                                      }
+                                                    },
+                                                    "excluidos": {
+                                                      "type": "array",
+                                                      "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "lote": {
+                                                            "type": "string"
+                                                          },
+                                                          "motivo": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                              "CADUCADO",
+                                                              "SIN_DISPONIBLE"
+                                                            ]
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "lote",
+                                                          "motivo"
+                                                        ],
+                                                        "additionalProperties": false
+                                                      }
+                                                    },
+                                                    "disponibleTotal": {
+                                                      "type": "number"
+                                                    },
+                                                    "ordenados": {
+                                                      "type": "array",
+                                                      "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "lote": {
+                                                            "type": "string"
+                                                          },
+                                                          "caducidad": {
+                                                            "type": "string",
+                                                            "nullable": true
+                                                          },
+                                                          "disponible": {
+                                                            "type": "number"
+                                                          },
+                                                          "creadoAt": {
+                                                            "type": "string",
+                                                            "nullable": true
+                                                          },
+                                                          "variantId": {
+                                                            "type": "number"
+                                                          },
+                                                          "ubicacion": {
+                                                            "type": "string",
+                                                            "nullable": true
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "lote",
+                                                          "caducidad",
+                                                          "disponible",
+                                                          "creadoAt",
+                                                          "variantId"
+                                                        ],
+                                                        "additionalProperties": false
+                                                      }
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "recomendado",
+                                                    "reparto",
+                                                    "alternativaQueCubre",
+                                                    "avisos",
+                                                    "excluidos",
+                                                    "disponibleTotal",
+                                                    "ordenados"
+                                                  ],
+                                                  "additionalProperties": false
+                                                }
+                                              },
+                                              "required": [
+                                                "variantId",
+                                                "sku",
+                                                "formato",
+                                                "contenido",
+                                                "disponible",
+                                                "lotes"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "porClasificar": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "autorizada",
+                                          "texto",
+                                          "prescritas",
+                                          "unidadesCaja",
+                                          "formatos",
+                                          "porClasificar"
+                                        ],
+                                        "additionalProperties": false
+                                      },
                                       "alternativaFormato": {
                                         "type": "object",
                                         "properties": {
@@ -1948,7 +2245,13 @@
                                                     "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                                                     "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                                                     "LOTE_NO_RECIBIDO",
-                                                    "DNI_RETIRA_NO_INDICADO"
+                                                    "DNI_RETIRA_NO_INDICADO",
+                                                    "FRACCION_SIN_ENVASE_COMPLETO",
+                                                    "FRACCION_NO_AUTORIZADA",
+                                                    "FRACCION_AUTORIZACION_NO_CONSTA",
+                                                    "FRACCIONES_NO_COMPROBADAS",
+                                                    "FRACCION_DISTINTA_AUTORIZADA",
+                                                    "FRACCION_RECETA_SIN_UNIDADES"
                                                   ]
                                                 }
                                               },
@@ -2385,7 +2688,13 @@
                                                   "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                                                   "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                                                   "LOTE_NO_RECIBIDO",
-                                                  "DNI_RETIRA_NO_INDICADO"
+                                                  "DNI_RETIRA_NO_INDICADO",
+                                                  "FRACCION_SIN_ENVASE_COMPLETO",
+                                                  "FRACCION_NO_AUTORIZADA",
+                                                  "FRACCION_AUTORIZACION_NO_CONSTA",
+                                                  "FRACCIONES_NO_COMPROBADAS",
+                                                  "FRACCION_DISTINTA_AUTORIZADA",
+                                                  "FRACCION_RECETA_SIN_UNIDADES"
                                                 ]
                                               }
                                             },
@@ -2755,7 +3064,13 @@
                                             "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                                             "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                                             "LOTE_NO_RECIBIDO",
-                                            "DNI_RETIRA_NO_INDICADO"
+                                            "DNI_RETIRA_NO_INDICADO",
+                                            "FRACCION_SIN_ENVASE_COMPLETO",
+                                            "FRACCION_NO_AUTORIZADA",
+                                            "FRACCION_AUTORIZACION_NO_CONSTA",
+                                            "FRACCIONES_NO_COMPROBADAS",
+                                            "FRACCION_DISTINTA_AUTORIZADA",
+                                            "FRACCION_RECETA_SIN_UNIDADES"
                                           ]
                                         }
                                       },
@@ -2975,7 +3290,13 @@
                                                       "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                                                       "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                                                       "LOTE_NO_RECIBIDO",
-                                                      "DNI_RETIRA_NO_INDICADO"
+                                                      "DNI_RETIRA_NO_INDICADO",
+                                                      "FRACCION_SIN_ENVASE_COMPLETO",
+                                                      "FRACCION_NO_AUTORIZADA",
+                                                      "FRACCION_AUTORIZACION_NO_CONSTA",
+                                                      "FRACCIONES_NO_COMPROBADAS",
+                                                      "FRACCION_DISTINTA_AUTORIZADA",
+                                                      "FRACCION_RECETA_SIN_UNIDADES"
                                                     ]
                                                   }
                                                 },
@@ -3371,7 +3692,13 @@
                                         "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                                         "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                                         "LOTE_NO_RECIBIDO",
-                                        "DNI_RETIRA_NO_INDICADO"
+                                        "DNI_RETIRA_NO_INDICADO",
+                                        "FRACCION_SIN_ENVASE_COMPLETO",
+                                        "FRACCION_NO_AUTORIZADA",
+                                        "FRACCION_AUTORIZACION_NO_CONSTA",
+                                        "FRACCIONES_NO_COMPROBADAS",
+                                        "FRACCION_DISTINTA_AUTORIZADA",
+                                        "FRACCION_RECETA_SIN_UNIDADES"
                                       ]
                                     },
                                     "severidad": {
@@ -3504,7 +3831,13 @@
                                         "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                                         "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                                         "LOTE_NO_RECIBIDO",
-                                        "DNI_RETIRA_NO_INDICADO"
+                                        "DNI_RETIRA_NO_INDICADO",
+                                        "FRACCION_SIN_ENVASE_COMPLETO",
+                                        "FRACCION_NO_AUTORIZADA",
+                                        "FRACCION_AUTORIZACION_NO_CONSTA",
+                                        "FRACCIONES_NO_COMPROBADAS",
+                                        "FRACCION_DISTINTA_AUTORIZADA",
+                                        "FRACCION_RECETA_SIN_UNIDADES"
                                       ]
                                     }
                                   },
@@ -3554,34 +3887,6 @@
                                   ],
                                   "additionalProperties": false
                                 },
-                                "nullable": true
-                              },
-                              "fraccion": {
-                                "type": "object",
-                                "properties": {
-                                  "texto": {
-                                    "type": "string"
-                                  },
-                                  "unidades": {
-                                    "type": "number",
-                                    "nullable": true
-                                  },
-                                  "unidad": {
-                                    "type": "string",
-                                    "nullable": true
-                                  },
-                                  "prescritas": {
-                                    "type": "number",
-                                    "nullable": true
-                                  }
-                                },
-                                "required": [
-                                  "texto",
-                                  "unidades",
-                                  "unidad",
-                                  "prescritas"
-                                ],
-                                "additionalProperties": false,
                                 "nullable": true
                               }
                             },
@@ -3643,6 +3948,7 @@
                             "type": "string",
                             "enum": [
                               "DISPENSAR",
+                              "DISPENSAR_FRACCION",
                               "DISPENSAR_CON_AVISO",
                               "SUSTITUIR",
                               "PEDIR",
@@ -5758,7 +6064,13 @@
                               "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                               "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                               "LOTE_NO_RECIBIDO",
-                              "DNI_RETIRA_NO_INDICADO"
+                              "DNI_RETIRA_NO_INDICADO",
+                              "FRACCION_SIN_ENVASE_COMPLETO",
+                              "FRACCION_NO_AUTORIZADA",
+                              "FRACCION_AUTORIZACION_NO_CONSTA",
+                              "FRACCIONES_NO_COMPROBADAS",
+                              "FRACCION_DISTINTA_AUTORIZADA",
+                              "FRACCION_RECETA_SIN_UNIDADES"
                             ]
                           },
                           "severidad": {
@@ -5946,7 +6258,13 @@
                               "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                               "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                               "LOTE_NO_RECIBIDO",
-                              "DNI_RETIRA_NO_INDICADO"
+                              "DNI_RETIRA_NO_INDICADO",
+                              "FRACCION_SIN_ENVASE_COMPLETO",
+                              "FRACCION_NO_AUTORIZADA",
+                              "FRACCION_AUTORIZACION_NO_CONSTA",
+                              "FRACCIONES_NO_COMPROBADAS",
+                              "FRACCION_DISTINTA_AUTORIZADA",
+                              "FRACCION_RECETA_SIN_UNIDADES"
                             ]
                           }
                         },
@@ -5972,6 +6290,16 @@
                   },
                   "retrospectivo": {
                     "type": "boolean"
+                  },
+                  "sinFraccion": {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "exclusiveMinimum": true,
+                      "maximum": 9007199254740991,
+                      "minimum": 0
+                    }
                   }
                 }
               }
@@ -6019,6 +6347,7 @@
                       "type": "string",
                       "enum": [
                         "DISPENSAR",
+                        "DISPENSAR_FRACCION",
                         "DISPENSAR_CON_AVISO",
                         "SUSTITUIR",
                         "PEDIR",
@@ -6132,7 +6461,13 @@
                               "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                               "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                               "LOTE_NO_RECIBIDO",
-                              "DNI_RETIRA_NO_INDICADO"
+                              "DNI_RETIRA_NO_INDICADO",
+                              "FRACCION_SIN_ENVASE_COMPLETO",
+                              "FRACCION_NO_AUTORIZADA",
+                              "FRACCION_AUTORIZACION_NO_CONSTA",
+                              "FRACCIONES_NO_COMPROBADAS",
+                              "FRACCION_DISTINTA_AUTORIZADA",
+                              "FRACCION_RECETA_SIN_UNIDADES"
                             ]
                           },
                           "severidad": {
@@ -6236,6 +6571,7 @@
                                 "type": "string",
                                 "enum": [
                                   "DISPENSAR",
+                                  "DISPENSAR_FRACCION",
                                   "DISPENSAR_CON_AVISO",
                                   "SUSTITUIR",
                                   "PEDIR",
@@ -6327,7 +6663,13 @@
                                         "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                                         "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                                         "LOTE_NO_RECIBIDO",
-                                        "DNI_RETIRA_NO_INDICADO"
+                                        "DNI_RETIRA_NO_INDICADO",
+                                        "FRACCION_SIN_ENVASE_COMPLETO",
+                                        "FRACCION_NO_AUTORIZADA",
+                                        "FRACCION_AUTORIZACION_NO_CONSTA",
+                                        "FRACCIONES_NO_COMPROBADAS",
+                                        "FRACCION_DISTINTA_AUTORIZADA",
+                                        "FRACCION_RECETA_SIN_UNIDADES"
                                       ]
                                     },
                                     "severidad": {
@@ -6466,7 +6808,13 @@
                                         "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                                         "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                                         "LOTE_NO_RECIBIDO",
-                                        "DNI_RETIRA_NO_INDICADO"
+                                        "DNI_RETIRA_NO_INDICADO",
+                                        "FRACCION_SIN_ENVASE_COMPLETO",
+                                        "FRACCION_NO_AUTORIZADA",
+                                        "FRACCION_AUTORIZACION_NO_CONSTA",
+                                        "FRACCIONES_NO_COMPROBADAS",
+                                        "FRACCION_DISTINTA_AUTORIZADA",
+                                        "FRACCION_RECETA_SIN_UNIDADES"
                                       ]
                                     }
                                   },
@@ -6687,6 +7035,283 @@
                                     ],
                                     "additionalProperties": false
                                   },
+                                  "fraccion": {
+                                    "type": "object",
+                                    "properties": {
+                                      "autorizada": {
+                                        "type": "boolean",
+                                        "nullable": true
+                                      },
+                                      "texto": {
+                                        "type": "string",
+                                        "nullable": true
+                                      },
+                                      "prescritas": {
+                                        "type": "number",
+                                        "nullable": true
+                                      },
+                                      "unidadesCaja": {
+                                        "type": "number",
+                                        "nullable": true
+                                      },
+                                      "formatos": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "variantId": {
+                                              "type": "number"
+                                            },
+                                            "sku": {
+                                              "type": "string",
+                                              "nullable": true
+                                            },
+                                            "formato": {
+                                              "type": "string"
+                                            },
+                                            "contenido": {
+                                              "type": "number",
+                                              "nullable": true
+                                            },
+                                            "disponible": {
+                                              "type": "number"
+                                            },
+                                            "lotes": {
+                                              "type": "object",
+                                              "properties": {
+                                                "recomendado": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "lote": {
+                                                      "type": "string"
+                                                    },
+                                                    "caducidad": {
+                                                      "type": "string",
+                                                      "nullable": true
+                                                    },
+                                                    "disponible": {
+                                                      "type": "number"
+                                                    },
+                                                    "creadoAt": {
+                                                      "type": "string",
+                                                      "nullable": true
+                                                    },
+                                                    "variantId": {
+                                                      "type": "number"
+                                                    },
+                                                    "ubicacion": {
+                                                      "type": "string",
+                                                      "nullable": true
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "lote",
+                                                    "caducidad",
+                                                    "disponible",
+                                                    "creadoAt",
+                                                    "variantId"
+                                                  ],
+                                                  "additionalProperties": false,
+                                                  "nullable": true
+                                                },
+                                                "reparto": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "lote": {
+                                                        "type": "string"
+                                                      },
+                                                      "unidades": {
+                                                        "type": "number"
+                                                      },
+                                                      "caducidad": {
+                                                        "type": "string",
+                                                        "nullable": true
+                                                      },
+                                                      "variantId": {
+                                                        "type": "number"
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "lote",
+                                                      "unidades",
+                                                      "caducidad",
+                                                      "variantId"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                },
+                                                "alternativaQueCubre": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "lote": {
+                                                      "type": "string"
+                                                    },
+                                                    "caducidad": {
+                                                      "type": "string",
+                                                      "nullable": true
+                                                    },
+                                                    "disponible": {
+                                                      "type": "number"
+                                                    },
+                                                    "creadoAt": {
+                                                      "type": "string",
+                                                      "nullable": true
+                                                    },
+                                                    "variantId": {
+                                                      "type": "number"
+                                                    },
+                                                    "ubicacion": {
+                                                      "type": "string",
+                                                      "nullable": true
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "lote",
+                                                    "caducidad",
+                                                    "disponible",
+                                                    "creadoAt",
+                                                    "variantId"
+                                                  ],
+                                                  "additionalProperties": false,
+                                                  "nullable": true
+                                                },
+                                                "avisos": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "code": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "LOTE_CADUCA_ANTES_FIN_TRATAMIENTO",
+                                                          "LOTE_SIN_CADUCIDAD",
+                                                          "STOCK_INSUFICIENTE"
+                                                        ]
+                                                      },
+                                                      "params": {
+                                                        "type": "object",
+                                                        "additionalProperties": {
+                                                          "anyOf": [
+                                                            {
+                                                              "type": "string"
+                                                            },
+                                                            {
+                                                              "type": "number"
+                                                            }
+                                                          ]
+                                                        }
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "code",
+                                                      "params"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                },
+                                                "excluidos": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "lote": {
+                                                        "type": "string"
+                                                      },
+                                                      "motivo": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "CADUCADO",
+                                                          "SIN_DISPONIBLE"
+                                                        ]
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "lote",
+                                                      "motivo"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                },
+                                                "disponibleTotal": {
+                                                  "type": "number"
+                                                },
+                                                "ordenados": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "lote": {
+                                                        "type": "string"
+                                                      },
+                                                      "caducidad": {
+                                                        "type": "string",
+                                                        "nullable": true
+                                                      },
+                                                      "disponible": {
+                                                        "type": "number"
+                                                      },
+                                                      "creadoAt": {
+                                                        "type": "string",
+                                                        "nullable": true
+                                                      },
+                                                      "variantId": {
+                                                        "type": "number"
+                                                      },
+                                                      "ubicacion": {
+                                                        "type": "string",
+                                                        "nullable": true
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "lote",
+                                                      "caducidad",
+                                                      "disponible",
+                                                      "creadoAt",
+                                                      "variantId"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                }
+                                              },
+                                              "required": [
+                                                "recomendado",
+                                                "reparto",
+                                                "alternativaQueCubre",
+                                                "avisos",
+                                                "excluidos",
+                                                "disponibleTotal",
+                                                "ordenados"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "required": [
+                                            "variantId",
+                                            "sku",
+                                            "formato",
+                                            "contenido",
+                                            "disponible",
+                                            "lotes"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "porClasificar": {
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "autorizada",
+                                      "texto",
+                                      "prescritas",
+                                      "unidadesCaja",
+                                      "formatos",
+                                      "porClasificar"
+                                    ],
+                                    "additionalProperties": false
+                                  },
                                   "alternativaFormato": {
                                     "type": "object",
                                     "properties": {
@@ -6834,7 +7459,13 @@
                                                 "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                                                 "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                                                 "LOTE_NO_RECIBIDO",
-                                                "DNI_RETIRA_NO_INDICADO"
+                                                "DNI_RETIRA_NO_INDICADO",
+                                                "FRACCION_SIN_ENVASE_COMPLETO",
+                                                "FRACCION_NO_AUTORIZADA",
+                                                "FRACCION_AUTORIZACION_NO_CONSTA",
+                                                "FRACCIONES_NO_COMPROBADAS",
+                                                "FRACCION_DISTINTA_AUTORIZADA",
+                                                "FRACCION_RECETA_SIN_UNIDADES"
                                               ]
                                             }
                                           },
@@ -7271,7 +7902,13 @@
                                               "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                                               "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                                               "LOTE_NO_RECIBIDO",
-                                              "DNI_RETIRA_NO_INDICADO"
+                                              "DNI_RETIRA_NO_INDICADO",
+                                              "FRACCION_SIN_ENVASE_COMPLETO",
+                                              "FRACCION_NO_AUTORIZADA",
+                                              "FRACCION_AUTORIZACION_NO_CONSTA",
+                                              "FRACCIONES_NO_COMPROBADAS",
+                                              "FRACCION_DISTINTA_AUTORIZADA",
+                                              "FRACCION_RECETA_SIN_UNIDADES"
                                             ]
                                           }
                                         },
@@ -7641,7 +8278,13 @@
                                         "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                                         "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                                         "LOTE_NO_RECIBIDO",
-                                        "DNI_RETIRA_NO_INDICADO"
+                                        "DNI_RETIRA_NO_INDICADO",
+                                        "FRACCION_SIN_ENVASE_COMPLETO",
+                                        "FRACCION_NO_AUTORIZADA",
+                                        "FRACCION_AUTORIZACION_NO_CONSTA",
+                                        "FRACCIONES_NO_COMPROBADAS",
+                                        "FRACCION_DISTINTA_AUTORIZADA",
+                                        "FRACCION_RECETA_SIN_UNIDADES"
                                       ]
                                     }
                                   },
@@ -7861,7 +8504,13 @@
                                                   "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                                                   "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                                                   "LOTE_NO_RECIBIDO",
-                                                  "DNI_RETIRA_NO_INDICADO"
+                                                  "DNI_RETIRA_NO_INDICADO",
+                                                  "FRACCION_SIN_ENVASE_COMPLETO",
+                                                  "FRACCION_NO_AUTORIZADA",
+                                                  "FRACCION_AUTORIZACION_NO_CONSTA",
+                                                  "FRACCIONES_NO_COMPROBADAS",
+                                                  "FRACCION_DISTINTA_AUTORIZADA",
+                                                  "FRACCION_RECETA_SIN_UNIDADES"
                                                 ]
                                               }
                                             },
@@ -8257,7 +8906,13 @@
                                     "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                                     "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                                     "LOTE_NO_RECIBIDO",
-                                    "DNI_RETIRA_NO_INDICADO"
+                                    "DNI_RETIRA_NO_INDICADO",
+                                    "FRACCION_SIN_ENVASE_COMPLETO",
+                                    "FRACCION_NO_AUTORIZADA",
+                                    "FRACCION_AUTORIZACION_NO_CONSTA",
+                                    "FRACCIONES_NO_COMPROBADAS",
+                                    "FRACCION_DISTINTA_AUTORIZADA",
+                                    "FRACCION_RECETA_SIN_UNIDADES"
                                   ]
                                 },
                                 "severidad": {
@@ -8390,7 +9045,13 @@
                                     "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                                     "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                                     "LOTE_NO_RECIBIDO",
-                                    "DNI_RETIRA_NO_INDICADO"
+                                    "DNI_RETIRA_NO_INDICADO",
+                                    "FRACCION_SIN_ENVASE_COMPLETO",
+                                    "FRACCION_NO_AUTORIZADA",
+                                    "FRACCION_AUTORIZACION_NO_CONSTA",
+                                    "FRACCIONES_NO_COMPROBADAS",
+                                    "FRACCION_DISTINTA_AUTORIZADA",
+                                    "FRACCION_RECETA_SIN_UNIDADES"
                                   ]
                                 }
                               },
@@ -8440,34 +9101,6 @@
                               ],
                               "additionalProperties": false
                             },
-                            "nullable": true
-                          },
-                          "fraccion": {
-                            "type": "object",
-                            "properties": {
-                              "texto": {
-                                "type": "string"
-                              },
-                              "unidades": {
-                                "type": "number",
-                                "nullable": true
-                              },
-                              "unidad": {
-                                "type": "string",
-                                "nullable": true
-                              },
-                              "prescritas": {
-                                "type": "number",
-                                "nullable": true
-                              }
-                            },
-                            "required": [
-                              "texto",
-                              "unidades",
-                              "unidad",
-                              "prescritas"
-                            ],
-                            "additionalProperties": false,
                             "nullable": true
                           }
                         },
@@ -9302,7 +9935,8 @@
                             "nullable": true
                           },
                           "fraccionable": {
-                            "type": "boolean"
+                            "type": "boolean",
+                            "nullable": true
                           },
                           "fracciones": {
                             "type": "string",
@@ -9707,7 +10341,13 @@
                               "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                               "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                               "LOTE_NO_RECIBIDO",
-                              "DNI_RETIRA_NO_INDICADO"
+                              "DNI_RETIRA_NO_INDICADO",
+                              "FRACCION_SIN_ENVASE_COMPLETO",
+                              "FRACCION_NO_AUTORIZADA",
+                              "FRACCION_AUTORIZACION_NO_CONSTA",
+                              "FRACCIONES_NO_COMPROBADAS",
+                              "FRACCION_DISTINTA_AUTORIZADA",
+                              "FRACCION_RECETA_SIN_UNIDADES"
                             ]
                           },
                           "severidad": {
@@ -9966,11 +10606,99 @@
                       ],
                       "additionalProperties": false,
                       "nullable": true
+                    },
+                    "fracciones": {
+                      "type": "object",
+                      "properties": {
+                        "estado": {
+                          "type": "string",
+                          "enum": [
+                            "OK",
+                            "NO_DISPONIBLE"
+                          ]
+                        },
+                        "formatos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "variantId": {
+                                "type": "number"
+                              },
+                              "sku": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "formato": {
+                                "type": "string"
+                              },
+                              "contenido": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "disponible": {
+                                "type": "number"
+                              },
+                              "primerLote": {
+                                "type": "object",
+                                "properties": {
+                                  "lote": {
+                                    "type": "string"
+                                  },
+                                  "caducidad": {
+                                    "type": "string",
+                                    "nullable": true
+                                  },
+                                  "disponible": {
+                                    "type": "number"
+                                  },
+                                  "creadoAt": {
+                                    "type": "string",
+                                    "nullable": true
+                                  },
+                                  "variantId": {
+                                    "type": "number"
+                                  },
+                                  "ubicacion": {
+                                    "type": "string",
+                                    "nullable": true
+                                  }
+                                },
+                                "required": [
+                                  "lote",
+                                  "caducidad",
+                                  "disponible",
+                                  "creadoAt",
+                                  "variantId"
+                                ],
+                                "additionalProperties": false,
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "variantId",
+                              "sku",
+                              "formato",
+                              "contenido",
+                              "disponible",
+                              "primerLote"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "estado",
+                        "formatos"
+                      ],
+                      "additionalProperties": false,
+                      "nullable": true
                     }
                   },
                   "required": [
                     "estado",
-                    "propuesta"
+                    "propuesta",
+                    "fracciones"
                   ],
                   "additionalProperties": false
                 }
@@ -10087,7 +10815,8 @@
                               "nullable": true
                             },
                             "fraccionable": {
-                              "type": "boolean"
+                              "type": "boolean",
+                              "nullable": true
                             },
                             "fracciones": {
                               "type": "string",
@@ -10233,7 +10962,8 @@
                               "nullable": true
                             },
                             "fraccionable": {
-                              "type": "boolean"
+                              "type": "boolean",
+                              "nullable": true
                             },
                             "fracciones": {
                               "type": "string",
@@ -10393,7 +11123,8 @@
                           "nullable": true
                         },
                         "fraccionable": {
-                          "type": "boolean"
+                          "type": "boolean",
+                          "nullable": true
                         },
                         "fracciones": {
                           "type": "string",
@@ -10528,7 +11259,13 @@
                               "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                               "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                               "LOTE_NO_RECIBIDO",
-                              "DNI_RETIRA_NO_INDICADO"
+                              "DNI_RETIRA_NO_INDICADO",
+                              "FRACCION_SIN_ENVASE_COMPLETO",
+                              "FRACCION_NO_AUTORIZADA",
+                              "FRACCION_AUTORIZACION_NO_CONSTA",
+                              "FRACCIONES_NO_COMPROBADAS",
+                              "FRACCION_DISTINTA_AUTORIZADA",
+                              "FRACCION_RECETA_SIN_UNIDADES"
                             ]
                           },
                           "severidad": {
@@ -11094,6 +11831,14 @@
                                 "manual",
                                 "ventas_dia"
                               ]
+                            },
+                            "varianteFraccion": {
+                              "default": null,
+                              "type": "integer",
+                              "exclusiveMinimum": true,
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "nullable": true
                             }
                           },
                           "required": [
@@ -11195,7 +11940,13 @@
                                 "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                                 "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                                 "LOTE_NO_RECIBIDO",
-                                "DNI_RETIRA_NO_INDICADO"
+                                "DNI_RETIRA_NO_INDICADO",
+                                "FRACCION_SIN_ENVASE_COMPLETO",
+                                "FRACCION_NO_AUTORIZADA",
+                                "FRACCION_AUTORIZACION_NO_CONSTA",
+                                "FRACCIONES_NO_COMPROBADAS",
+                                "FRACCION_DISTINTA_AUTORIZADA",
+                                "FRACCION_RECETA_SIN_UNIDADES"
                               ]
                             }
                           },
@@ -11237,15 +11988,27 @@
                         "default": null,
                         "type": "object",
                         "properties": {
-                          "unidadesForma": {
-                            "type": "integer",
-                            "exclusiveMinimum": true,
-                            "maximum": 10000,
-                            "minimum": 0
+                          "motivo": {
+                            "type": "string",
+                            "enum": [
+                              "tratamiento",
+                              "propietario"
+                            ]
+                          },
+                          "acuerdoPropietario": {
+                            "type": "boolean",
+                            "enum": [
+                              true
+                            ]
+                          },
+                          "confirmaNoSupera": {
+                            "default": false,
+                            "type": "boolean"
                           }
                         },
                         "required": [
-                          "unidadesForma"
+                          "motivo",
+                          "acuerdoPropietario"
                         ],
                         "nullable": true
                       },
@@ -11427,6 +12190,14 @@
                                 "manual",
                                 "ventas_dia"
                               ]
+                            },
+                            "varianteFraccion": {
+                              "default": null,
+                              "type": "integer",
+                              "exclusiveMinimum": true,
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "nullable": true
                             }
                           },
                           "required": [
@@ -11528,7 +12299,13 @@
                                 "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                                 "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                                 "LOTE_NO_RECIBIDO",
-                                "DNI_RETIRA_NO_INDICADO"
+                                "DNI_RETIRA_NO_INDICADO",
+                                "FRACCION_SIN_ENVASE_COMPLETO",
+                                "FRACCION_NO_AUTORIZADA",
+                                "FRACCION_AUTORIZACION_NO_CONSTA",
+                                "FRACCIONES_NO_COMPROBADAS",
+                                "FRACCION_DISTINTA_AUTORIZADA",
+                                "FRACCION_RECETA_SIN_UNIDADES"
                               ]
                             }
                           },
@@ -11737,6 +12514,12 @@
                     "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
                   },
                   "unidadesRequeridas": {
+                    "type": "integer",
+                    "exclusiveMinimum": true,
+                    "maximum": 9007199254740991,
+                    "minimum": 0
+                  },
+                  "variantId": {
                     "type": "integer",
                     "exclusiveMinimum": true,
                     "maximum": 9007199254740991,
@@ -12065,7 +12848,13 @@
                                   "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                                   "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                                   "LOTE_NO_RECIBIDO",
-                                  "DNI_RETIRA_NO_INDICADO"
+                                  "DNI_RETIRA_NO_INDICADO",
+                                  "FRACCION_SIN_ENVASE_COMPLETO",
+                                  "FRACCION_NO_AUTORIZADA",
+                                  "FRACCION_AUTORIZACION_NO_CONSTA",
+                                  "FRACCIONES_NO_COMPROBADAS",
+                                  "FRACCION_DISTINTA_AUTORIZADA",
+                                  "FRACCION_RECETA_SIN_UNIDADES"
                                 ]
                               }
                             },
@@ -12760,7 +13549,13 @@
                                   "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                                   "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                                   "LOTE_NO_RECIBIDO",
-                                  "DNI_RETIRA_NO_INDICADO"
+                                  "DNI_RETIRA_NO_INDICADO",
+                                  "FRACCION_SIN_ENVASE_COMPLETO",
+                                  "FRACCION_NO_AUTORIZADA",
+                                  "FRACCION_AUTORIZACION_NO_CONSTA",
+                                  "FRACCIONES_NO_COMPROBADAS",
+                                  "FRACCION_DISTINTA_AUTORIZADA",
+                                  "FRACCION_RECETA_SIN_UNIDADES"
                                 ]
                               }
                             },
@@ -13566,7 +14361,13 @@
                                   "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                                   "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                                   "LOTE_NO_RECIBIDO",
-                                  "DNI_RETIRA_NO_INDICADO"
+                                  "DNI_RETIRA_NO_INDICADO",
+                                  "FRACCION_SIN_ENVASE_COMPLETO",
+                                  "FRACCION_NO_AUTORIZADA",
+                                  "FRACCION_AUTORIZACION_NO_CONSTA",
+                                  "FRACCIONES_NO_COMPROBADAS",
+                                  "FRACCION_DISTINTA_AUTORIZADA",
+                                  "FRACCION_RECETA_SIN_UNIDADES"
                                 ]
                               }
                             },
@@ -15969,7 +16770,13 @@
                                     "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                                     "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                                     "LOTE_NO_RECIBIDO",
-                                    "DNI_RETIRA_NO_INDICADO"
+                                    "DNI_RETIRA_NO_INDICADO",
+                                    "FRACCION_SIN_ENVASE_COMPLETO",
+                                    "FRACCION_NO_AUTORIZADA",
+                                    "FRACCION_AUTORIZACION_NO_CONSTA",
+                                    "FRACCIONES_NO_COMPROBADAS",
+                                    "FRACCION_DISTINTA_AUTORIZADA",
+                                    "FRACCION_RECETA_SIN_UNIDADES"
                                   ]
                                 },
                                 "severidad": {
@@ -16741,7 +17548,13 @@
                                     "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                                     "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                                     "LOTE_NO_RECIBIDO",
-                                    "DNI_RETIRA_NO_INDICADO"
+                                    "DNI_RETIRA_NO_INDICADO",
+                                    "FRACCION_SIN_ENVASE_COMPLETO",
+                                    "FRACCION_NO_AUTORIZADA",
+                                    "FRACCION_AUTORIZACION_NO_CONSTA",
+                                    "FRACCIONES_NO_COMPROBADAS",
+                                    "FRACCION_DISTINTA_AUTORIZADA",
+                                    "FRACCION_RECETA_SIN_UNIDADES"
                                   ]
                                 },
                                 "severidad": {
@@ -17536,7 +18349,13 @@
                                     "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
                                     "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
                                     "LOTE_NO_RECIBIDO",
-                                    "DNI_RETIRA_NO_INDICADO"
+                                    "DNI_RETIRA_NO_INDICADO",
+                                    "FRACCION_SIN_ENVASE_COMPLETO",
+                                    "FRACCION_NO_AUTORIZADA",
+                                    "FRACCION_AUTORIZACION_NO_CONSTA",
+                                    "FRACCIONES_NO_COMPROBADAS",
+                                    "FRACCION_DISTINTA_AUTORIZADA",
+                                    "FRACCION_RECETA_SIN_UNIDADES"
                                   ]
                                 },
                                 "severidad": {
@@ -32102,7 +32921,7 @@
       },
       "put": {
         "operationId": "putAdminMapeoSiweb",
-        "summary": "Mapeo manual: por candidato (variantId) o por SKU",
+        "summary": "Mapeo manual: por candidato (variantId) o por SKU, como caja o como fracción",
         "tags": [
           "admin"
         ],
@@ -32124,6 +32943,24 @@
                   },
                   "sku": {
                     "type": "string"
+                  },
+                  "tipo": {
+                    "type": "string",
+                    "enum": [
+                      "caja",
+                      "fraccion"
+                    ]
+                  },
+                  "formato": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "contenido": {
+                    "type": "integer",
+                    "exclusiveMinimum": true,
+                    "maximum": 100000,
+                    "minimum": 0,
+                    "nullable": true
                   }
                 },
                 "required": [

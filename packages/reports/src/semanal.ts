@@ -3,6 +3,7 @@ import {
   auditEvent,
   discrepancia,
   dispensacion,
+  dispensacionVigente,
   enviosPorRevisar,
   lineasRetiradaPendientes,
   outbox,
@@ -206,6 +207,45 @@ export async function generarReporteSemanal(
     nombre: '4c Producto no valido forzado',
     columnas: COL_F,
     filas: forzadas.filter(pnv).map(fila),
+  });
+
+  // 4d. Fracciones que no coinciden con la que autoriza CIMAVet: las revisa la veterinaria. TODO(decision D-20)
+  const fracciones = await ctx.db
+    .select()
+    .from(dispensacion)
+    .where(
+      and(
+        dispensacionVigente,
+        sql`coalesce(${dispensacion.avisos}, '[]'::jsonb) ? 'FRACCION_DISTINTA_AUTORIZADA'`,
+        gte(dispensacion.fechaVenta, ini),
+        lt(dispensacion.fechaVenta, fin),
+      ),
+    )
+    .orderBy(asc(dispensacion.fechaVenta));
+  tablas.push({
+    nombre: '4d Fracciones para revisar',
+    columnas: [
+      'ID DISPENSACIÓN',
+      'FECHA',
+      'MEDICAMENTO',
+      'CN',
+      'LOTE',
+      'ENTREGADO',
+      'FRACCIÓN AUTORIZADA',
+      'MOTIVO',
+      'EMPLEADO',
+    ],
+    filas: fracciones.map((d) => [
+      d.id,
+      fechaEs(d.fechaOriginal ?? d.fechaVenta),
+      d.nombreFarmaco,
+      d.cn,
+      d.lote,
+      d.unidadesTexto ?? '',
+      d.fraccion?.fraccionAutorizada ?? 'No consta',
+      d.fraccion?.motivo === 'propietario' ? 'Lo pide el propietario' : 'Lo que requiere el tratamiento',
+      d.empleado,
+    ]),
   });
 
   // 5. Caducidades próximas (≤ 90 días)

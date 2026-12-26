@@ -5,6 +5,7 @@ import {
   dispensacion,
   evidenciaStockRetrospectiva,
   receta,
+  siwebVarianteFormato,
   siwebVariantMap,
   ticketDemo,
 } from '@mmx/db';
@@ -938,5 +939,140 @@ describe('specs/021 – lotes vendidos en la fecha original', () => {
     expect(codigoError(await vender('INVENTADO'))).toBe('VALIDACION');
     expect((await vender('SR-1')).status).toBe(201);
     await app.close();
+  });
+});
+
+describe('specs/031 – fracción en modo formación', () => {
+  const [CAJA, COMPRIMIDO, BLISTER] = [9201, 9202, 9203] as const;
+  const venta = (variantId: number, quantity: number, lote: string) => ({
+    id: variantId * 10,
+    variant_id: variantId,
+    quantity: -quantity,
+    reason: 'sale_shipment',
+    reference_number: `T-${variantId}`,
+    batch_number: lote,
+    expiry_date: '2027-06-30',
+  });
+  /** BENAZECARE (CN 570361) con sus ventas del día, por producto. */
+  async function preparar(ventas: Record<number, object[]>) {
+    const e = await entorno(FORMACION);
+    await e.h.db.delete(siwebVariantMap);
+    await e.h.db.delete(siwebVarianteFormato);
+    await e.h.db.insert(siwebVariantMap).values({ cn: '570361', variantId: CAJA, metodo: 'manual' });
+    await e.h.db.insert(siwebVarianteFormato).values(
+      [COMPRIMIDO, BLISTER].map((variantId) => ({
+        cn: '570361',
+        variantId,
+        tipo: 'fraccion' as const,
+        formato: variantId === BLISTER ? 'blíster' : 'comprimido',
+        contenido: variantId === BLISTER ? 14 : 1,
+        metodo: 'auto' as const,
+        verificadoPor: 'sistema',
+        verificadoAt: new Date('2026-10-14T06:00:00Z'),
+      })),
+    );
+    e.stock.formatos['570361'] = [
+      { variantId: COMPRIMIDO, sku: 'V1', formato: 'comprimido', contenido: 1, lotes: [] },
+      { variantId: BLISTER, sku: 'V2', formato: 'blíster', contenido: 14, lotes: [] },
+    ];
+    const consultas: number[] = [];
+    e.deps.siweb = {
+      ...(e.deps.siweb ?? {}),
+      client: {
+        movements: async (q: { variant_id: number }) => {
+          consultas.push(q.variant_id);
+          return ventas[q.variant_id] ?? [];
+        },
+      },
+    } as never;
+    const id = await crearReceta(e.app);
+    await confirmar(e.app, id, (r) => {
+      const c = recetaCorrecta()(r);
+      return {
+        ...c,
+        indicacion: 'Insuficiencia renal crónica',
+        lineas: c.lineas?.map((l) => ({
+          ...l,
+          cn: '570361',
+          nregistro: '1865 ESP',
+          cantidadEnvases: 1,
+          unidadesForma: 20,
+        })),
+      };
+    });
+    const entregar = (envases: object[]) =>
+      api(
+        e.app,
+        'dev-empleado',
+        'POST',
+        '/api/dispensaciones',
+        entregaFormacion(id, '2026-10-13', {
+          cn: '570361',
+          envases: envases.map((x) => envase({ cnEscaneado: null, caducidad: '2027-06-30', ...x })),
+          fraccion: { motivo: 'tratamiento', acuerdoPropietario: true },
+          forzado: null,
+        }),
+      );
+    return { ...e, id, entregar, consultas };
+  }
+
+  it('dos formatos: cada uno se comprueba con sus ventas y guarda su evidencia', async () => {
+    const { h, entregar, consultas } = await preparar({
+      [COMPRIMIDO]: [venta(COMPRIMIDO, 6, 'C-1')],
+      [BLISTER]: [venta(BLISTER, 1, 'B-1')],
+    });
+    const r = await entregar([
+      { varianteFraccion: BLISTER, unidades: 1, lote: 'B-1', metodoCaptura: 'ventas_dia' },
+      { varianteFraccion: COMPRIMIDO, unidades: 6, lote: 'C-1' },
+    ]);
+    expect(r.status).toBe(201);
+    expect(consultas.sort()).toEqual([COMPRIMIDO, BLISTER]);
+    const evidencias = await h.db
+      .select()
+      .from(evidenciaStockRetrospectiva)
+      .where(inArray(evidenciaStockRetrospectiva.dispensacionId, r.json.dispensaciones));
+    expect(evidencias.sort((a, b) => a.variantId! - b.variantId!)).toMatchObject([
+      { variantId: COMPRIMIDO, unidadesRequeridas: 6, unidadesEncontradas: 6, resultado: 'OK' },
+      { variantId: BLISTER, unidadesRequeridas: 1, unidadesEncontradas: 1, resultado: 'OK' },
+    ]);
+  });
+
+  it('sin venta de uno de los formatos, bloquea', async () => {
+    const { entregar } = await preparar({ [BLISTER]: [venta(BLISTER, 1, 'B-1')] });
+    const r = await entregar([
+      { varianteFraccion: BLISTER, unidades: 1 },
+      { varianteFraccion: COMPRIMIDO, unidades: 6 },
+    ]);
+    expect(r.status).toBe(422);
+    expect(r.json.error.detalles.forzables).toEqual(['SIN_MOVIMIENTO_STOCK_RETROSPECTIVO']);
+  });
+
+  it.each([
+    ['la venta de la caja', CAJA],
+    ['la venta de una fracción', COMPRIMIDO],
+  ])('tomada de una caja: basta %s, sin comparar cantidades', async (_c, variante) => {
+    const { entregar } = await preparar({ [variante]: [venta(variante, 1, 'X-1')] });
+    expect((await entregar([{ varianteFraccion: null, unidades: 14 }])).status).toBe(201);
+  });
+
+  it('en formación, lo que supera lo recetado se rechaza', async () => {
+    const { entregar } = await preparar({ [BLISTER]: [venta(BLISTER, 2, 'B-1')] });
+    const r = await entregar([{ varianteFraccion: BLISTER, unidades: 2 }]);
+    expect(r.json.error.detalles.motivo).toBe('SUPERA_PRESCRITAS');
+  });
+
+  it('la consulta de ventas admite solo productos de fracción de ese medicamento', async () => {
+    const { app } = await preparar({ [BLISTER]: [venta(BLISTER, 1, 'B-1')] });
+    const consulta = (variantId?: number) =>
+      api(app, 'dev-empleado', 'POST', '/api/inventario/movimientos/retrospectivo', {
+        cn: '570361',
+        fechaOriginal: '2026-10-13',
+        unidadesRequeridas: 1,
+        ...(variantId ? { variantId } : {}),
+      });
+    expect((await consulta(BLISTER)).json).toMatchObject({ estado: 'OK', unidadesEncontradas: 1 });
+    // Sin formato cuentan solo las cajas: la venta de una fracción no es la de un envase.
+    expect((await consulta()).json).toMatchObject({ estado: 'SIN_MOVIMIENTO' });
+    expect((await consulta(4242)).status).toBe(400);
   });
 });
