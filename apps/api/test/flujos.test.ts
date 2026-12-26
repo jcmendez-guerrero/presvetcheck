@@ -74,7 +74,9 @@ describe('sondas, autenticación y roles', () => {
   });
 
   it('OpenAPI generado con las rutas de SPEC §7', async () => {
-    const o = (await api(E.app, null, 'GET', '/api/openapi.json')).json as { paths: Record<string, unknown> };
+    const o = (await api(E.app, 'dev-empleado', 'GET', '/api/openapi.json')).json as {
+      paths: Record<string, unknown>;
+    };
     for (const p of [
       '/api/recetas',
       '/api/recetas/{id}/confirmacion',

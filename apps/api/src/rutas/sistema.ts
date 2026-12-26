@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import type { AppDeps } from '../deps';
 import { PendientesService } from '../servicios/pendientes';
-import { ROLES, requiereRol, usuario } from '../plugins/auth';
+import { ROLES, requiereRol, soloIdentidad, usuario } from '../plugins/auth';
 import type { App } from './comun';
 
 export async function rutasSistema(app: App, d: AppDeps) {
@@ -46,8 +46,13 @@ export async function rutasSistema(app: App, d: AppDeps) {
       telefonoFarmacia: d.telefonoFarmacia,
     }),
   );
-  app.get('/api/me', { schema: { tags: ['sistema'], summary: 'Usuario actual' } }, async (req) =>
-    usuario(req),
+  app.get(
+    '/api/me',
+    { preHandler: soloIdentidad, schema: { tags: ['sistema'], summary: 'Usuario actual' } },
+    async (req) => {
+      const { id, nombre, roles, mfa } = usuario(req);
+      return { id, nombre, roles, mfa };
+    },
   );
   app.get(
     '/api/inicio',

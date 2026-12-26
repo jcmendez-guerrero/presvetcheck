@@ -14,7 +14,7 @@ import {
   sustitucionExclusion,
 } from '@mmx/db';
 import { taparDnis } from '@mmx/domain';
-import { DomainError, LimiteConsumoBody, PruebaEscrituraBody } from '@mmx/shared';
+import { DomainError, LimiteConsumoBody, PruebaEscrituraBody, TextoPublico } from '@mmx/shared';
 import {
   ACCION_PRUEBA_CONTACTOS,
   ACCION_PRUEBA_ESCRITURA,
@@ -105,7 +105,10 @@ export async function rutasAdmin(app: App, d: AppDeps) {
   // ── Distribuidores ─────────────────────────────────────────────────────────────
   app.get(
     '/api/admin/distribuidores',
-    { preHandler: requiereRol(...ROLES.operativa, 'admin'), schema: { tags: ['admin'] } },
+    {
+      preHandler: requiereRol(...ROLES.operativa, 'admin'),
+      schema: { tags: ['admin'], summary: 'Lista de distribuidores' },
+    },
     async () => d.db.select().from(distribuidor).orderBy(asc(distribuidor.nombre)),
   );
   const DistDto = z.object({
@@ -115,7 +118,7 @@ export async function rutasAdmin(app: App, d: AppDeps) {
   });
   app.post(
     '/api/admin/distribuidores',
-    { preHandler: admin, schema: { tags: ['admin'], body: DistDto } },
+    { preHandler: admin, schema: { tags: ['admin'], summary: 'Da de alta un distribuidor', body: DistDto } },
     async (req, reply) => {
       const c = ctx(req);
       const [r] = await d.db.insert(distribuidor).values(req.body).returning();
@@ -133,7 +136,15 @@ export async function rutasAdmin(app: App, d: AppDeps) {
   );
   app.put(
     '/api/admin/distribuidores/:id',
-    { preHandler: admin, schema: { tags: ['admin'], params: IdParam, body: DistDto } },
+    {
+      preHandler: admin,
+      schema: {
+        tags: ['admin'],
+        summary: 'Cambia los datos de un distribuidor',
+        params: IdParam,
+        body: DistDto,
+      },
+    },
     async (req) => {
       const c = ctx(req);
       const [r] = await d.db
@@ -156,14 +167,18 @@ export async function rutasAdmin(app: App, d: AppDeps) {
   );
 
   // ── Reglas (solo lectura del YAML activo y su aprobación) ──────────────────────
-  app.get('/api/admin/reglas', { preHandler: admin, schema: { tags: ['admin'] } }, async () => ({
-    version: d.rules.bundle.version,
-    ficheros: await d.db
-      .select()
-      .from(reglaVersion)
-      .where(eq(reglaVersion.activa, true))
-      .orderBy(asc(reglaVersion.nombreFichero)),
-  }));
+  app.get(
+    '/api/admin/reglas',
+    { preHandler: admin, schema: { tags: ['admin'], summary: 'Versión de las reglas y ficheros activos' } },
+    async () => ({
+      version: d.rules.bundle.version,
+      ficheros: await d.db
+        .select()
+        .from(reglaVersion)
+        .where(eq(reglaVersion.activa, true))
+        .orderBy(asc(reglaVersion.nombreFichero)),
+    }),
+  );
   // El garante revisa las reglas fuera de la app; administración deja constancia de la activación (MFA).
   app.post(
     '/api/admin/reglas/:id/aprobar',
@@ -198,19 +213,27 @@ export async function rutasAdmin(app: App, d: AppDeps) {
   );
 
   // ── Exclusiones de sustitución (las indica el garante fuera de la app; las da de alta administración) ──
-  app.get('/api/admin/exclusiones', { preHandler: admin, schema: { tags: ['admin'] } }, async () => {
-    const filas = await d.db
-      .select()
-      .from(sustitucionExclusion)
-      .orderBy(desc(sustitucionExclusion.createdAt));
-    return filas.map((x) => ({ ...x, motivo: taparDnis(x.motivo), fuente: taparDnis(x.fuente) }));
-  });
+  app.get(
+    '/api/admin/exclusiones',
+    {
+      preHandler: admin,
+      schema: { tags: ['admin'], summary: 'Medicamentos y principios activos excluidos de la sustitución' },
+    },
+    async () => {
+      const filas = await d.db
+        .select()
+        .from(sustitucionExclusion)
+        .orderBy(desc(sustitucionExclusion.createdAt));
+      return filas.map((x) => ({ ...x, motivo: taparDnis(x.motivo), fuente: taparDnis(x.fuente) }));
+    },
+  );
   app.post(
     '/api/admin/exclusiones',
     {
       preHandler: admin,
       schema: {
         tags: ['admin'],
+        summary: 'Excluye de la sustitución un medicamento o un principio activo',
         body: z
           .object({
             nregistro: z.string().nullable().default(null),
@@ -243,7 +266,10 @@ export async function rutasAdmin(app: App, d: AppDeps) {
   // ── Plataformas de receta electrónica (D-14) ──────────────────────────────────
   app.get(
     '/api/admin/plataformas',
-    { preHandler: requiereRol(...ROLES.operativa, 'admin'), schema: { tags: ['admin'] } },
+    {
+      preHandler: requiereRol(...ROLES.operativa, 'admin'),
+      schema: { tags: ['admin'], summary: 'Plataformas de receta electrónica' },
+    },
     async () =>
       d.db.select().from(plataformaRecetaElectronica).orderBy(asc(plataformaRecetaElectronica.nombre)),
   );
@@ -288,19 +314,33 @@ export async function rutasAdmin(app: App, d: AppDeps) {
   );
 
   // ── Mapeo CN ↔ Siweb360 y bandeja "Pendiente en Siweb360" ─────────────────────
-  app.get('/api/admin/mapeo-siweb', { preHandler: admin, schema: { tags: ['admin'] } }, async () => ({
-    mapeos: await d.db.select().from(siwebVariantMap).orderBy(asc(siwebVariantMap.cn)),
-    tareas: await d.db
-      .select()
-      .from(siwebTarea)
-      .where(eq(siwebTarea.estado, 'pendiente'))
-      .orderBy(asc(siwebTarea.createdAt)),
-  }));
+  app.get(
+    '/api/admin/mapeo-siweb',
+    {
+      preHandler: admin,
+      schema: {
+        tags: ['admin'],
+        summary: 'Relación entre códigos nacionales y productos de Siweb360, con sus tareas pendientes',
+      },
+    },
+    async () => ({
+      mapeos: await d.db.select().from(siwebVariantMap).orderBy(asc(siwebVariantMap.cn)),
+      tareas: await d.db
+        .select()
+        .from(siwebTarea)
+        .where(eq(siwebTarea.estado, 'pendiente'))
+        .orderBy(asc(siwebTarea.createdAt)),
+    }),
+  );
   app.post(
     '/api/admin/mapeo-siweb/resolver',
     {
       preHandler: requiereRol(...ROLES.operativa, 'admin'),
-      schema: { tags: ['admin'], body: z.object({ cn: z.string().regex(/^\d{6,7}$/) }) },
+      schema: {
+        tags: ['admin'],
+        summary: 'Busca en Siweb360 el producto de un código nacional',
+        body: z.object({ cn: z.string().regex(/^\d{6,7}$/) }),
+      },
     },
     async (req) => {
       const pres = await d.cimavet.presentacion(req.body.cn);
@@ -443,7 +483,10 @@ export async function rutasAdmin(app: App, d: AppDeps) {
   );
   app.post(
     '/api/admin/mapeo-siweb/tareas/:id/hecha',
-    { preHandler: requiereRol(...ROLES.operativa, 'admin'), schema: { tags: ['admin'], params: IdParam } },
+    {
+      preHandler: requiereRol(...ROLES.operativa, 'admin'),
+      schema: { tags: ['admin'], summary: 'Marca como hecha una tarea de Siweb360', params: IdParam },
+    },
     async (req) => {
       const c = ctx(req);
       const s = siweb();
@@ -457,7 +500,12 @@ export async function rutasAdmin(app: App, d: AppDeps) {
     '/api/admin/mapeo-siweb/tareas/:id/descartar',
     {
       preHandler: admin,
-      schema: { tags: ['admin'], params: IdParam, body: z.object({ motivo: z.string().min(3) }) },
+      schema: {
+        tags: ['admin'],
+        summary: 'Descarta una tarea de Siweb360, con el motivo',
+        params: IdParam,
+        body: z.object({ motivo: z.string().min(3) }),
+      },
     },
     async (req) => {
       await siweb().bandeja.descartar(req.params.id, ctx(req).usuario.id, req.body.motivo);
@@ -470,7 +518,11 @@ export async function rutasAdmin(app: App, d: AppDeps) {
     '/api/admin/outbox',
     {
       preHandler: admin,
-      schema: { tags: ['admin'], querystring: z.object({ estado: z.string().optional() }) },
+      schema: {
+        tags: ['admin'],
+        summary: 'Envíos a Siweb360 y su estado',
+        querystring: z.object({ estado: z.string().optional() }),
+      },
     },
     async (req) => {
       const s = siweb();
@@ -509,6 +561,7 @@ export async function rutasAdmin(app: App, d: AppDeps) {
       preHandler: admin,
       schema: {
         tags: ['admin'],
+        summary: 'Resuelve un envío a Siweb360: darlo por hecho, reenviarlo o descartarlo',
         params: IdParam,
         body: z.object({
           accion: z.enum(['confirmar_aplicada', 'reenviar', 'descartar']),
@@ -697,6 +750,17 @@ export async function rutasAdmin(app: App, d: AppDeps) {
       schema: {
         tags: ['admin'],
         summary: 'Prueba de contactos (specs/027): crea o reutiliza un único TEST-PRESVETCHECK y lo relee',
+        response: {
+          200: z.object({
+            ok: z.boolean(),
+            contactId: z.number(),
+            creado: z.boolean(),
+            notasOk: z.boolean(),
+            tipoRelacion: TextoPublico.nullable(),
+            tiposRelacion: z.array(TextoPublico).nullable(),
+            legibles: z.array(TextoPublico),
+          }),
+        },
       },
     },
     async (req) => {
@@ -717,14 +781,24 @@ export async function rutasAdmin(app: App, d: AppDeps) {
   );
 
   // ── Estado de la sincronización con CIMAVet ───────────────────────────────────
-  app.get('/api/admin/cimavet', { preHandler: admin, schema: { tags: ['admin'] } }, async () => ({
-    ultimas: await d.cimavet.ultimasSync(20),
-  }));
+  app.get(
+    '/api/admin/cimavet',
+    {
+      preHandler: admin,
+      schema: { tags: ['admin'], summary: 'Últimas actualizaciones de los datos de CIMAVet' },
+    },
+    async () => ({
+      ultimas: await d.cimavet.ultimasSync(20),
+    }),
+  );
 
   // ── Tareas pendientes en Siweb360 (todas, para la UI) ─────────────────────────
   app.get(
     '/api/admin/tareas-siweb',
-    { preHandler: requiereRol(...ROLES.operativa, 'admin'), schema: { tags: ['admin'] } },
+    {
+      preHandler: requiereRol(...ROLES.operativa, 'admin'),
+      schema: { tags: ['admin'], summary: 'Tareas pendientes en Siweb360' },
+    },
     async () =>
       d.db
         .select()

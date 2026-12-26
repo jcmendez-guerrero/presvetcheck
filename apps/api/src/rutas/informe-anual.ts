@@ -9,6 +9,7 @@ import {
   LineaInforme,
   PrepararInformeBody,
   ReabrirInformeBody,
+  SinContenido,
   VersionInformeAnual,
 } from '@mmx/shared';
 import type { AppDeps } from '../deps';
@@ -69,7 +70,7 @@ export async function rutasInformeAnual(app: App, d: AppDeps) {
         tags,
         summary: 'Datos del establecimiento que imprime el informe',
         body: Establecimiento,
-        response: { 204: z.null() },
+        response: { 204: SinContenido },
       },
     },
     async (req, reply) => {
@@ -102,6 +103,7 @@ export async function rutasInformeAnual(app: App, d: AppDeps) {
         summary: 'Trae las existencias de Siweb360 en segundo plano; solo lectura',
         params,
         response: { 202: z.object({ listaEstado: z.literal('leyendo') }) },
+        'x-errores': ['INFORME_CONFIRMACION_TERMINADA'],
       },
     },
     async (req, reply) => {
@@ -145,6 +147,7 @@ export async function rutasInformeAnual(app: App, d: AppDeps) {
         params,
         body: AnadirLineaInformeBody,
         response: { 201: LineaInforme },
+        'x-errores': ['INFORME_CONFIRMACION_TERMINADA', 'INFORME_JUSTIFICACION_OBLIGATORIA', 'CONFLICTO'],
       },
     },
     async (req, reply) => {
@@ -162,6 +165,7 @@ export async function rutasInformeAnual(app: App, d: AppDeps) {
         params: deLinea,
         body: ConfirmarLineaInformeBody,
         response: { 200: LineaInforme },
+        'x-errores': ['INFORME_CONFIRMACION_TERMINADA', 'INFORME_JUSTIFICACION_OBLIGATORIA'],
       },
     },
     async (req, reply) => {
@@ -177,7 +181,8 @@ export async function rutasInformeAnual(app: App, d: AppDeps) {
         tags,
         summary: 'Quita un lote añadido a mano',
         params: deLinea,
-        response: { 204: z.null() },
+        response: { 204: SinContenido },
+        'x-errores': ['INFORME_CONFIRMACION_TERMINADA', 'CONFLICTO'],
       },
     },
     async (req, reply) => {
@@ -194,6 +199,12 @@ export async function rutasInformeAnual(app: App, d: AppDeps) {
         summary: 'Termina la confirmación de existencias',
         params,
         response: { 200: InformeAnual },
+        'x-errores': [
+          'INFORME_CONFIRMACION_TERMINADA',
+          'INFORME_ANIO_SIN_TERMINAR',
+          'INFORME_LISTA_SIN_ACTUALIZAR',
+          'INFORME_LINEAS_SIN_CONFIRMAR',
+        ],
       },
     },
     async (req, reply) => {
@@ -211,6 +222,7 @@ export async function rutasInformeAnual(app: App, d: AppDeps) {
         params,
         body: ReabrirInformeBody,
         response: { 200: InformeAnual },
+        'x-errores': ['CONFLICTO'],
       },
     },
     async (req, reply) => {
@@ -228,6 +240,7 @@ export async function rutasInformeAnual(app: App, d: AppDeps) {
         params,
         body: DefinitivoInformeBody,
         response: { 201: z.object({ version: z.number().int() }) },
+        'x-errores': ['INFORME_INCOMPLETO', 'INFORME_CIFRAS_CAMBIADAS', 'INFORME_MOTIVO_CORRECCION'],
       },
     },
     async (req, reply) => {

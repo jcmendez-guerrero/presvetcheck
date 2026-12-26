@@ -73,6 +73,7 @@ async function modoEntra(
         const r = await route.fetch();
         return route.fulfill({ response: r, json: { ...(await r.json()), authMode: 'entra' } });
       }
+      // Con el almacén de accesos de la plataforma activado: la app no debe usar este id_token (specs/028, R2).
       if (p === '/.auth/me') return route.fulfill({ json: [{ id_token: 't1' }] });
       if (p === '/.auth/refresh') {
         reg.refresh++;
@@ -107,6 +108,7 @@ test('renueva la sesión en silencio y abre la pantalla pedida', async ({ page, 
   await expect(page.getByRole('heading', { name: 'Recepción de mercancía' })).toBeVisible();
   expect(reg.login).toEqual([]);
   expect(reg.cabecerasMe[0]?.['x-requested-with']).toBe('XMLHttpRequest');
+  expect(reg.cabecerasMe.filter((c) => c['authorization'])).toEqual([]);
 });
 
 test('sin renovación posible, va a Microsoft con la dirección de vuelta', async ({ page, context }) => {

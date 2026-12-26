@@ -6,4 +6,5 @@ export * from './infra';
 export * from './importacion';
 export * from './asistente';
 export * from './retiradas';
+export * from './api';
 export * from './informe-anual';

@@ -68,7 +68,7 @@ afterAll(async () => {
 it('completo hasta dispensar; después enmascarado para todos, y guardar la máscara no lo borra', async () => {
   const antes = (await ficha()).json;
   expect(antes.confirmacion.titular.dni).toBe(DNI);
-  expect(antes.extraccion.receta.titularDni.valor).toBe(DNI);
+  expect(antes.extraccion.ocrTexto).toContain(DNI);
 
   const d = await dispensar();
   expect(d.status).toBe(201);
@@ -77,7 +77,7 @@ it('completo hasta dispensar; después enmascarado para todos, y guardar la más
     const r = await ficha(u);
     expect(r.status, r.res.body).toBe(200);
     expect(r.json.confirmacion.titular.dni).toBe('****5678Z');
-    expect(r.json.extraido.titular.dni).toBe('****5678Z');
+    expect(r.json.extraccion.ocrTexto).toContain('Titular');
     expect(r.res.body).not.toContain('12345678');
     for (const x of ['12.345.678', '12-345-678', '1234 5678']) expect(r.res.body).not.toContain(x);
   }

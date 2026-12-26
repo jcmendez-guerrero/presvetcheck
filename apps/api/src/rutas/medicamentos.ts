@@ -7,7 +7,19 @@ import {
   validarVentaSinReceta,
   type NombresEquivalencia,
 } from '@mmx/domain';
-import { DomainError, PeticionCompararMedicamentos, type Canal } from '@mmx/shared';
+import {
+  BuscarMedicamentosRespuesta,
+  DomainError,
+  EquivalentesRespuesta,
+  FefoRespuesta,
+  MedicamentoRespuesta,
+  PeticionCompararMedicamentos,
+  RespuestaCompararMedicamentos,
+  ResumenPresentacionRespuesta,
+  ScanRespuesta,
+  VentaComprobarRespuesta,
+  type Canal,
+} from '@mmx/shared';
 import { eq } from 'drizzle-orm';
 import { gtinCn } from '@mmx/db';
 import { hoyDe, politica, type AppDeps } from '../deps';
@@ -28,6 +40,7 @@ export async function rutasMedicamentos(app: App, d: AppDeps) {
         tags: ['medicamentos'],
         summary: 'Candidatos desde la caché (trigramas)',
         querystring: BuscarQuery,
+        response: { 200: BuscarMedicamentosRespuesta },
       },
     },
     async (req) =>
@@ -46,6 +59,7 @@ export async function rutasMedicamentos(app: App, d: AppDeps) {
         summary: 'Nombre, forma, principios activos y concentración de una presentación',
         params: z.object({ cn: z.string().regex(/^\d{6}$/) }),
         querystring: z.object({ especie: z.coerce.number().int().optional() }),
+        response: { 200: ResumenPresentacionRespuesta },
       },
     },
     async (req) => {
@@ -61,8 +75,10 @@ export async function rutasMedicamentos(app: App, d: AppDeps) {
       preHandler: pre,
       schema: {
         tags: ['medicamentos'],
+        summary: 'Ficha de un medicamento; con `vivo=1` la comprueba antes en CIMAVet',
         params: z.object({ nregistro: z.string().min(1) }),
         querystring: z.object({ vivo: z.enum(['0', '1']).default('0') }),
+        response: { 200: MedicamentoRespuesta },
       },
     },
     async (req) => {
@@ -84,12 +100,14 @@ export async function rutasMedicamentos(app: App, d: AppDeps) {
       preHandler: pre,
       schema: {
         tags: ['medicamentos'],
+        summary: 'Medicamentos equivalentes para una especie e indicación',
         params: z.object({ nregistro: z.string().min(1) }),
         querystring: z.object({
           especie: z.coerce.number().int().optional(),
           indicacion: z.string().optional(),
           produccion: z.enum(['0', '1']).default('0'),
         }),
+        response: { 200: EquivalentesRespuesta },
       },
     },
     async (req) => {
@@ -133,6 +151,7 @@ export async function rutasMedicamentos(app: App, d: AppDeps) {
         summary: 'Propuesta de lote(s) FEFO',
         params: z.object({ cn: z.string().regex(/^\d{6}$/) }),
         querystring: FefoQuery,
+        response: { 200: FefoRespuesta },
       },
     },
     async (req) => {
@@ -170,12 +189,13 @@ export async function rutasMedicamentos(app: App, d: AppDeps) {
         tags: ['stock'],
         summary: 'Parsea un código GS1/EAN → GTIN, CN, lote, caducidad, serie',
         body: ScanDto,
+        response: { 200: ScanRespuesta },
       },
     },
     async (req) => {
       const r = parseGs1(req.body.raw, { gsSubstitute: d.config.SCANNER_GS_SUBSTITUTE });
       let cn = r.ok ? r.cn : null;
-      let origen: string | null = r.ok ? r.cnOrigen : null;
+      let origen: 'heuristica_gtin' | 'nhrn_712' | 'aprendido' | null = r.ok ? r.cnOrigen : null;
       if (r.ok && r.gtin) {
         const [aprendido] = await d.db.select().from(gtinCn).where(eq(gtinCn.gtin, r.gtin));
         if (aprendido) {
@@ -203,6 +223,8 @@ export async function rutasMedicamentos(app: App, d: AppDeps) {
         tags: ['dispensaciones'],
         summary: 'Comprueba si un CN se puede vender sin receta',
         querystring: z.object({ cn: z.string().regex(/^\d{6}$/), canal: z.enum(['presencial', 'online']) }),
+        response: { 200: VentaComprobarRespuesta },
+        'x-errores': ['MEDICAMENTO_NO_EN_SISTEMA'],
       },
     },
     async (req) => {
@@ -238,6 +260,7 @@ export async function rutasMedicamentos(app: App, d: AppDeps) {
         tags: ['medicamentos'],
         summary: 'Compara reglamentariamente dos medicamentos en el vademécum (FR-018)',
         body: PeticionCompararMedicamentos,
+        response: { 200: RespuestaCompararMedicamentos },
       },
     },
     async (req) => {
@@ -332,13 +355,11 @@ export async function rutasMedicamentos(app: App, d: AppDeps) {
         nombres: nombresEtiquetas,
       });
 
+      const evidencias = sim.evidencias as RespuestaCompararMedicamentos['evidencias'];
       return {
         decision: sim.decision,
         motivos: sim.motivos.map((m) => m.mensaje ?? m.code),
-        evidencias: {
-          comparativa: (sim.evidencias as { comparativa?: unknown[] })?.comparativa ?? [],
-          indicacion: (sim.evidencias as { indicacion?: string })?.indicacion,
-        },
+        evidencias: { comparativa: evidencias.comparativa, indicacion: evidencias.indicacion },
         reglaVersion: sim.reglaVersion,
         esBloqueanteDuro: Boolean(esBloqueanteDuro),
       };

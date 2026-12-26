@@ -15,11 +15,17 @@ import {
 import type { FraccionDispensada } from '@mmx/shared';
 import type {
   CampoContacto,
+  Decision,
   DecisionDiferencia,
   EntidadContacto,
   EstadoContacto,
+  EstadoLinea,
+  EstadoReceta,
+  EstadoSustitucion,
+  ModoSustitucion,
   MotivoContacto,
   ResumenConciliacionContactos,
+  TipoReceta,
 } from '@mmx/shared';
 import { createdBy, createdOnly, pk, timestamps } from './common';
 import { plataformaRecetaElectronica, reglaVersion } from './config';
@@ -196,7 +202,7 @@ export const receta = pgTable(
   'receta',
   {
     id: pk(),
-    tipo: text().notNull(), // papel | electronica
+    tipo: text().$type<TipoReceta>().notNull(),
     plataformaId: text().references(() => plataformaRecetaElectronica.id),
     idPlataforma: text(),
     numero: text(),
@@ -222,7 +228,7 @@ export const receta = pgTable(
     propietarioId: uuid().references(() => propietario.id),
     firmaConfirmada: boolean().notNull().default(false),
     talonarioColegial: boolean().notNull().default(false),
-    estado: text().notNull().default('BORRADOR'),
+    estado: text().$type<EstadoReceta>().notNull().default('BORRADOR'),
     sha256: text(),
     phash: text(),
     extraccion: jsonb(),
@@ -233,7 +239,7 @@ export const receta = pgTable(
     reglaVersionId: uuid().references(() => reglaVersion.id),
     reglaVersion: text(),
     /** escaneo (por defecto) | manual: alta sin imagen por la veterinaria responsable (specs/011). */
-    origen: text().notNull().default('escaneo'),
+    origen: text().$type<'escaneo' | 'manual'>().notNull().default('escaneo'),
     /** Alta manual: por qué no se capturó la imagen (sin datos personales). */
     motivoAlta: text(),
     /** Alta manual en papel: dónde se guarda el original (sin datos personales). */
@@ -288,10 +294,10 @@ export const recetaLinea = pgTable(
     tiempoEsperaTexto: text(),
     nregistro: text(),
     cnPrescrito: text(),
-    decision: text(),
+    decision: text().$type<Decision>(),
     motivos: jsonb(),
     evidencias: jsonb(),
-    estado: text().notNull().default('PENDIENTE'),
+    estado: text().$type<EstadoLinea>().notNull().default('PENDIENTE'),
     /** Primera vez que la decisión fue PEDIR o se añadió a la lista de pedido (specs/024). */
     esperaDesde: timestamp({ withTimezone: true }),
     /** «Ya no se espera»: sale de la lista de recetas a la espera de pedido. */
@@ -390,8 +396,8 @@ export const sustitucion = pgTable(
     anotacion: jsonb(),
     rechazo: jsonb(),
     historial: jsonb().notNull().default([]),
-    estado: text().notNull(),
-    modo: text().notNull(), // PRE | POST
+    estado: text().$type<EstadoSustitucion>().notNull(),
+    modo: text().$type<ModoSustitucion>().notNull(),
     procedimientoVersion: text(),
     ...timestamps,
   },
@@ -409,8 +415,13 @@ export const pedidoPendiente = pgTable(
     recetaLineaId: uuid().references(() => recetaLinea.id),
     /** Contacto del tutor cifrado (opcional en presencial). */
     contactoTutorEnc: text(),
-    estado: text().notNull().default('pendiente'), // pendiente | recibido | entregado | cancelado
+    estado: text()
+      .$type<'pendiente' | 'recibido' | 'entregado' | 'cancelado'>()
+      .notNull()
+      .default('pendiente'),
     creadoPor: text().notNull(),
+    /** La incrementa cada cambio (specs/028, R11). */
+    version: integer().notNull().default(0),
     ...timestamps,
   },
   (t) => [index().on(t.estado), index().on(t.cn)],

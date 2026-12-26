@@ -11,6 +11,7 @@ import {
   PendientesContactos,
   ResolverContactoBody,
   ResolverDiferenciaBody,
+  UuidPublico,
 } from '@mmx/shared';
 import type { AppDeps } from '../deps';
 import { ROLES, requiereRol } from '../plugins/auth';
@@ -151,7 +152,7 @@ export async function rutasContactos(app: App, d: AppDeps) {
       schema: {
         tags,
         summary: 'Compara ahora los contactos con Siweb360 (en segundo plano)',
-        response: { 202: z.object({ id: z.uuid() }) },
+        response: { 202: z.object({ id: UuidPublico }) },
       },
     },
     async (req, reply) => reply.code(202).send(await svc.conciliar(ctx(req))),

@@ -1,8 +1,18 @@
 import {
-  DomainError,
   AsociarTicketBody,
   BuscarTicketsQuery,
+  ConciliacionReceta,
+  ConfirmarTicketResponse,
   DesvincularTicketBody,
+  DetalleTicketMultiReceta,
+  DiscrepanciaDto,
+  DomainError,
+  PendientesRespuesta,
+  RecuentoConciliacion,
+  TicketAsociado,
+  TicketDesvinculado,
+  TicketVinculado,
+  TicketsEncontrados,
   VincularTicketBody,
 } from '@mmx/shared';
 import {
@@ -56,6 +66,7 @@ export async function rutasRegistros(app: App, d: AppDeps) {
         // El DNI completo solo sale por /api/registros/dni, con motivo y apunte (specs/023).
         dniCompleto: false,
       });
+      req.datosTitular = q.incluirPropietario === '1';
       const salidas = q.origen === 'manual' ? todas.filter((s) => s.altaManual) : todas;
       const tablas = tablasSalidas(salidas, q.plantilla, {
         incluirPropietario: q.incluirPropietario === '1',
@@ -77,7 +88,14 @@ export async function rutasRegistros(app: App, d: AppDeps) {
 
   app.get(
     '/api/registros/entradas',
-    { preHandler: lectura, schema: { tags: ['registros'], querystring: RegistrosQuery } },
+    {
+      preHandler: lectura,
+      schema: {
+        tags: ['registros'],
+        summary: 'Registro de entradas de un periodo',
+        querystring: RegistrosQuery,
+      },
+    },
     async (req, reply) => {
       const t = tablaEntradas(await reg.entradas(req.query.desde, req.query.hasta));
       const base = `entradas-${req.query.desde}_${req.query.hasta}`;
@@ -112,6 +130,7 @@ export async function rutasRegistros(app: App, d: AppDeps) {
         await reg.salidas(req.query.desde, req.query.hasta, { incluirPropietario, dniCompleto: false }),
         { incluirPropietario },
       );
+      req.datosTitular = incluirPropietario;
       const base = `todas-las-salidas-${req.query.desde}_${req.query.hasta}`;
       if (req.query.formato === 'csv')
         return enviarFichero(reply, `${base}.csv`, 'text/csv; charset=utf-8', aCsv(t));
@@ -136,6 +155,8 @@ export async function rutasRegistros(app: App, d: AppDeps) {
         incluirPropietario,
         dniCompleto: false,
       });
+      // En pantalla no van los datos del propietario; en el fichero, si se piden.
+      req.datosTitular = incluirPropietario && req.query.formato === 'xlsx';
       const base = `entradas-y-salidas-${req.query.desde}_${req.query.hasta}`;
       // Un mismo documento con las entradas y las salidas en hojas distintas (no mezcladas).
       if (req.query.formato === 'xlsx')
@@ -330,8 +351,10 @@ export async function rutasRegistros(app: App, d: AppDeps) {
       return reply.status(201).send(await imp.importar(f.tipo, f.fichero, f.plantilla, ctx(req)));
     },
   );
-  app.get('/api/importaciones', { preHandler: importa, schema: { tags: ['importacion'] } }, async () =>
-    imp.listar(),
+  app.get(
+    '/api/importaciones',
+    { preHandler: importa, schema: { tags: ['importacion'], summary: 'Importaciones realizadas' } },
+    async () => imp.listar(),
   );
   app.post(
     '/api/importaciones/:id/anular',
@@ -366,6 +389,7 @@ export async function rutasRegistros(app: App, d: AppDeps) {
         body: z
           .object({ fecha: IsoDate.optional(), cierre: z.boolean().default(false) })
           .default({ cierre: false }),
+        response: { 200: RecuentoConciliacion },
       },
     },
     async (req) =>
@@ -382,6 +406,7 @@ export async function rutasRegistros(app: App, d: AppDeps) {
         tags: ['conciliacion'],
         summary: 'Estado de conciliación de las salidas de la receta',
         params: IdParam,
+        response: { 200: ConciliacionReceta },
       },
     },
     async (req) => ({
@@ -397,6 +422,7 @@ export async function rutasRegistros(app: App, d: AppDeps) {
         tags: ['conciliacion'],
         summary: 'Busca tickets en el TPV por número u observaciones para conciliación asistida',
         querystring: BuscarTicketsQuery,
+        response: { 200: TicketsEncontrados },
       },
     },
     async (req) => conc.buscarTickets(req.query.search, req.query.estado),
@@ -409,6 +435,8 @@ export async function rutasRegistros(app: App, d: AppDeps) {
         tags: ['conciliacion'],
         summary: 'Asocia manualmente una salida de dispensación a un ticket del TPV',
         body: AsociarTicketBody,
+        response: { 200: TicketAsociado },
+        'x-errores': ['CONFLICTO', 'TRANSICION_NO_PERMITIDA'],
       },
     },
     async (req) => conc.asociarManual(req.body, ctx(req)),
@@ -421,6 +449,8 @@ export async function rutasRegistros(app: App, d: AppDeps) {
         tags: ['conciliacion'],
         summary: 'Asocia un ticket del TPV a una receta (soporta multi-receta)',
         body: VincularTicketBody,
+        response: { 200: TicketVinculado },
+        'x-errores': ['RECETA_YA_VINCULADA', 'TICKET_YA_FINALIZADO'],
       },
     },
     async (req) => conc.vincularTicketReceta(req.body, ctx(req)),
@@ -433,6 +463,8 @@ export async function rutasRegistros(app: App, d: AppDeps) {
         tags: ['conciliacion'],
         summary: 'Desvincula una receta de un ticket del TPV pendiente',
         body: DesvincularTicketBody,
+        response: { 200: TicketDesvinculado },
+        'x-errores': ['TICKET_YA_FINALIZADO'],
       },
     },
     async (req) => conc.desvincularTicketReceta(req.body, ctx(req)),
@@ -445,6 +477,8 @@ export async function rutasRegistros(app: App, d: AppDeps) {
         tags: ['conciliacion'],
         summary: 'Obtiene el detalle y estado de conciliación consolidado de un ticket multi-receta',
         params: z.object({ ticketId: z.string().min(1) }),
+        response: { 200: DetalleTicketMultiReceta },
+        'x-errores': ['SIWEB_NO_DISPONIBLE'],
       },
     },
     async (req) => conc.obtenerDetalleTicketMultiReceta(req.params.ticketId, ctx(req)),
@@ -457,6 +491,8 @@ export async function rutasRegistros(app: App, d: AppDeps) {
         tags: ['conciliacion'],
         summary: 'Confirma la conciliación del ticket multi-receta comprobando que no haya exceso dispensado',
         params: z.object({ ticketId: z.string().min(1) }),
+        response: { 200: ConfirmarTicketResponse },
+        'x-errores': ['SIWEB_NO_DISPONIBLE', 'TICKET_YA_FINALIZADO', 'TICKET_CANTIDAD_INSUFICIENTE'],
       },
     },
     async (req) => conc.confirmarTicketMultiReceta(req.params.ticketId, ctx(req)),
@@ -474,14 +510,29 @@ export async function rutasRegistros(app: App, d: AppDeps) {
     async (req, reply) =>
       reply.status(201).send(await conc.cobrarDemo(req.body.cn, req.body.unidades, ctx(req))),
   );
-  app.get('/api/pendientes', { preHandler: operativa, schema: { tags: ['pendientes'] } }, async () =>
-    pend.listado(),
+  app.get(
+    '/api/pendientes',
+    {
+      preHandler: operativa,
+      schema: {
+        tags: ['pendientes'],
+        summary: 'Tareas y avisos pendientes de atender',
+        response: { 200: PendientesRespuesta },
+      },
+    },
+    async () => pend.listado(),
   );
   app.post(
     '/api/discrepancias/:id/resolver',
     {
       preHandler: operativa,
-      schema: { tags: ['pendientes'], params: IdParam, body: ResolverDiscrepanciaDto },
+      schema: {
+        tags: ['pendientes'],
+        summary: 'Da por resuelta una discrepancia, con una nota',
+        params: IdParam,
+        body: ResolverDiscrepanciaDto,
+        response: { 200: DiscrepanciaDto },
+      },
     },
     async (req) => pend.resolverDiscrepancia(req.params.id, req.body.nota, ctx(req)),
   );

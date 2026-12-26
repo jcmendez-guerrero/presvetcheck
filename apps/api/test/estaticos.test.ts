@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { textoError } from '@mmx/shared';
 import { api, entorno, type Entorno } from './entorno';
 
 // La SPA se sirve desde la misma API (SPEC §1.1). Ninguna ruta puede entregar un fichero fuera de la carpeta pública
@@ -42,7 +43,9 @@ describe('SPA estática desde la API', () => {
   it('una ruta /api/ desconocida devuelve 404 NO_ENCONTRADO', async () => {
     const r = await api(E.app, 'dev-empleado', 'GET', '/api/no-existe');
     expect(r.status).toBe(404);
-    expect(r.json).toEqual({ error: { code: 'NO_ENCONTRADO' } });
+    expect(r.json).toEqual({
+      error: { code: 'NO_ENCONTRADO', mensaje: textoError('NO_ENCONTRADO'), detalles: null },
+    });
   });
 
   it.each([

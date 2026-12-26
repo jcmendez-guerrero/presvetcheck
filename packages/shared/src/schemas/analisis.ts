@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { IsoDate } from './receta';
+import { TextoPublico } from './respuestas/comun';
 import { FechaReal } from './trazabilidad';
 
 /**
@@ -106,11 +107,11 @@ const entero = z.number().int().nonnegative();
 const pct = z.number().min(0).max(100);
 const base = { valor: entero, porcentaje: pct };
 
-export const FilaClasificacion = z.strictObject({ clave: z.string(), nombre: z.string(), ...base });
+export const FilaClasificacion = z.strictObject({ clave: TextoPublico, nombre: TextoPublico, ...base });
 export type FilaClasificacion = z.infer<typeof FilaClasificacion>;
 export const FilaMedicamento = FilaClasificacion.extend({
   /** Nulo: sin código nacional (registros importados). */
-  cn: z.string().nullable(),
+  cn: TextoPublico.nullable(),
   /** Porcentaje que suman esta fila y las anteriores. */
   acumulado: pct,
 });
@@ -138,13 +139,13 @@ const parte = z.strictObject({
   total: entero,
   sinClasificar: entero,
 });
-const opcion = z.strictObject({ clave: z.string(), nombre: z.string() });
+const opcion = z.strictObject({ clave: TextoPublico, nombre: TextoPublico });
 const mesesUsados = z.strictObject({ desde: IsoDate, hasta: IsoDate });
 const granularidad = z.enum(['dia', 'semana', 'mes']);
 export type Granularidad = z.infer<typeof granularidad>;
 
 export const Actividad = z.strictObject({
-  generadoAt: z.string(),
+  generadoAt: TextoPublico,
   /** Con filtro de localidad, los meses completos usados; si no, nulo. */
   meses: mesesUsados.nullable(),
   cifras: z.strictObject({
@@ -173,15 +174,15 @@ export const Actividad = z.strictObject({
 export type Actividad = z.infer<typeof Actividad>;
 
 export const MovimientosAnalisis = z.strictObject({
-  generadoAt: z.string(),
+  generadoAt: TextoPublico,
   cifras: z.strictObject({ envasesRecibidos: comparada, envasesRetirados: comparada }),
   granularidad,
   evolucion: z.array(z.strictObject({ tramo: IsoDate, recibidos: entero, retirados: entero })),
   porMedicamento: z.array(
     z.strictObject({
-      clave: z.string(),
-      cn: z.string().nullable(),
-      nombre: z.string(),
+      clave: TextoPublico,
+      cn: TextoPublico.nullable(),
+      nombre: TextoPublico,
       recibidos: entero,
       dispensados: entero,
       retirados: entero,
@@ -195,7 +196,7 @@ export const MovimientosAnalisis = z.strictObject({
 export type MovimientosAnalisis = z.infer<typeof MovimientosAnalisis>;
 
 export const RepartoLocalidades = z.strictObject({
-  filas: z.array(z.strictObject({ nombre: z.string(), ...base })),
+  filas: z.array(z.strictObject({ nombre: TextoPublico, ...base })),
   otras: z.strictObject(base).nullable(),
   /** Hay localidades por debajo del mínimo que no se pueden agrupar sin revelarlas. */
   ocultas: z.boolean(),
@@ -203,7 +204,7 @@ export const RepartoLocalidades = z.strictObject({
 });
 export type RepartoLocalidades = z.infer<typeof RepartoLocalidades>;
 export const Localidades = z.strictObject({
-  generadoAt: z.string(),
+  generadoAt: TextoPublico,
   /** Meses naturales completos usados; nulo si el periodo no contiene ninguno. */
   meses: mesesUsados.nullable(),
   /** Entregas por localidad del cliente. */

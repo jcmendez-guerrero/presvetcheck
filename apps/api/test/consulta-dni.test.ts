@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { desc, eq, sql } from 'drizzle-orm';
 import ExcelJS from 'exceljs';
 import {
+  accesoApi,
   appendAudit,
   auditEvent,
   dispensacion,
@@ -158,6 +159,20 @@ describe('ver el DNI completo de una salida', () => {
       despues: { ...JUSTIFICACION, explicacion: null, numDni: 2 },
     });
     expect((a!.despues as { motivoVersion: string }).motivoVersion).toMatch(/^motivos-dni\.v1@[0-9a-f]{8}$/);
+  });
+
+  it('verlo o exportarlo queda también en el rastro de acceso; el recuento y los rechazos, no (specs/028)', async () => {
+    const operaciones = async () =>
+      (await E.h.db.select().from(accesoApi).orderBy(accesoApi.id)).map((a) => a.operacion);
+    const antes = (await operaciones()).length;
+    await consulta(psico);
+    await previa();
+    await exportar();
+    await consulta(psico, { motivo: 'NO_EXISTE' });
+    expect((await operaciones()).slice(antes)).toEqual([
+      'postRegistrosDniConsulta',
+      'postRegistrosDniExportacion',
+    ]);
   });
 
   it('salida importada', async () => {
@@ -548,12 +563,24 @@ describe('un DNI escrito en un texto del personal', () => {
       .values({
         recetaLineaId: linea!.id,
         cnPropuesto: '570016',
-        equivalencia: { nombre: 'X', labtitular: 'Y', motivo: `Manual ${TITULAR}` },
+        equivalencia: {
+          cn: '570016',
+          nregistro: '1 ESP',
+          nombre: 'X',
+          labtitular: 'Y',
+          modo: 'PRE',
+          motivo: `Manual ${TITULAR}`,
+        },
         consentimientoTutor: { consiente: true, medio: `Tutor ${TITULAR}`, ...quien },
         avisoVeterinario: { medio: 'teléfono', resultado: `Aviso ${TITULAR}`, ...quien },
         urgencia: { justificacion: `Urgente ${TITULAR}`, ...quien },
         autorizacion: {
-          previa: { garante: 'Garante', medio: `Medio ${TITULAR}`, ...quien },
+          previa: {
+            garante: 'Garante',
+            medio: `Medio ${TITULAR}`,
+            confirmaIndicacionProbable: false,
+            ...quien,
+          },
           firma: { garante: `Firma ${TITULAR}`, ...quien },
         },
         rechazo: { actor: 'dev-empleado', motivo: `Rechazo ${TITULAR}`, fechaHora: at.toISOString() },

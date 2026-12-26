@@ -1,0 +1,16 @@
+in components/securitySchemes the component security scheme `entra` type changed from `http` to `oauth2`
+in API GET /api/movil/m/sesion the endpoint scheme security `entra` was removed from the API
+in API POST /api/movil/m/albaranes the endpoint scheme security `entra` was removed from the API
+in API POST /api/movil/m/codigos the endpoint scheme security `entra` was removed from the API
+in API POST /api/movil/m/recetas the endpoint scheme security `entra` was removed from the API
+in API POST /api/analisis/oposiciones/retirar removed the success response with the status `200`
+in API DELETE /api/recepciones/{id}/lineas/{lineaId} removed the success response with the status `200`
+in API POST /api/recepciones removed the success response with the status `200`
+in API POST /api/recepciones/albaranes removed the success response with the status `200`
+in API POST /api/recepciones/{id}/descartar removed the success response with the status `200`
+in API POST /api/recepciones/{id}/lineas removed the success response with the status `200`
+in API POST /api/recetas removed the success response with the status `200`
+in API POST /api/recetas/manual removed the success response with the status `200`
+in API POST /api/recetas/{id}/imagenes removed the success response with the status `200`
+in API POST /api/retiradas removed the success response with the status `200`
+in API POST /api/sustituciones removed the success response with the status `200`

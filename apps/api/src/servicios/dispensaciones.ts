@@ -413,7 +413,7 @@ export class DispensacionesService {
       });
     }
     const [rec] = await this.d.db.select().from(receta).where(eq(receta.id, s.recetaId));
-    const conf = (await this.recetas.obtener(s.recetaId)).confirmacion!;
+    const conf = (await this.recetas.obtener(s.recetaId)).ficha.confirmacion!;
 
     // 2. Presentación permitida y tope de unidades según la decisión.
     let cnPermitido: string;

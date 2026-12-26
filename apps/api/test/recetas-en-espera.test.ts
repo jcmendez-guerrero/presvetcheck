@@ -192,7 +192,7 @@ describe('encontrar la receta y completarla', () => {
       .insert(receta)
       .values(
         Array.from({ length: 210 }, (_, i) => ({
-          tipo: 'papel',
+          tipo: 'papel' as const,
           creadaPor: u,
           numero: `MASIVA-${i}`,
           fechaEmision: `20${String(20 - (i % 20)).padStart(2, '0')}-01-01`,

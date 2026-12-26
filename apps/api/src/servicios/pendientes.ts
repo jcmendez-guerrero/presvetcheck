@@ -12,7 +12,7 @@ import {
   recetaLinea,
   sustitucion,
 } from '@mmx/db';
-import { DomainError } from '@mmx/shared';
+import { DomainError, type DiscrepanciaDto, type EquivalenciaIndicacion } from '@mmx/shared';
 import { ahoraDe, type AppDeps } from '../deps';
 import type { ContextoPeticion } from './recetas';
 import { ConciliacionService } from './conciliacion';
@@ -21,7 +21,7 @@ import { ContactosApp } from './contactos';
 
 const DIA = 24 * 3600 * 1000;
 
-const pedidoEn = (...estados: string[]) => sql<boolean>`exists (
+const pedidoEn = (...estados: (typeof pedidoPendiente.$inferSelect.estado)[]) => sql<boolean>`exists (
   select 1 from ${pedidoPendiente}
   where ${pedidoPendiente.recetaLineaId} = ${recetaLinea.id} and ${inArray(pedidoPendiente.estado, estados)})`;
 
@@ -99,14 +99,15 @@ export class PendientesService {
           cnPrescrito: s.cnPrescrito,
           cnPropuesto: s.cnPropuesto,
           indicacion:
-            (s.equivalencia as { equivalencia?: { indicacion?: string } }).equivalencia?.indicacion ?? null,
+            (s.equivalencia as { equivalencia?: { indicacion?: EquivalenciaIndicacion } }).equivalencia
+              ?.indicacion ?? null,
           antiguedadDias: dias,
           // Firma del garante en papel fuera de plazo (SUBSTITUTION_SIGN_MAX_DAYS).
           alerta:
             s.estado !== 'PENDIENTE_AUTORIZACION_PREVIA' && dias > this.d.config.SUBSTITUTION_SIGN_MAX_DAYS,
         };
       }),
-      discrepancias,
+      discrepancias: discrepancias as DiscrepanciaDto[],
       // Veterinarios y clínicas por revisar (specs/027): solo el número; se ven en su página.
       contactos: await new ContactosApp(this.d).totalPendientes(),
       // Retiradas sin dar de baja en Siweb360 pasado el plazo de vinculación (specs/018).
@@ -249,7 +250,7 @@ export class PendientesService {
         ip: c.ip,
         userAgent: c.userAgent,
       });
-      return r;
+      return r as DiscrepanciaDto;
     });
   }
 

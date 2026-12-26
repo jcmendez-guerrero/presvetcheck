@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { Autor as Profesional, FechaPublica, TextoPublico } from './respuestas/comun';
 
 /** Veterinarios y clínicas como proveedores de Siweb360 (specs/027). Contrato en specs/027-siweb-vet-providers/contracts/api.md. */
 
@@ -105,14 +106,18 @@ export const BuscarContactosBody = z.object({
   tipo: EntidadContacto,
 });
 
-const texto = z.string().nullable();
+/** Datos del veterinario o de su clínica, y el identificador de su ficha: son personales (specs/028, FR-024). */
+const texto = Profesional.nullable();
+const ficha = z.uuid().meta({ personal: 'profesional' });
+/** Identificador que no señala a una persona, con su formato en el contrato. */
+export const UuidPublico = z.uuid().meta({ personal: false });
 
-export const ClinicaConocida = z.object({ id: z.uuid(), nombre: z.string(), direccion: texto });
+export const ClinicaConocida = z.object({ id: ficha, nombre: Profesional, direccion: texto });
 export type ClinicaConocida = z.infer<typeof ClinicaConocida>;
 
 export const VeterinarioConocido = z.object({
-  id: z.uuid(),
-  nombre: z.string(),
+  id: ficha,
+  nombre: Profesional,
   numColegiado: texto,
   colegio: texto,
   telefono: texto,
@@ -126,7 +131,7 @@ export const ConocidoRespuesta = z.object({ veterinario: VeterinarioConocido.nul
 export const ContactoEncontrado = z.object({
   origen: z.enum(['app', 'siweb']),
   contactId: z.number().int().nullable(),
-  nombre: z.string(),
+  nombre: Profesional,
   telefono: texto,
   email: texto,
   cif: texto,
@@ -134,7 +139,7 @@ export const ContactoEncontrado = z.object({
   ciudad: texto,
   numColegiado: texto,
   colegio: texto,
-  tipoRelacion: texto,
+  tipoRelacion: TextoPublico.nullable(),
 });
 export type ContactoEncontrado = z.infer<typeof ContactoEncontrado>;
 export const BuscarContactosRespuesta = z.object({
@@ -144,23 +149,23 @@ export const BuscarContactosRespuesta = z.object({
 export type BuscarContactosRespuesta = z.infer<typeof BuscarContactosRespuesta>;
 
 export const DiferenciaContacto = z.object({
-  id: z.uuid(),
+  id: UuidPublico,
   entidad: EntidadContacto,
-  entidadId: z.uuid(),
-  nombre: z.string(),
+  entidadId: ficha,
+  nombre: Profesional,
   campo: z.union([CampoContacto, z.literal('clinica')]),
   valorConocido: texto,
-  valorNuevo: z.string(),
+  valorNuevo: Profesional,
   origen: z.enum(['receta', 'siweb']),
-  recetaId: z.uuid().nullable(),
-  fecha: z.string(),
+  recetaId: UuidPublico.nullable(),
+  fecha: FechaPublica,
 });
 export type DiferenciaContacto = z.infer<typeof DiferenciaContacto>;
 
 export const ContactoPorRevisar = z.object({
   entidad: EntidadContacto,
-  id: z.uuid(),
-  nombre: z.string(),
+  id: ficha,
+  nombre: Profesional,
   estado: z.enum(ESTADOS_CONTACTO),
   motivo: z.enum(MOTIVOS_CONTACTO).nullable(),
   contactId: z.number().int().nullable(),
@@ -186,15 +191,15 @@ export const ResumenConciliacionContactos = z.object({
   /** Contactos que no se pudieron leer. */
   noComparados: z.number().int(),
   /** Campos que Siweb360 no devuelve. */
-  noComparables: z.array(z.string()),
+  noComparables: z.array(TextoPublico),
 });
 export type ResumenConciliacionContactos = z.infer<typeof ResumenConciliacionContactos>;
 
 export const ConciliacionContactos = z.object({
-  id: z.uuid(),
+  id: UuidPublico,
   origen: z.enum(['semanal', 'manual']),
-  inicio: z.string(),
-  fin: texto,
+  inicio: FechaPublica,
+  fin: FechaPublica.nullable(),
   estado: z.enum(['en_curso', 'completa', 'incompleta']),
   resumen: ResumenConciliacionContactos.nullable(),
 });

@@ -68,7 +68,7 @@ const diaRegistro = sql<string>`coalesce(${dispensacion.fechaOriginal}, (${dispe
 const fechaMovimiento = sql`case when ${dispensacion.anulaDispensacionId} is null then ${fechaRegistro} else ${dispensacion.fechaVenta} end`;
 
 /** Recepciones cuyas líneas son entradas en los registros: ni las abiertas ni las descartadas (conservan sus líneas). */
-const ESTADOS_CON_ENTRADA = ['FINALIZADA', 'SINCRONIZADA', 'ERROR_SINCRONIZACION'];
+const ESTADOS_CON_ENTRADA = ['FINALIZADA', 'SINCRONIZADA', 'ERROR_SINCRONIZACION'] as const;
 
 // Se mantiene la exportación desde @mmx/reports (la usan el worker y la API).
 export { rangoMadrid };

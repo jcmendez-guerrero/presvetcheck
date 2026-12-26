@@ -44,6 +44,16 @@ const ESTADO: Partial<Record<CodigoError, number>> = {
   RETIRADA_PROVEEDOR_OBLIGATORIO: 400,
   RETIRADA_PROVEEDOR_MIXTO: 400,
   RETIRADA_YA_ANULADA: 409,
+  IDEMPOTENCIA_OBLIGATORIA: 400,
+  CLIENTE_NO_AUTORIZADO: 403,
+  PERMISO_INSUFICIENTE: 403,
+  ACTO_RESERVADO: 403,
+  IDEMPOTENCIA_EN_CURSO: 409,
+  VERSION_OBSOLETA: 412,
+  IDEMPOTENCIA_DISTINTA: 422,
+  DATO_PERSONAL_NO_ADMITIDO: 422,
+  VERSION_OBLIGATORIA: 428,
+  LIMITE_PETICIONES: 429,
   MEDICAMENTO_YA_ENTREGADO: 409,
   MEDICAMENTO_NO_DISPENSABLE: 409,
   CONTACTO_YA_RELACIONADO: 409,
@@ -61,6 +71,9 @@ const ESTADO: Partial<Record<CodigoError, number>> = {
   DEVOLUCION_CLIENTE_NO_ENCONTRADA: 409,
 };
 
+/** Código HTTP de cada error de dominio. */
+export const estadoHttp = (code: CodigoError): number => ESTADO[code] ?? 422;
+
 /**
  * Errores con `code` estable y mensaje en español; nunca se devuelven datos personales ni el
  * cuerpo de la petición (SPEC §9.2).
@@ -68,7 +81,7 @@ const ESTADO: Partial<Record<CodigoError, number>> = {
 export function registrarErrores(app: FastifyInstance) {
   app.setErrorHandler((err: FastifyError | DomainError | Error, req, reply) => {
     if (err instanceof DomainError) {
-      const status = ESTADO[err.code] ?? 422;
+      const status = estadoHttp(err.code);
       if (status >= 500) req.log.warn({ code: err.code }, 'error de dependencia');
       // El mensaje concreto del dominio ("Indica el nombre del producto") si lo hay; si no, el genérico del código.
       const mensaje = err.message && err.message !== err.code ? err.message : textoError(err.code);

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { FechaPublica, IdPublico, TextoPublico } from './respuestas/comun';
 import { FechaReal } from './trazabilidad';
 
 /** Escritura de stock en Siweb360 y conciliación de movimientos (specs/011). */
@@ -89,9 +90,9 @@ export type JustificarMovimientoBody = z.infer<typeof JustificarMovimientoBody>;
 
 /** Dispensación que puede haber devuelto un cliente (specs/030). `unidades`: las que faltan por devolver. */
 export const DispensacionDevolucion = z.object({
-  id: z.string().uuid(),
-  fecha: z.string(),
-  lote: z.string(),
+  id: IdPublico,
+  fecha: FechaPublica,
+  lote: TextoPublico,
   unidades: z.number().int(),
   anulada: z.boolean(),
 });

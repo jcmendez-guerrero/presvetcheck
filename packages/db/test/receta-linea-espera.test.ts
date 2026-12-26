@@ -18,7 +18,11 @@ const migrar = async () => {
   const texto = readFileSync(resolve(__dirname, '../migrations/0029_receta_linea_espera.sql'), 'utf8');
   for (const s of texto.split('--> statement-breakpoint')) await h.db.execute(sql.raw(s));
 };
-const linea = async (origen: string, estado: string, decision: string) => {
+const linea = async (
+  origen: 'escaneo' | 'manual',
+  estado: typeof recetaLinea.$inferSelect.estado,
+  decision: typeof recetaLinea.$inferSelect.decision,
+) => {
   const [r] = await h.db
     .insert(receta)
     .values({ tipo: 'papel', origen, motivoAlta: 'Prueba', custodiaPapel: 'Archivo', creadaPor: 'x' })

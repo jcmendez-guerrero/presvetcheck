@@ -46,7 +46,8 @@ import {
 } from '@mmx/domain';
 import { borradorDesdeExtraccion } from '@mmx/extraction';
 import { identificarMedicamentos } from './identificacion';
-import type { ExtractionResult } from '@mmx/shared';
+import type { Decision, ExtractionResult, RecetaDetalle } from '@mmx/shared';
+import type { z } from 'zod';
 import {
   DomainError,
   PeticionSobreescribirSustitucion,
@@ -138,19 +139,18 @@ export function sinDnis<T>(v: T, limpiar: (texto: string) => string): T {
  * si quedó escrito en otro campo. En lo leído por OCR se tapa además cualquier número que pueda ser un DNI sin letra.
  * `RecetasService.obtener` sigue dando el dato real porque la dispensación lo necesita.
  */
-export function enmascararFicha(f: Awaited<ReturnType<RecetasService['obtener']>>): typeof f {
-  if (!f.primeraDispensacionAt) return f;
-  const conMascara = (limpia: RecetaConfirmada | null, original: RecetaConfirmada | null) =>
-    limpia && { ...limpia, titular: { ...limpia.titular, dni: maskDni(original?.titular.dni ?? null) } };
-  const leido = String(f.extraccion?.receta.titularDni?.valor ?? '');
-  const conocidos = [leido, f.confirmacion?.titular.dni ?? null, f.extraido?.titular.dni ?? null];
-  const deOcr = (t: string) => ocultarDnis(t, conocidos);
-  const ficha = sinDnis(f, (t) => ocultarConocidos(t, conocidos));
+export function enmascararFicha({ ficha, dnisLeidos }: Awaited<ReturnType<RecetasService['obtener']>>) {
+  if (!ficha.primeraDispensacionAt) return ficha;
+  const dni = ficha.confirmacion?.titular.dni ?? null;
+  const conocidos = [...dnisLeidos, dni];
+  const f = sinDnis(ficha, (t) => ocultarConocidos(t, conocidos));
   return {
-    ...ficha,
-    confirmacion: conMascara(ficha.confirmacion, f.confirmacion),
-    extraido: conMascara(sinDnis(f.extraido, deOcr), f.extraido),
-    extraccion: sinDnis(f.extraccion, deOcr),
+    ...f,
+    confirmacion: f.confirmacion && {
+      ...f.confirmacion,
+      titular: { ...f.confirmacion.titular, dni: maskDni(dni) },
+    },
+    extraccion: sinDnis(ficha.extraccion, (t) => ocultarDnis(t, conocidos)),
   };
 }
 
@@ -225,7 +225,7 @@ export interface LineaEvaluada {
 
 export interface EvaluacionReceta {
   recetaId: string;
-  resumen: string | null;
+  resumen: Decision | null;
   validez: { efectiva: string; caso: string; maximoLegal: string } | null;
   incidenciasReceta: Incidencia[];
   lineas: LineaEvaluada[];
@@ -551,7 +551,7 @@ export class RecetasService {
     borrador: RecetaConfirmadaInput,
     extra: { extraccion: ExtractionResult; dudosos: string[] },
     c: ContextoPeticion,
-    estado: string,
+    estado: EstadoReceta,
   ) {
     const conf = RecetaConfirmada.parse(borrador);
     await this.d.db.transaction(async (tx) => {
@@ -679,7 +679,15 @@ export class RecetasService {
       .where(eq(recetaImagen.recetaId, id))
       .orderBy(asc(recetaImagen.pagina));
     const lineas = await this.d.db
-      .select()
+      .select({
+        id: recetaLinea.id,
+        orden: recetaLinea.orden,
+        nregistro: recetaLinea.nregistro,
+        cnPrescrito: recetaLinea.cnPrescrito,
+        cantidadEnvases: recetaLinea.cantidadEnvases,
+        decision: recetaLinea.decision,
+        estado: recetaLinea.estado,
+      })
       .from(recetaLinea)
       .where(eq(recetaLinea.recetaId, id))
       .orderBy(asc(recetaLinea.orden));
@@ -687,7 +695,10 @@ export class RecetasService {
       this.d.db,
       lineas.map((l) => l.id),
     );
-    const correcciones = (r.correcciones ?? []) as { campo: string; por: string }[];
+    const correcciones = (r.correcciones ?? []) as Omit<
+      z.input<typeof RecetaDetalle>['correcciones'][number],
+      'porNombre'
+    >[];
     const nombres = new Map(
       (
         await this.d.db
@@ -697,7 +708,7 @@ export class RecetasService {
       ).map((x) => [x.entraOid, x.nombre]),
     );
     const ext = this.extraccion(r.extraccion);
-    return {
+    const ficha = {
       id: r.id,
       estado: r.estado,
       tipo: r.tipo,
@@ -715,14 +726,22 @@ export class RecetasService {
         mime: i.mime,
         url: `/api/recetas/${id}/imagenes/${i.pagina}`,
       })),
-      extraccion: ext?.extraccion ?? null,
+      // Lo demás de la extracción repite los datos del propietario y ya está en `confirmacion`.
+      extraccion: ext && { ocrTexto: ext.extraccion.ocrTexto, modelo: ext.extraccion.modelo },
+      // Solo cuántas líneas se detectaron: la revisión pregunta por cada una (specs/032).
+      extraido: ext && { lineas: ext.borrador.lineas.map((l) => ({ orden: l.orden })) },
       dudosos: ext?.dudosos ?? [],
-      extraido: ext?.borrador ?? null,
       confirmacion: this.descifrarConfirmacion(r.confirmacion),
       correcciones: correcciones.map((x) => ({ ...x, porNombre: nombres.get(x.por) ?? x.por })),
-      evaluacion: r.evaluacion,
+      evaluacion: r.evaluacion as EvaluacionReceta | null,
       lineas: lineas.map((l) => ({ ...l, entregada: entregado.has(l.id) })),
     };
+    // Aparte, porque no se envían: hacen falta para tapar el DNI en el texto leído (`enmascararFicha`).
+    const dnisLeidos = [
+      String(ext?.extraccion.receta.titularDni?.valor ?? ''),
+      ext?.borrador.titular.dni ?? null,
+    ];
+    return { ficha, dnisLeidos };
   }
 
   async imagen(id: string, pagina: number) {
@@ -1204,7 +1223,7 @@ export class RecetasService {
       resultado.push({
         orden: l.orden,
         lineaId: guardadas.get(l.orden)?.id ?? null,
-        estado: (guardadas.get(l.orden)?.estado as EstadoLinea | undefined) ?? null,
+        estado: guardadas.get(l.orden)?.estado ?? null,
         noQuerida: await this.quienNoLaQuiso(guardadas.get(l.orden)),
         resultado: res,
         incidencias: incs,
@@ -1294,7 +1313,7 @@ export class RecetasService {
 
   private async persistirEvaluacion(
     id: string,
-    estadoActual: string,
+    estadoActual: EstadoReceta,
     e: EvaluacionReceta,
     c: ContextoPeticion,
     sinFraccion: readonly number[],
@@ -1611,7 +1630,7 @@ export class RecetasService {
         sustitucionId: sust!.id,
       });
 
-      return { ok: true, sustitucionId: sust!.id };
+      return { ok: true as const, sustitucionId: sust!.id };
     });
   }
 }
