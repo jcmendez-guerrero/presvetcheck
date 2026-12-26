@@ -1,5 +1,5 @@
 // Despliegue sobre recursos EXISTENTES (entorno np, usado también para producción hasta que haga falta escalar).
-// Los nombres reales de los recursos compartidos (red, PostgreSQL, Key Vault, ACR…) NO se versionan: van en
+// Los nombres reales de los recursos compartidos (entorno, PostgreSQL, Key Vault, ACR…) NO se versionan: van en
 // `infra/np/main.bicepparam` (ignorado por git; plantilla en `main.bicepparam.example`; valores en Confluence, PreVetCheck › Infraestructura np).
 // Dos fases: `crearApps=false` (base) y `crearApps=true` (Container Apps).
 //   az deployment group what-if -g <grupo> -f infra/np/main.bicep -p infra/np/main.bicepparam
@@ -17,7 +17,15 @@ param inicioPresupuesto string
 param correosAlertas array
 @description('Sufijo de los recursos nuevos: azu-<tipo>-<sufijo>-01.')
 param sufijo string
-@description('Dominios propios de la app: [{ nombre, certificado }], con el nombre del certificado gestionado del entorno. Sin valor por defecto a propósito: omitirlos los borra de la app.')
+@description('ID completo del entorno de Container Apps existente (compartido). Esta plantilla no crea ni modifica entornos (ADR-25).')
+param entornoId string
+@description('Nombre de la Container App. Una app no puede cambiar de entorno: para moverla se crea otra con otro nombre.')
+param appNombre string
+@description('Sufijo de los jobs: azu-caj-<job>-<sufijo>. Con más de 3 caracteres, el nombre más largo pasaría de 32.')
+@minLength(1)
+@maxLength(3)
+param jobSufijo string
+@description('Dominios propios de la app: [{ nombre, certificado }], con el nombre del certificado gestionado del entorno `entornoId`; [] si aún no hay ninguno. Sin valor por defecto a propósito: omitirlos los borra de la app.')
 param dominios array
 
 // Existentes (sin valores por defecto: se pasan desde main.bicepparam)
@@ -33,10 +41,6 @@ param keyVaultNombre string
 param acrNombre string
 @description('Servidor de inicio de sesión del ACR (<nombre>-<hash>.azurecr.io).')
 param acrServidor string
-param rgRed string
-param vnetNombre string
-param subredNombre string
-param subredPrefijo string
 #disable-next-line secure-secrets-in-params // nombre del secreto, no su valor
 param nombreSecretoSiweb string
 #disable-next-line secure-secrets-in-params // nombre del secreto, no su valor
@@ -63,7 +67,7 @@ param fechaCorteEntradas string = ''
 @description('SIWEB_CONTACTS_WRITE: dar de alta en Siweb360 a veterinarios y clínicas (specs/027). Exige además escrituraStock distinto de off y la prueba de contactos.')
 param escrituraContactos bool = false
 
-// Job azu-caj-import-fix-np (worker `importaciones-corregir`, ADR-14): sin esto solo informa de qué cambiaría; con
+// Job azu-caj-import-fix-<jobSufijo> (worker `importaciones-corregir`, ADR-14): sin esto solo informa de qué cambiaría; con
 // true crea las importaciones corregidas con CIMAVet y anula las originales. Los argumentos no se pueden cambiar al
 // lanzarlo (`az containerapp job start --args` sustituye el contenedor y se pierden las variables de entorno).
 param importFixApply bool = false
@@ -82,12 +86,6 @@ resource idMigr 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = 
   name: identidadMigrNombre
   location: location
   tags: tags
-}
-
-module subred 'modules/subred.bicep' = {
-  name: 'subred-aca'
-  scope: resourceGroup(rgRed)
-  params: { vnetNombre: vnetNombre, nombre: subredNombre, prefijo: subredPrefijo }
 }
 
 // La identidad de la app ya tenía «Key Vault Secrets User» en el Key Vault compartido (kv: false).
@@ -261,24 +259,13 @@ var envMigr = concat(envBase, envStock, [
   { name: 'DATABASE_URL', value: 'postgres://${idMigr.name}@${postgresFqdn}:5432/${baseDatos}?sslmode=require' }
 ])
 
-resource cae 'Microsoft.App/managedEnvironments@2024-03-01' = if (crearApps) {
-  name: 'azu-cae-${sufijo}-01'
-  location: location
-  tags: tags
-  properties: {
-    workloadProfiles: [{ name: 'Consumption', workloadProfileType: 'Consumption' }]
-    vnetConfiguration: { infrastructureSubnetId: subred.outputs.id, internal: false }
-    appLogsConfiguration: { destination: 'log-analytics', logAnalyticsConfiguration: { customerId: law.properties.customerId, sharedKey: law.listKeys().primarySharedKey } }
-  }
-}
-
 resource app 'Microsoft.App/containerApps@2024-03-01' = if (crearApps) {
-  name: 'azu-ca-${sufijo}-01'
+  name: appNombre
   location: location
   tags: tags
   identity: { type: 'UserAssigned', userAssignedIdentities: { '${idApp.id}': {} } }
   properties: {
-    environmentId: cae.id
+    environmentId: entornoId
     workloadProfileName: 'Consumption'
     configuration: {
       activeRevisionsMode: 'Single'
@@ -287,7 +274,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = if (crearApps) {
         targetPort: 8080
         transport: 'auto'
         allowInsecure: false
-        customDomains: [for d in dominios: { name: d.nombre, bindingType: 'SniEnabled', certificateId: '${cae.id}/managedCertificates/${d.certificado}' }]
+        customDomains: [for d in dominios: { name: d.nombre, bindingType: 'SniEnabled', certificateId: '${entornoId}/managedCertificates/${d.certificado}' }]
       }
       registries: [{ server: acrServidor, identity: idApp.id }]
       secrets: [{ name: 'entra-client-secret', keyVaultUrl: '${kvUri}secrets/${nombreSecretoEntra}', identity: idApp.id }]
@@ -354,18 +341,18 @@ var jobs = [
   { nombre: 'nomenclator-import', recurso: 'nomenclator-import', cron: '', manual: true, args: ['--descargar'], migr: false }
   { nombre: 'procedimiento-cargar', recurso: 'procedimiento-cargar', cron: '', manual: true, args: [], migr: false }
   { nombre: 'db-migrate', recurso: 'db-migrate', cron: '', manual: true, args: [], migr: true }
-  // `recurso` da el nombre del job en Azure (32 caracteres como máximo: «azu-caj-importaciones-corregir-np» no cabe).
+  // `recurso` da el nombre del job en Azure (32 caracteres como máximo: «azu-caj-importaciones-corregir-<sufijo>» no cabe).
   { nombre: 'importaciones-corregir', recurso: 'import-fix', cron: '', manual: true, args: importFixApply ? ['--aplicar'] : [], migr: false }
 ]
 
 resource job 'Microsoft.App/jobs@2024-03-01' = [
   for j in jobs: if (crearApps) {
-    name: 'azu-caj-${j.recurso}-np'
+    name: 'azu-caj-${j.recurso}-${jobSufijo}'
     location: location
     tags: tags
     identity: { type: 'UserAssigned', userAssignedIdentities: { '${j.migr ? idMigr.id : idApp.id}': {} } }
     properties: {
-      environmentId: cae.id
+      environmentId: entornoId
       workloadProfileName: 'Consumption'
       configuration: {
         triggerType: j.manual ? 'Manual' : 'Schedule'

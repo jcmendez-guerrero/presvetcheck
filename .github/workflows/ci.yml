@@ -178,15 +178,15 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.imagen }}
 
-  # Despliegue sobre el entorno np (infra/np): app `azu-ca-<sufijo>-01` y jobs `azu-caj-<job>-np`, que solo
+  # Despliegue sobre el entorno np (infra/np): app `ACA_APP` y jobs `azu-caj-<job>-<sufijo>`, que solo
   # descargan imágenes del ACR compartido con su identidad gestionada. La imagen de GHCR se importa al ACR como
   # `mmx-recetas:<sha>`. Los nombres reales no se versionan (repositorio público): son variables del entorno de
   # GitHub (Settings › Environments) con los valores de Confluence (PreVetCheck › Infraestructura np):
   #   AZURE_RESOURCE_GROUP  grupo del proyecto (app y jobs)
-  #   ACA_APP               nombre de la Container App
+  #   ACA_APP               nombre de la Container App (`appNombre` en infra/np)
   #   ACR_NAME              nombre del ACR compartido
   #   ACR_SERVER            servidor de inicio de sesión del ACR (<acr>-<hash>.azurecr.io)
-  #   ACA_JOB_SUFFIX        sufijo de los jobs (opcional; por defecto `np`)
+  #   ACA_JOB_SUFFIX        sufijo de los jobs (`jobSufijo` en infra/np; si no se define, `np`)
   # La identidad federada de GitHub necesita poder importar en el ACR y actualizar la app y los jobs del grupo.
   dev:
     name: Despliegue a dev
