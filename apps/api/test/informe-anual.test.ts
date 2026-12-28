@@ -5,6 +5,7 @@ import {
   dispensacion,
   distribuidor,
   establecimiento,
+  importacion,
   informeAnual,
   informeAnualPreparacion,
   movimientoJustificacion,
@@ -14,6 +15,7 @@ import {
   recepcionLinea,
   retirada,
   retiradaLinea,
+  salidaImportada,
   siwebMovimiento,
 } from '@mmx/db';
 import { fixedClock } from '@mmx/domain';
@@ -42,10 +44,11 @@ const ESTABLECIMIENTO = {
   poblacion: 'Villa Inventada',
 };
 
+const dia = (d: string) => new Date(`2023-${d}T10:00:00Z`);
+
 beforeAll(async () => {
   E = await entorno({ config: { ENTRY_CUTOVER_DATE: '2023-03-01' } });
   const { db } = E.h;
-  const dia = (d: string) => new Date(`2023-${d}T10:00:00Z`);
   const [dist] = await db.select().from(distribuidor).limit(1);
   const [rec] = await db
     .insert(recepcion)
@@ -209,6 +212,44 @@ describe('informe anual (specs/030)', () => {
     expect(i.movimientosSinConfirmar).toEqual([
       expect.objectContaining({ id: 970002, fecha: '2023-06-01', cn: '570016', lote: 'L1', unidades: -1 }),
     ]);
+    // Vinculado a una salida importada deja de avisar; al anular la importación vuelve a avisar (specs/035).
+    const [imp] = await E.h.db
+      .insert(importacion)
+      .values({ tipo: 'salidas', fichero: 'x.csv', sha256: '035', filas: 1, creadaPor: 'e' })
+      .returning();
+    const [s] = await E.h.db
+      .insert(salidaImportada)
+      .values({
+        importacionId: imp!.id,
+        fila: 2,
+        fecha: '2023-06-01',
+        plantilla: 'A',
+        nombreFarmaco: 'X',
+        cn: '570016',
+        unidades: 1,
+      })
+      .returning();
+    const conImportada = await ver(2023);
+    const v = await api(E.app, 'dev-veterinaria', 'POST', '/api/movimientos-siweb/970002/justificar', {
+      tipo: 'VINCULO_SALIDA_IMPORTADA',
+      salidaImportadaId: s!.id,
+      nota: 'Venta importada',
+    });
+    expect(v.status).toBe(200);
+    const vinculado = await ver(2023);
+    expect(vinculado.movimientosSinConfirmar).toEqual([]);
+    expect(vinculado.calculo.avisos).not.toContainEqual(
+      expect.objectContaining({ codigo: 'MOVIMIENTOS_SIN_CONFIRMAR' }),
+    );
+    expect(vinculado.calculo.balance).toEqual(conImportada.calculo.balance);
+    await E.h.db
+      .update(importacion)
+      .set({ anuladaAt: dia('07-01') })
+      .where(eq(importacion.id, imp!.id));
+    expect((await ver(2023)).calculo.avisos).toContainEqual({
+      codigo: 'MOVIMIENTOS_SIN_CONFIRMAR',
+      cantidad: 1,
+    });
     // Al confirmarlo cuenta y deja de avisar (historia 1, escenario 6).
     const j = await api(E.app, 'dev-veterinaria', 'POST', '/api/movimientos-siweb/970002/justificar', {
       tipo: 'MOTIVO',

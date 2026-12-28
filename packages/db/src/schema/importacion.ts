@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { date, index, integer, numeric, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { pk } from './common';
 
@@ -84,3 +85,11 @@ export const salidaImportada = pgTable(
   },
   (t) => [index().on(t.fecha), index().on(t.importacionId)],
 );
+
+/**
+ * Envases de una salida importada (specs/026). La importación guarda en `unidades` la primera cifra del texto
+ * («1 caja 20 comprimidos» → 1, «10 comprimidos» → 10): solo son envases si la cantidad era un número sin más.
+ */
+export const envasesImportados = sql<number | null>`case
+  when ${salidaImportada.unidadesTexto} is null or ${salidaImportada.unidadesTexto} ~ '^ *[0-9]+ *$'
+  then ${salidaImportada.unidades} end`;

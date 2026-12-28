@@ -756,6 +756,7 @@ Convenciones: `snake_case`, PK `uuid` (v7), `created_at/updated_at timestamptz`,
 - `retirada_linea` (id, retirada_id, numero, cn, nregistro, nombre, lote, caducidad, unidades, motivo CADUCADO|ALERTA_SANITARIA|DEVOLUCION_PROVEEDOR|ROTURA|ROBO_PERDIDA|OTRO, referencia_alerta, nota, distribuidor_id null, proveedor_texto null, origen_datos entradas|manual, actualizar_stock, aviso_stock, stock_leido)
 - `retirada_anulacion` (id, retirada_id único, motivo, actor, at, importacion_id null)
 - `movimiento_justificacion.retirada_linea_id` (vínculo `AUTO_RETIRADA` con el movimiento de Siweb360)
+- `movimiento_justificacion.salida_importada_id` (vínculo `VINCULO_SALIDA_IMPORTADA`, specs/035; sin clave foránea, y deja de contar si se anula la importación)
 
 **Informe anual** (specs/030)
 

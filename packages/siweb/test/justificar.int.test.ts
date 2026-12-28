@@ -1,7 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { createDb, movimientoJustificacion, runMigrations, siwebMovimiento, type DbHandle } from '@mmx/db';
+import {
+  createDb,
+  importacion,
+  movimientoJustificacion,
+  runMigrations,
+  salidaImportada,
+  siwebMovimiento,
+  type DbHandle,
+} from '@mmx/db';
 import { justificarMovimiento } from '../src/conciliacion-movimientos';
 
 /**
@@ -69,5 +77,62 @@ describe('justificar con los permisos de producción (specs/029)', () => {
         .map((j) => j.movimientoId)
         .sort((a, b) => a - b),
     ).toEqual(IDS);
+  });
+
+  it('dos movimientos a la vez sobre una salida importada de 1 unidad: solo uno se vincula (specs/035)', async () => {
+    const [imp] = await app.db
+      .insert(importacion)
+      .values({ tipo: 'salidas', fichero: 'x.csv', sha256: 'x', filas: 10, creadaPor: 'x' })
+      .returning();
+    const pares = Array.from({ length: 10 }, (_, i) => ({ cn: String(990000 + i), a: 100 + i, b: 200 + i }));
+    const salidas = await app.db
+      .insert(salidaImportada)
+      .values(
+        pares.map(({ cn }, i) => ({
+          importacionId: imp!.id,
+          fila: i,
+          fecha: '2026-11-04',
+          plantilla: 'A',
+          nombreFarmaco: 'X',
+          cn,
+          unidades: 1,
+        })),
+      )
+      .returning();
+    await app.db.insert(siwebMovimiento).values(
+      pares.flatMap(({ cn, a, b }) =>
+        [a, b].map((id) => ({
+          id,
+          variantId: 1,
+          cn,
+          quantity: -1,
+          reason: 'sale_shipment',
+          createdAtSiweb: AHORA,
+          leidoAt: AHORA,
+        })),
+      ),
+    );
+    const r = await Promise.allSettled(
+      pares.flatMap(({ cn, a, b }) =>
+        [a, b].map((id) =>
+          justificarMovimiento(
+            app.db,
+            id,
+            {
+              tipo: 'VINCULO_SALIDA_IMPORTADA',
+              salidaImportadaId: salidas.find((x) => x.cn === cn)!.id,
+              nota: 'Venta importada',
+            },
+            'ana',
+            AHORA,
+          ),
+        ),
+      ),
+    );
+    pares.forEach((_, i) => {
+      const par = [r[2 * i]!, r[2 * i + 1]!];
+      expect(par.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+      expect(par.find((x) => x.status === 'rejected')).toMatchObject({ reason: { code: 'CONFLICTO' } });
+    });
   });
 });

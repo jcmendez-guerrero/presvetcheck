@@ -79,7 +79,7 @@ export const movimientoJustificacion = pgTable(
     movimientoId: bigint({ mode: 'number' })
       .notNull()
       .references(() => siwebMovimiento.id),
-    /** AUTO_RECEPCION | AUTO_VENTA | AUTO_RETIRADA | VINCULO_RECEPCION | VINCULO_DISPENSACION | MOTIVO */
+    /** AUTO_RECEPCION | AUTO_VENTA | AUTO_RETIRADA | VINCULO_RECEPCION | VINCULO_DISPENSACION | VINCULO_SALIDA_IMPORTADA | MOTIVO */
     tipo: text().notNull(),
     recepcionLineaId: uuid(),
     dispensacionId: uuid(),
@@ -89,6 +89,8 @@ export const movimientoJustificacion = pgTable(
     retiradaUnidades: integer(),
     /** Un movimiento que cubre varias líneas de retirada: fila principal del grupo; sustituirla sustituye a todas. */
     principalId: uuid(),
+    /** Salida importada vinculada (specs/035). Si su importación se anula, el vínculo deja de contar. */
+    salidaImportadaId: uuid(),
     motivo: text(),
     nota: text(),
     /** Devolución de cliente de una entrega anterior a la app: su fecha (specs/030). Si no, `dispensacionId`. */
