@@ -20348,7 +20348,7 @@
     "/api/movimientos-siweb/{id}/candidatos": {
       "get": {
         "operationId": "getMovimientosSiwebIdCandidatos",
-        "summary": "Recepciones o dispensaciones del mismo código nacional y día, o retiradas con unidades pendientes, a las que vincular un movimiento",
+        "summary": "Recepciones, dispensaciones o salidas importadas del mismo código nacional y día, o retiradas con unidades pendientes, a las que vincular un movimiento",
         "tags": [
           "recepciones"
         ],
@@ -20545,6 +20545,31 @@
                     "required": [
                       "tipo",
                       "dispensacionId",
+                      "nota"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "tipo": {
+                        "type": "string",
+                        "enum": [
+                          "VINCULO_SALIDA_IMPORTADA"
+                        ]
+                      },
+                      "salidaImportadaId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "nota": {
+                        "type": "string",
+                        "minLength": 5
+                      }
+                    },
+                    "required": [
+                      "tipo",
+                      "salidaImportadaId",
                       "nota"
                     ]
                   },

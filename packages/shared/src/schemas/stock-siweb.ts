@@ -65,6 +65,7 @@ export function motivoEncaja(motivo: MotivoJustificacion, unidades: number): boo
 export const JustificarMovimientoBody = z.discriminatedUnion('tipo', [
   z.object({ tipo: z.literal('VINCULO_RECEPCION'), recepcionLineaId: z.string().uuid(), nota }),
   z.object({ tipo: z.literal('VINCULO_DISPENSACION'), dispensacionId: z.string().uuid(), nota }),
+  z.object({ tipo: z.literal('VINCULO_SALIDA_IMPORTADA'), salidaImportadaId: z.string().uuid(), nota }),
   // Una o varias líneas de retirada. Se guarda como AUTO_RETIRADA, con la persona como autora (specs/018).
   z.object({
     tipo: z.literal('VINCULO_RETIRADA'),

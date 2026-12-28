@@ -14,6 +14,11 @@ export interface DepsCimavet {
 
 const DIA = 24 * 3600 * 1000;
 const isoDia = (d: Date) => d.toISOString().slice(0, 10);
+/** Drizzle solo dice «Failed query»; el motivo de PostgreSQL viene en `cause`. */
+const detalleError = (e: unknown) => ({
+  error: (e as Error).message,
+  causa: ((e as Error).cause as Error | undefined)?.message,
+});
 
 /** Refresca un medicamento desde la API (medicamento + presentaciones). Devuelve false si no existe. */
 export async function refrescarDesdeApi(
@@ -69,7 +74,7 @@ export async function jobCimavetDelta(deps: DepsCimavet) {
         } else contadores.actualizados++;
       } catch (e) {
         contadores.errores++;
-        deps.log?.('cimavet-delta: error en un medicamento', { nregistro, error: (e as Error).message });
+        deps.log?.('cimavet-delta: error en un medicamento', { nregistro, ...detalleError(e) });
       }
     }
     await deps.repo.finalizarSync(
@@ -127,7 +132,7 @@ export async function jobCimavetFull(deps: DepsCimavet & { nomenclatorPath?: str
         else contadores.noEncontrados++;
       } catch (e) {
         contadores.errores++;
-        deps.log?.('cimavet-full: error en un medicamento', { nregistro, error: (e as Error).message });
+        deps.log?.('cimavet-full: error en un medicamento', { nregistro, ...detalleError(e) });
       }
     }
     await deps.repo.finalizarSync(

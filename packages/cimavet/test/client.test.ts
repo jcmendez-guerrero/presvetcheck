@@ -396,7 +396,10 @@ describe('normalización a la caché', () => {
     // ms epoch de la medianoche de Madrid (forma real): en UTC sería el día anterior.
     expect(fechaCimavet(1207778400000)).toBe('2008-04-10');
     expect(fechaCimavet('1207778400000')).toBe('2008-04-10');
-    expect(fechaCimavet(1207778400)).toBe('2008-04-10');
+    // Siempre son ms, también en autorizaciones anteriores a 1973 (valores pequeños) o a 1970 (negativos).
+    expect(fechaCimavet(-64544400000)).toBe('1967-12-16');
+    expect(fechaCimavet('-64544400000')).toBe('1967-12-16');
+    expect(fechaCimavet(31532400000)).toBe('1971-01-01');
     expect(fechaCimavet(1767222000000)).toBe('2026-01-01'); // invierno (UTC+1)
     expect(fechaCimavet('27/03/1996')).toBe('1996-03-27');
     expect(fechaCimavet('2026-10-14T00:00:00')).toBe('2026-10-14');

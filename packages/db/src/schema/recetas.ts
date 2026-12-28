@@ -378,6 +378,12 @@ export const dispensacion = pgTable(
 /** Salida vigente: no es una anulación ni ha sido anulada. Úsese siempre que se cuenten salidas. */
 export const dispensacionVigente = sql`(${dispensacion.anulaDispensacionId} is null and not exists (select 1 from dispensacion a where a.anula_dispensacion_id = ${dispensacion.id}))`;
 
+/** Día (Madrid) en que se entregó, también si se registró después: el del registro. */
+export const diaRegistro = sql<string>`coalesce(${dispensacion.fechaOriginal}, (${dispensacion.fechaVenta} at time zone 'Europe/Madrid')::date)::text`;
+
+/** El 7.º dígito es de control: el medicamento lo identifican los seis primeros. */
+export const cn6 = (columna: AnyPgColumn) => sql<string>`left(trim(${columna}), 6)`;
+
 export const sustitucion = pgTable(
   'sustitucion',
   {

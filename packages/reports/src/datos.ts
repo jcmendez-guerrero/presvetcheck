@@ -2,10 +2,13 @@ import { and, asc, eq, gt, gte, inArray, lt, lte, or, sql } from 'drizzle-orm';
 import {
   cimavetMedicamento,
   entradaImportada,
+  envasesImportados,
   filas as filasDe,
   importacion,
   salidaImportada,
+  cn6,
   conciliacion,
+  diaRegistro,
   cimavetPresentacion,
   discrepancia,
   dispensacion,
@@ -62,8 +65,6 @@ import type { Salida } from './salidas';
  * siempre en ese mismo día en Madrid); si no, la de la venta.
  */
 const fechaRegistro = sql`coalesce((${dispensacion.fechaOriginal} + time '12:00') at time zone 'UTC', ${dispensacion.fechaVenta})`;
-/** Día de Madrid de `fechaRegistro`, como texto. */
-const diaRegistro = sql<string>`coalesce(${dispensacion.fechaOriginal}, (${dispensacion.fechaVenta} at time zone 'Europe/Madrid')::date)::text`;
 /** Libro de psicótropos: la salida cuenta en su fecha de registro; una anulación, el día en que se anula. */
 const fechaMovimiento = sql`case when ${dispensacion.anulaDispensacionId} is null then ${fechaRegistro} else ${dispensacion.fechaVenta} end`;
 
@@ -213,8 +214,6 @@ export const opuesta = (datos: AnyPgColumn[], personaId?: string) => sql<boolean
 const propiaNoOpuesta = sql`not ${opuesta([dispensacion.propietarioId, dispensacion.recetaId])}`;
 const importadaNoOpuesta = sql`not ${opuesta([salidaImportada.id])}`;
 
-/** El 7.º dígito es de control: el medicamento lo identifican los seis primeros. */
-const cn6 = (columna: AnyPgColumn) => sql<string>`left(trim(${columna}), 6)`;
 const soloCns = (columna: AnyPgColumn, { cns }: FiltroRegistros) =>
   cns && (cns.length ? inArray(cn6(columna), cns) : sql`false`);
 
@@ -234,14 +233,6 @@ const recetaIdImportada = (
     ? `importada|${numero}|${(s.numColegiado ?? s.veterinario ?? '').trim()}`.toLowerCase()
     : s.id;
 };
-
-/**
- * Envases de una salida importada (specs/026). La importación guarda en `unidades` la primera cifra del texto
- * («1 caja 20 comprimidos» → 1, «10 comprimidos» → 10): solo son envases si la cantidad era un número sin más.
- */
-const envasesImportados = sql<number | null>`case
-  when ${salidaImportada.unidadesTexto} is null or ${salidaImportada.unidadesTexto} ~ '^ *[0-9]+ *$'
-  then ${salidaImportada.unidades} end`;
 
 /** Consultas de los registros de entradas y salidas (API y reportes semanales). */
 export class RegistrosService {

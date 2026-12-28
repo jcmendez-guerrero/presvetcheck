@@ -662,7 +662,7 @@ export async function rutasOperativa(app: App, d: AppDeps) {
       schema: {
         tags: ['recepciones'],
         summary:
-          'Recepciones o dispensaciones del mismo código nacional y día, o retiradas con unidades pendientes, a las que vincular un movimiento',
+          'Recepciones, dispensaciones o salidas importadas del mismo código nacional y día, o retiradas con unidades pendientes, a las que vincular un movimiento',
         params: z.object({ id: z.coerce.number().int().positive() }),
       },
     },

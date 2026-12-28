@@ -480,6 +480,10 @@ function ImportarAnteriores() {
                       try {
                         await post(`/api/importaciones/${x.id}/anular`, { motivo });
                         await qc.invalidateQueries({ queryKey: ['importaciones'] });
+                        // Los movimientos vinculados a sus salidas vuelven a Pendientes (specs/035).
+                        await qc.invalidateQueries({ queryKey: ['movimientos-siweb'] });
+                        await qc.invalidateQueries({ queryKey: ['pendientes'] });
+                        await qc.invalidateQueries({ queryKey: ['informe-anual'] });
                       } catch (e) {
                         setMsg({
                           t: 'error',
