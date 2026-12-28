@@ -8,6 +8,7 @@ import {
   conciliacion,
   dispensacion,
   distribuidor,
+  importacion,
   movimientoJustificacion,
   outbox,
   recepcion,
@@ -15,6 +16,7 @@ import {
   retirada,
   retiradaAnulacion,
   retiradaLinea,
+  salidaImportada,
   siwebMovimiento,
   siwebVariantMap,
   type DbHandle,
@@ -23,6 +25,7 @@ import { conRolApp, createTestDb } from '@mmx/db/testing';
 import { SiwebClient } from '../src/client';
 import { OutboxService } from '../src/outbox';
 import {
+  candidatosVinculo,
   conciliarMovimientosDia,
   dispensacionesDevolucion,
   justificarMovimiento as justificar,
@@ -473,5 +476,207 @@ describe('conciliación de salidas con retiradas (specs/018)', () => {
         .map((x) => x.retiradaLineaId)
         .sort(),
     ).toEqual([manual.l.id, fallida.l.id].sort());
+  });
+});
+
+describe('salidas importadas (specs/035)', () => {
+  const CN = '999940';
+  const s: Record<string, string> = {};
+  let anulable = '';
+
+  const vincular = (id: number, salidaImportadaId: string) =>
+    justificarMovimiento(
+      h.db,
+      id,
+      { tipo: 'VINCULO_SALIDA_IMPORTADA', salidaImportadaId, nota: 'Venta importada' },
+      'dev-empleado',
+      AHORA,
+    );
+  const ofrecidas = async (id: number) =>
+    (await candidatosVinculo(h.db, id)).filter((c) => c.tipo === 'VINCULO_SALIDA_IMPORTADA');
+  const ids = async (id: number) => (await ofrecidas(id)).map((c) => c.id);
+  const estado = async (id: number) =>
+    (await listarMovimientos(h.db, { corte: CORTE, estado: 'sin_justificar' })).some((m) => m.id === id)
+      ? 'sin_justificar'
+      : 'justificado';
+  const importar = async (
+    sha256: string,
+    filas: Record<string, Partial<typeof salidaImportada.$inferInsert>>,
+  ) => {
+    const [imp] = await h.db
+      .insert(importacion)
+      .values({ tipo: 'salidas', fichero: 'x.csv', sha256, filas: 1, creadaPor: 'dev-admin' })
+      .returning();
+    for (const [clave, o] of Object.entries(filas)) {
+      const [x] = await h.db
+        .insert(salidaImportada)
+        .values({
+          importacionId: imp!.id,
+          fila: 2,
+          fecha: '2026-11-02',
+          plantilla: 'A',
+          nombreFarmaco: 'IMPORTADO',
+          cn: CN,
+          lote: 'I-1',
+          unidades: 1,
+          unidadesTexto: '1',
+          propietarioNombreEnc: 'ZZTITULAR',
+          veterinario: 'ZZVETERINARIO',
+          ...o,
+        })
+        .returning();
+      s[clave] = x!.id;
+    }
+    return imp!.id;
+  };
+  const anular = (id: string) =>
+    h.db.update(importacion).set({ anuladaAt: AHORA, anuladaPor: 'x' }).where(eq(importacion.id, id));
+  const mov = {
+    variantId: 1,
+    cn: CN,
+    warehouseId: 21,
+    quantity: -1,
+    reason: 'sale_shipment',
+    // 00:30 del día 2 en Madrid: en UTC aún es día 1.
+    createdAtSiweb: new Date('2026-11-01T23:30:00Z'),
+    leidoAt: AHORA,
+  };
+
+  beforeAll(async () => {
+    await importar('035-a', {
+      dos: { unidades: 2, unidadesTexto: '2' },
+      texto: { cn: '999941', unidades: 20, unidadesTexto: '20 comprimidos' },
+      vacia: { cn: '999942', unidades: null, unidadesTexto: null },
+      diaUtc: { fecha: '2026-11-01' },
+      otroCn: { cn: '999949' },
+      sinCn: { cn: null },
+    });
+    await anular(await importar('035-b', { deAnulada: {} }));
+    anulable = await importar('035-c', { anulable: { cn: '999943' } });
+    await h.db.insert(siwebMovimiento).values([
+      { ...mov, id: 82001 },
+      // Siweb360 con el dígito de control.
+      { ...mov, id: 82002, cn: `${CN}7` },
+      { ...mov, id: 82003 },
+      { ...mov, id: 82004, quantity: -3 },
+      { ...mov, id: 82005, quantity: 1, reason: 'manual' },
+      { ...mov, id: 82011, cn: '999941' },
+      { ...mov, id: 82012, cn: '999941' },
+      { ...mov, id: 82021, cn: '999942' },
+      { ...mov, id: 82022, cn: '999942' },
+      { ...mov, id: 82031, cn: '999943', reason: 'expiry', batchNumber: 'I-1' },
+    ]);
+  });
+
+  it('ofrece las del mismo medicamento y día, sin datos del propietario ni de la receta', async () => {
+    expect(await ofrecidas(82001)).toEqual([
+      {
+        tipo: 'VINCULO_SALIDA_IMPORTADA',
+        id: s.dos,
+        fecha: '2026-11-02',
+        nombre: 'IMPORTADO',
+        lote: 'I-1',
+        unidades: 2,
+      },
+    ]);
+    expect(await ids(82002)).toEqual([s.dos]);
+    // Más unidades de las que tiene, o una entrada: no se ofrece.
+    expect(await ids(82004)).toEqual([]);
+    expect(await ids(82005)).toEqual([]);
+  });
+
+  it.each(['diaUtc', 'otroCn', 'sinCn', 'deAnulada', 'texto'])('rechaza la salida «%s»', async (clave) => {
+    await expect(vincular(82001, s[clave]!)).rejects.toMatchObject({ code: 'CONFLICTO' });
+  });
+
+  it('dos unidades cubren dos movimientos y no un tercero; repetir un vínculo no se cuenta dos veces', async () => {
+    await vincular(82001, s.dos!);
+    expect(await estado(82001)).toBe('justificado');
+    expect(await ofrecidas(82002)).toEqual([expect.objectContaining({ id: s.dos, unidades: 1 })]);
+    await vincular(82002, s.dos!);
+    expect(await ids(82003)).toEqual([]);
+    await expect(vincular(82003, s.dos!)).rejects.toMatchObject({ code: 'CONFLICTO' });
+    await vincular(82002, s.dos!);
+    // Sustituir el vínculo libera su unidad.
+    await justificarMovimiento(
+      h.db,
+      82002,
+      { tipo: 'MOTIVO', motivo: 'ROTURA', nota: 'Era una rotura' },
+      'dev-empleado',
+      AHORA,
+    );
+    expect(await ids(82003)).toEqual([s.dos]);
+  });
+
+  it.each([
+    ['en texto', 'texto', 82011, 82012, '20 comprimidos'],
+    ['vacía', 'vacia', 82021, 82022, null],
+  ] as const)('una cantidad %s admite un solo movimiento', async (_, clave, uno, otro, unidadesTexto) => {
+    expect(await ofrecidas(uno)).toEqual([
+      expect.objectContaining({ id: s[clave], unidades: null, unidadesTexto }),
+    ]);
+    await vincular(uno, s[clave]!);
+    expect(await ids(otro)).toEqual([]);
+  });
+
+  it('al anular la importación vuelve a pendientes, y el vínculo siguiente sustituye al anterior', async () => {
+    const primero = await vincular(82031, s.anulable!);
+    expect(await estado(82031)).toBe('justificado');
+    await anular(anulable);
+    expect(await estado(82031)).toBe('sin_justificar');
+
+    // También el trabajo nocturno, que lo empareja con una retirada.
+    const [r] = await h.db
+      .insert(retirada)
+      .values({
+        anio: 2026,
+        secuencia: 35,
+        numero: 'RET-2026-0035',
+        fecha: '2026-11-02',
+        creadaPor: 'dev-empleado',
+        confirmadaAt: new Date('2026-11-02T09:00:00Z'),
+      })
+      .returning();
+    await h.db.insert(retiradaLinea).values({
+      retiradaId: r!.id,
+      numero: 1,
+      cn: '999943',
+      nombre: 'X',
+      lote: 'I-1',
+      caducidad: '2026-11-30',
+      unidades: 1,
+      motivo: 'CADUCADO',
+      origenDatos: 'manual',
+      actualizarStock: false,
+    });
+    server.use(
+      http.get(`${BASE}inventory/movements`, () =>
+        HttpResponse.json({
+          success: true,
+          data: [],
+          pagination: { page: 1, limit: 3, total: 0, pages: 1 },
+        }),
+      ),
+    );
+    await conciliarMovimientosDia(h.db, client, { corte: CORTE, almacenId: 21, ahora: AHORA });
+    const filas = () =>
+      h.db.select().from(movimientoJustificacion).where(eq(movimientoJustificacion.movimientoId, 82031));
+    const auto = (await filas()).find((j) => j.tipo === 'AUTO_RETIRADA');
+    expect(auto?.sustituyeA).toBe(primero.id);
+
+    // Y una persona, con la salida del fichero corregido.
+    await importar('035-d', { corregida: { cn: '999943' } });
+    expect((await vincular(82031, s.corregida!)).sustituyeA).toBe(auto!.id);
+    expect(await filas()).toHaveLength(3);
+    expect(await estado(82031)).toBe('justificado');
+  });
+
+  it('el vínculo hecho a mano tras anular sustituye al anulado', async () => {
+    const imp = await importar('035-e', { otra: { cn: '999944' } });
+    await h.db.insert(siwebMovimiento).values({ ...mov, id: 82041, cn: '999944' });
+    const primero = await vincular(82041, s.otra!);
+    await anular(imp);
+    await importar('035-f', { otraBien: { cn: '999944' } });
+    expect((await vincular(82041, s.otraBien!)).sustituyeA).toBe(primero.id);
   });
 });

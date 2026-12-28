@@ -63,7 +63,9 @@ export function MovimientosSinJustificar({ anio }: { anio?: number }) {
             ? { tipo: v.tipo, recepcionLineaId: v.id, nota }
             : v?.tipo === 'VINCULO_RETIRADA'
               ? { tipo: v.tipo, retiradaLineaIds: elegidos.map((x) => x.id), nota }
-              : { tipo: 'VINCULO_DISPENSACION', dispensacionId: v?.id, nota },
+              : v?.tipo === 'VINCULO_SALIDA_IMPORTADA'
+                ? { tipo: v.tipo, salidaImportadaId: v.id, nota }
+                : { tipo: 'VINCULO_DISPENSACION', dispensacionId: v?.id, nota },
       );
       await qc.invalidateQueries({ queryKey: ['movimientos-siweb'] });
       await qc.invalidateQueries({ queryKey: ['pendientes'] });
@@ -240,15 +242,17 @@ function DevolucionCliente({
 }
 
 interface CandidatoVinculo {
-  tipo: 'VINCULO_RECEPCION' | 'VINCULO_DISPENSACION' | 'VINCULO_RETIRADA';
+  tipo: 'VINCULO_RECEPCION' | 'VINCULO_DISPENSACION' | 'VINCULO_RETIRADA' | 'VINCULO_SALIDA_IMPORTADA';
   id: string;
   fecha: string;
   nombre: string;
   lote: string | null;
-  unidades: number;
+  /** Nulo en una salida importada cuya cantidad no son envases: se enseña `unidadesTexto`. */
+  unidades: number | null;
+  unidadesTexto?: string | null;
 }
 
-/** Recepciones o ventas del mismo código nacional y día, y retiradas con unidades pendientes, que pueden ser varias (specs/011, T052; specs/018). */
+/** Recepciones o ventas, también importadas (specs/035), del mismo código nacional y día, y retiradas con unidades pendientes, que pueden ser varias (specs/011, T052; specs/018). */
 function Candidatos({
   movimientoId,
   unidades,
@@ -274,7 +278,9 @@ function Candidatos({
   const marcadas = elegidos.filter((c) => c.tipo === 'VINCULO_RETIRADA');
   const id = `candidato-mov-${movimientoId}`;
   const texto = (c: CandidatoVinculo) =>
-    `${fecha(c.fecha)} · ${c.nombre} · ${c.unidades} ud.${c.lote ? ` · lote ${c.lote}` : ''}`;
+    `${fecha(c.fecha)} · ${c.nombre} · ${c.unidades === null ? (c.unidadesTexto ?? 'cantidad sin indicar') : `${c.unidades} ud.`}${
+      c.lote ? ` · lote ${c.lote}` : ''
+    }${c.tipo === 'VINCULO_SALIDA_IMPORTADA' ? ' · importado' : ''}`;
   return (
     <>
       {otros.length > 0 && (

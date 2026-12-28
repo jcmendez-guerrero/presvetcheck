@@ -10,9 +10,11 @@ import {
   cimavetPresentacion,
   dispensacion,
   distribuidor,
+  importacion,
   outbox,
   recepcion,
   recepcionLinea,
+  salidaImportada,
   siwebMovimiento,
 } from '@mmx/db';
 import { conRolApp } from '@mmx/db/testing';
@@ -396,6 +398,134 @@ describe('movimientos de Siweb360 sin justificar (US3)', () => {
       );
       expect(v.status).toBe(200);
     }
+  });
+
+  it('vincula una salida importada sin crear una baja ni cambiar el registro de salidas (specs/035)', async () => {
+    const { app, h } = await conSiweb();
+    const [imp] = await h.db
+      .insert(importacion)
+      .values({ tipo: 'salidas', fichero: 'x.csv', sha256: '035', filas: 1, creadaPor: 'dev-admin' })
+      .returning();
+    const [s] = await h.db
+      .insert(salidaImportada)
+      .values({
+        importacionId: imp!.id,
+        fila: 2,
+        fecha: '2026-10-20',
+        plantilla: 'A',
+        nombreFarmaco: 'CLAVUBAY',
+        cn: '570016',
+        lote: 'IMP-1',
+        unidades: 1,
+        unidadesTexto: '1',
+      })
+      .returning();
+    await h.db.insert(siwebMovimiento).values(
+      [925001, 925002].map((id) => ({
+        id,
+        variantId: 9001,
+        cn: '570016',
+        warehouseId: 21,
+        quantity: -1,
+        reason: 'sale_shipment',
+        createdAtSiweb: new Date('2026-10-20T13:22:00Z'),
+        leidoAt: new Date('2026-10-20T19:00:00Z'),
+      })),
+    );
+    const registros = async () => {
+      const r = await Promise.all(
+        ['bajas?', 'salidas?plantilla=A&'].map((x) =>
+          api(app, 'dev-empleado', 'GET', `/api/registros/${x}desde=2026-10-20&hasta=2026-10-20`),
+        ),
+      );
+      expect(r.map((x) => x.status)).toEqual([200, 200]);
+      return r.map((x) => (x.json as { tablas: Array<{ filas: unknown[][] }> }).tablas.map((t) => t.filas));
+    };
+    const antes = await registros();
+    expect(JSON.stringify(antes)).toContain('IMP-1');
+    const c = await api(app, 'dev-empleado', 'GET', '/api/movimientos-siweb/925001/candidatos');
+    expect(c.json).toEqual({
+      candidatos: [
+        {
+          tipo: 'VINCULO_SALIDA_IMPORTADA',
+          id: s!.id,
+          fecha: '2026-10-20',
+          nombre: 'CLAVUBAY',
+          lote: 'IMP-1',
+          unidades: 1,
+        },
+      ],
+    });
+    const vincular = (id: number, body: object) =>
+      conRolApp(h, () =>
+        api(app, 'dev-empleado', 'POST', `/api/movimientos-siweb/${id}/justificar`, {
+          tipo: 'VINCULO_SALIDA_IMPORTADA',
+          nota: 'Venta importada',
+          ...body,
+        }),
+      );
+    expect((await vincular(925001, {})).status).toBe(400);
+    expect((await vincular(925001, { salidaImportadaId: s!.id, nota: 'x' })).status).toBe(400);
+    expect((await vincular(925001, { salidaImportadaId: s!.id })).status).toBe(200);
+    const repetida = await vincular(925002, { salidaImportadaId: s!.id });
+    expect(repetida.status).toBe(409);
+    expect((repetida.json as { error: { mensaje: string } }).error.mensaje).toMatch(/unidades/);
+    expect(await registros()).toEqual(antes);
+    const audit = await h.db.select().from(auditEvent).where(eq(auditEvent.entidadId, '925001'));
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({
+      actor: 'dev-empleado',
+      accion: 'movimiento_justificar',
+      despues: { tipo: 'VINCULO_SALIDA_IMPORTADA', salidaImportadaId: s!.id, nota: 'Venta importada' },
+    });
+  });
+
+  it('una entrega registrada después se vincula por su día de entrega (specs/035)', async () => {
+    const { app, h } = await conSiweb();
+    const [d] = await h.db
+      .insert(dispensacion)
+      .values({
+        canal: 'presencial',
+        conReceta: true,
+        metodoCaptura: 'manual',
+        cn: '570016',
+        nombreFarmaco: 'CLAVUBAY',
+        lote: 'C1',
+        unidades: 1,
+        empleado: 'dev-veterinaria',
+        fechaVenta: new Date('2026-10-22T10:00:00Z'),
+        fechaOriginal: '2026-10-14',
+      })
+      .returning();
+    const mov = {
+      variantId: 9001,
+      cn: '570016',
+      warehouseId: 21,
+      quantity: -1,
+      reason: 'sale_shipment',
+      leidoAt: new Date('2026-10-22T19:00:00Z'),
+    };
+    await h.db.insert(siwebMovimiento).values([
+      // El día 14 en Madrid, con el dígito de control.
+      { ...mov, id: 926001, cn: '5700167', createdAtSiweb: new Date('2026-10-13T22:30:00Z') },
+      { ...mov, id: 926002, createdAtSiweb: new Date('2026-10-22T12:00:00Z') },
+    ]);
+    const cand = async (id: number) =>
+      (
+        (await api(app, 'dev-empleado', 'GET', `/api/movimientos-siweb/${id}/candidatos`)).json as {
+          candidatos: Array<{ id: string }>;
+        }
+      ).candidatos.filter((c) => c.id === d!.id);
+    expect(await cand(926001)).toEqual([expect.objectContaining({ fecha: '2026-10-14' })]);
+    expect(await cand(926002)).toEqual([]);
+    const v = await conRolApp(h, () =>
+      api(app, 'dev-empleado', 'POST', '/api/movimientos-siweb/926001/justificar', {
+        tipo: 'VINCULO_DISPENSACION',
+        dispensacionId: d!.id,
+        nota: 'Entregada el 14',
+      }),
+    );
+    expect(v.status).toBe(200);
   });
 
   it('entradas justificadas: solo las de psicótropos van al registro, como ALTA (FR-009e)', async () => {

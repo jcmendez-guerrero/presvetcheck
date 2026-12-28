@@ -46,7 +46,7 @@ import { fixedClock } from '@mmx/domain';
 import { ConsoleMailer, MemoryBlobStore, semanaAnterior } from '@mmx/reports';
 import { loadConfig } from '@mmx/shared';
 import { loadRules } from '@mmx/shared/node';
-import { NotConfiguredSalesMovementsSource } from '@mmx/siweb';
+import { NotConfiguredSalesMovementsSource, justificacionesVigentes } from '@mmx/siweb';
 import type { Contexto } from '../src/contexto';
 import { JOBS, parsearArgs } from '../src/main';
 
@@ -601,6 +601,46 @@ describe('worker', () => {
     expect(await h.db.select().from(retirada).where(eq(retirada.id, r.id))).toEqual([]);
     expect(await h.db.select().from(siwebMovimiento)).toEqual([]);
     expect(res).toMatchObject({ retiradas: 1, movimientosRetirada: 1 });
+  });
+
+  it('retention-sweep borra una salida importada con un movimiento vinculado, que sigue justificado (specs/035)', async () => {
+    const viejo = new Date('2020-01-11T10:00:00Z');
+    const [imp] = await h.db
+      .insert(importacion)
+      .values({ tipo: 'salidas', fichero: 'x.csv', sha256: '035', filas: 1, creadaPor: 'e' })
+      .returning();
+    const [s] = await h.db
+      .insert(salidaImportada)
+      .values({
+        importacionId: imp!.id,
+        fila: 2,
+        fecha: '2020-01-11',
+        plantilla: 'A',
+        nombreFarmaco: 'X',
+        cn: '570016',
+        unidades: 1,
+      })
+      .returning();
+    await h.db.insert(siwebMovimiento).values({
+      id: 35001,
+      variantId: 1,
+      cn: '570016',
+      quantity: -1,
+      reason: 'sale_shipment',
+      createdAtSiweb: viejo,
+      leidoAt: viejo,
+    });
+    await h.db.insert(movimientoJustificacion).values({
+      movimientoId: 35001,
+      tipo: 'VINCULO_SALIDA_IMPORTADA',
+      salidaImportadaId: s!.id,
+      nota: 'Venta importada',
+      actor: 'e',
+      at: viejo,
+    });
+    await JOBS['retention-sweep']!(ctx, {});
+    expect(await h.db.select().from(salidaImportada).where(eq(salidaImportada.id, s!.id))).toEqual([]);
+    expect((await justificacionesVigentes(h.db, [35001])).has(35001)).toBe(true);
   });
 
   it('retention-sweep elimina veterinarios y clínicas de más de 5 años sin uso, y conserva los que lo tienen', async () => {

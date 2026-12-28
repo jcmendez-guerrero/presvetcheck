@@ -631,6 +631,11 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
           ' con un motivo: sus filas dejan de contar, pero no se borran.',
         ],
       },
+      {
+        p: [
+          'Si Siweb360 tiene la salida de un medicamento que ya has importado, vincúlala en Pendientes, «Movimientos de Siweb360 sin justificar»: elige «Vincular a una venta del mismo día» y la salida marcada como «importado». No la expliques con un motivo: la baja se contaría dos veces. Si anulas la importación, sus movimientos vuelven a Pendientes.',
+        ],
+      },
     ],
   },
   {
