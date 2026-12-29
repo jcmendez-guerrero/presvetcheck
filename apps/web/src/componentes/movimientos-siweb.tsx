@@ -86,7 +86,7 @@ export function MovimientosSinJustificar({ anio }: { anio?: number }) {
           const opciones = MOTIVOS_JUSTIFICACION.filter((x) => motivoEncaja(x, m.unidades));
           const idMotivo = `motivo-mov-${m.id}`;
           return (
-            <li key={m.id} className="grid gap-2 py-3">
+            <li key={m.id} className="grid gap-2 py-3 wrap-anywhere">
               <span>
                 <strong>{m.unidades > 0 ? `Entrada de ${m.unidades}` : `Salida de ${-m.unidades}`}</strong>
                 {' · '}
@@ -301,6 +301,8 @@ function Candidatos({
               </option>
             ))}
           </select>
+          {/* El desplegable corta los textos largos y el lote va al final */}
+          {elegidos[0] && !marcadas.length && <p className="text-sm">Elegida: {texto(elegidos[0])}</p>}
         </>
       )}
       {retiradas.length > 0 && (

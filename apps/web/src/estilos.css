@@ -155,6 +155,19 @@ button {
     accent-color: var(--color-marca);
   }
 
+  /*
+   * Un texto largo no ensancha los formularios (specs/036): una rejilla sin columnas indicadas crecería hasta el texto
+   * más largo, y un desplegable, hasta su opción más larga. Las clases grid-cols-* ganan a esta regla.
+   */
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  select {
+    min-width: 0;
+    max-width: 100%;
+  }
+
   input[type='file']::file-selector-button {
     background-color: var(--color-secundario);
     color: var(--color-marca);
