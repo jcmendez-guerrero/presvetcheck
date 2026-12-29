@@ -1159,7 +1159,7 @@ function LineaForm({
             <div className="mt-2 flex gap-2">
               <input
                 aria-label="Buscar medicamento"
-                className="min-h-11 flex-1 rounded-lg border px-3"
+                className="min-h-11 min-w-0 flex-1 rounded-lg border px-3"
                 value={busqueda}
                 placeholder="Escribe el nombre o el principio activo"
                 onChange={(e) => cambiarBusqueda(e.target.value)}

@@ -186,7 +186,7 @@ export function Campo({
 }) {
   const id = useId();
   return (
-    <label className="flex flex-col gap-1 text-sm">
+    <label className="flex min-w-0 flex-col gap-1 text-sm">
       <Etiqueta texto={etiqueta} info={info} dudoso={dudoso} />
       <input
         aria-invalid={error ? true : undefined}

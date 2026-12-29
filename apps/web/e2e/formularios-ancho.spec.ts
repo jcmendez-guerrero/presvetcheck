@@ -80,6 +80,8 @@ test('justificar un movimiento con textos largos cabe en la tarjeta', async ({ p
 /** Pone una opción larga en cada desplegable de la pantalla y comprueba todos los anchos. */
 const cabeEnTodosLosAnchos = async (page: Page) => {
   await expect(page.locator('main select').first()).toBeVisible();
+  // El ancho propio de un campo depende de la letra del sistema: con una grande se detecta en cualquier equipo.
+  await page.addStyleTag({ content: 'input { font-size: 24px !important }' });
   for (const width of ANCHOS) {
     await page.setViewportSize({ width, height: 800 });
     await page.locator('main select').evaluateAll((desplegables, t) => {
