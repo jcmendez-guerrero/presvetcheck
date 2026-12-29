@@ -112,6 +112,9 @@ Por defecto `escrituraStock = off`: la app no escribe nada en Siweb360. Para enc
 2. Desplegar la fase 2 con `ESCRITURA_STOCK=entries_only FECHA_CORTE_ENTRADAS=AAAA-MM-DD`. Si falta la fecha de corte o no tiene ese formato, el despliegue falla.
 3. Avisar al personal: desde la fecha de corte no se dan entradas de medicamentos a mano en Siweb360.
 
+Para que la app dé también la salida de las retiradas (specs/018), usar `ESCRITURA_STOCK=entries_and_withdrawals`. La prueba de
+escritura debe salir además con `salidaOk`; sin ella las salidas no se envían.
+
 Marcha atrás: desplegar con `ESCRITURA_STOCK=off`; los envíos pendientes se conservan.
 
 ## Alta de veterinarios y clínicas en Siweb360 (specs/027)
