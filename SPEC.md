@@ -450,7 +450,7 @@ Algoritmo (`packages/domain/fefo.ts`):
 - **Presencial sin receta:** escaneo → resolución CN → comprobación en CIMAVet de que **no** está sujeto a prescripción (`receta=false`; si es `true` → bloqueo y redirección al flujo de receta) → lote FEFO → registro de salida con las columnas de la sección 4.8 (bloque sin receta).
 - **Online:** solo medicamentos no sujetos a prescripción. Además de las columnas sin receta, **datos del propietario obligatorios**: nombre, móvil, dirección de entrega. **Documento de identidad obligatorio** (D-07, resuelta): DNI o NIE, validados con letra de control, u otro (pasaporte o documento de otro país; specs/023), y almacenado cifrado; en pantalla y
   exportaciones se muestra siempre enmascarado (`****1234X`); el completo solo se ve o exporta por la consulta justificada de §9.2. Campo `referencia_pedido` del canal (web).
-- **Presencial con receta:** datos del propietario opcionales (nombre, móvil, DNI, dirección). En la ficha de la receta el DNI se ve completo para revisarlo hasta la primera dispensación; desde entonces, enmascarado (specs/023).
+- **Presencial con receta:** datos del propietario opcionales (nombre, móvil, DNI, dirección). En la ficha de la receta el DNI se ve completo mientras se introducen los datos: hasta completar el registro o, si no quedó pendiente, hasta la primera dispensación; desde entonces, enmascarado (specs/023 y specs/038).
 
 ### 4.8 Columnas del registro de salidas (exportación exacta)
 

@@ -12,7 +12,7 @@ param correosAlertas = ['<buzon-de-alertas>@<dominio>']
 param asistente = readEnvironmentVariable('ASISTENTE', 'off')
 param asistenteEndpoint = readEnvironmentVariable('ASISTENTE_ENDPOINT', '')
 param asistenteDespliegue = readEnvironmentVariable('ASISTENTE_DESPLIEGUE', '')
-// Escritura de stock en Siweb360 (specs/011): 'entries_only' con ESCRITURA_STOCK y FECHA_CORTE_ENTRADAS=AAAA-MM-DD.
+// Escritura de stock en Siweb360 (specs/011): 'entries_only' o 'entries_and_withdrawals' (también retiradas, specs/018) con ESCRITURA_STOCK y FECHA_CORTE_ENTRADAS=AAAA-MM-DD.
 param escrituraStock = readEnvironmentVariable('ESCRITURA_STOCK', 'off')
 param fechaCorteEntradas = readEnvironmentVariable('FECHA_CORTE_ENTRADAS', '')
 // Alta de veterinarios y clínicas en Siweb360 (specs/027): 'true' tras superar la prueba de contactos.

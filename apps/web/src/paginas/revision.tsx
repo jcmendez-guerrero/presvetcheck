@@ -886,7 +886,7 @@ export function DatosRegistro({
             !r.titular?.dni || documentoValido(r.titular.dni)
               ? undefined
               : r.titular.dni.startsWith('****')
-                ? 'Oculto porque la receta ya se ha dispensado. Para cambiarlo, escribe el documento entero.'
+                ? 'Oculto porque el registro ya está completado. Para cambiarlo, escribe el documento entero.'
                 : documentoValido(r.titular.dni, 'OTRO')
                   ? 'No es un DNI ni un NIE: se guarda como pasaporte u otro documento.'
                   : 'El documento no es correcto: si es un DNI o un NIE, revisa la letra'
