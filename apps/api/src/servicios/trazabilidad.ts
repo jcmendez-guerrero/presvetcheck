@@ -20,7 +20,7 @@ export class TrazabilidadService {
   private readonly reg: RegistrosService;
   private readonly med: MedicamentosService;
   constructor(private readonly d: AppDeps) {
-    this.reg = new RegistrosService(d);
+    this.reg = new RegistrosService({ ...d, rules: d.rules.bundle });
     this.med = new MedicamentosService(d);
   }
 

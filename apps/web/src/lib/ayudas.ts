@@ -38,7 +38,7 @@ export const AYUDA = {
   titularDni:
     'DNI, NIE, pasaporte u otro documento del propietario. Opcional; en el DNI y el NIE se comprueba la letra.',
   especie:
-    'Especie del animal. Se compara con las especies para las que está autorizado el medicamento en CIMAVet.',
+    'Especie del animal, según la lista de CIMAVet. Se compara con las especies para las que está autorizado el medicamento.',
   produccion:
     'Márcalo si el animal es productor de alimentos (vacuno, porcino, aves, caballos…). Exige REGA y tiempos de espera.',
   animalIdentificacion: 'Microchip, crotal o identificación del lote de animales.',

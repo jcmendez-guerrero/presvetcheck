@@ -1,4 +1,5 @@
 export * from './cimavet';
+export * from './especies';
 export * from './config';
 export * from './recetas';
 export * from './entradas';

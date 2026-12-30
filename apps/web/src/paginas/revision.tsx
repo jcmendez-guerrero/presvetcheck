@@ -19,6 +19,7 @@ import { documentoValido } from '@mmx/domain';
 import { editar, type DatosVeterinario } from '../lib/ficha-veterinario';
 import { CampoDeVeterinario, FichaVeterinario } from '../componentes/ficha-veterinario';
 import { AvisosContacto } from '../componentes/avisos-contacto';
+import { SelectorEspecie, useEspecies } from '../componentes/selector-especie';
 
 type Linea = NonNullable<RecetaConfirmadaInput['lineas']>[number];
 interface RecetaApi {
@@ -34,7 +35,7 @@ interface RecetaApi {
   /** Resultado de la lectura automática (null si no se pudo leer). */
   extraccion: { ocrTexto: string | null; modelo: string } | null;
   /** Lo que se leyó, antes de cualquier corrección. */
-  extraido: { lineas?: { orden: number }[] } | null;
+  extraido: { especie?: { texto?: string | null }; lineas?: { orden: number }[] } | null;
   /** Líneas guardadas; `entregada`, si tienen alguna entrega, aunque sea en parte. */
   lineas: { orden: number; entregada: boolean }[];
   correcciones: { campo: string; corregido: unknown; porNombre: string; at: string }[];
@@ -83,19 +84,6 @@ interface Candidato {
   autorizadoEspecie: boolean | null;
 }
 
-const ESPECIES = [
-  { id: 14, t: 'Perros', prod: false },
-  { id: 15, t: 'Gatos', prod: false },
-  { id: 119, t: 'Hurones', prod: false },
-  { id: 16, t: 'Conejos', prod: false },
-  { id: 5, t: 'Caballos', prod: true },
-  { id: 1, t: 'Bovino', prod: true },
-  { id: 2, t: 'Ovino', prod: true },
-  { id: 3, t: 'Caprino', prod: true },
-  { id: 7, t: 'Porcino', prod: true },
-  { id: 47, t: 'Pollos', prod: true },
-];
-
 /** Guarda la revisión y devuelve los avisos sobre el veterinario y la clínica (specs/027). */
 const guardar = async (id: string, r: RecetaConfirmadaInput) =>
   (await put<{ avisos?: AvisoContacto[] }>(`/api/recetas/${id}/confirmacion`, r)).avisos ?? [];
@@ -131,6 +119,7 @@ export function Revision() {
     queryFn: () =>
       get<{ id: string; nombre: string; reconocidaMapa: boolean | null }[]>('/api/admin/plataformas'),
   });
+  const especies = useEspecies();
   const cambiado = useRef(false);
 
   // Validez con los datos del formulario: el aviso de caducada sale aquí, antes de enviar.
@@ -207,6 +196,8 @@ export function Revision() {
   // Con más de un medicamento leído, la persona dice de cada uno si está en la receta (specs/032).
   const detectadas = manual ? [] : (q.data.extraido?.lineas ?? []);
   const sinRespuesta = lineasSinRespuesta(detectadas, r.lineas ?? []);
+  // Si las reglas no dicen si la especie es productora de alimentos, lo dice la persona (specs/037).
+  const produccionSinConstar = especies.data?.find((e) => e.id === r.especie?.especieId)?.produccion === null;
 
   // Datos obligatorios (firma, fechas, colegiado…) que impiden dispensar: se avisan aquí, antes de seguir,
   // para corregirlos con la receta delante. `continuar` permite ver el resultado igualmente.
@@ -216,6 +207,12 @@ export function Revision() {
       document.querySelector<HTMLElement>(`input[name="en-receta-${sinRespuesta[0]}"]`)?.focus();
       return;
     }
+    if (produccionSinConstar && !r.especieProduccionRespondida) {
+      setMsg({ t: 'error', m: 'Indica si el animal es productor de alimentos.' });
+      document.querySelector<HTMLElement>('input[name="especie-produccion"]')?.focus();
+      return;
+    }
+    setMsg(null);
     setComprobando(true);
     try {
       // Un borrador que llegara después desharía la confirmación.
@@ -572,40 +569,55 @@ export function Revision() {
 
           <Tarjeta titulo="Animal">
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="flex flex-col gap-1 text-sm">
-                <Etiqueta texto={`Especie (leído: ${r.especie?.texto ?? '—'})`} info={AYUDA.especie} />
-                <select
-                  data-testid="especie"
-                  className="min-h-11 rounded-lg border px-2"
-                  value={r.especie?.especieId ?? ''}
-                  onChange={(e) => {
-                    const sel = ESPECIES.find((s) => s.id === Number(e.target.value));
-                    set((x) => ({
-                      ...x,
-                      especie: { texto: sel?.t ?? x.especie?.texto ?? null, especieId: sel?.id ?? null },
-                      especieProduccion: sel?.prod ?? false,
-                    }));
-                  }}
-                >
-                  <option value="">(Elegir)</option>
-                  {ESPECIES.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.t}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex items-center gap-3">
-                <input
-                  type="checkbox"
-                  className="h-6 w-6"
-                  checked={!!r.especieProduccion}
-                  onChange={(e) => set((x) => ({ ...x, especieProduccion: e.target.checked }))}
-                />
-                <span>
-                  Animal productor de alimentos <Info texto={AYUDA.produccion} />
-                </span>
-              </label>
+              <SelectorEspecie
+                etiqueta={manual ? 'Especie' : `Especie (leído: ${q.data.extraido?.especie?.texto ?? '—'})`}
+                info={AYUDA.especie}
+                valor={r.especie?.especieId ?? null}
+                nombre={r.especie?.texto}
+                onElegir={(e) =>
+                  set((x) => ({
+                    ...x,
+                    especie: { texto: e?.nombre ?? null, especieId: e?.id ?? null },
+                    especieProduccion: e?.produccion ?? false,
+                    especieProduccionRespondida: false,
+                  }))
+                }
+              />
+              {produccionSinConstar ? (
+                <fieldset>
+                  <legend className="font-medium">
+                    ¿Es un animal productor de alimentos? <Info texto={AYUDA.produccion} />
+                  </legend>
+                  <div className="flex gap-6">
+                    {[true, false].map((si) => (
+                      <label key={String(si)} className="flex min-h-11 items-center gap-2">
+                        <input
+                          type="radio"
+                          name="especie-produccion"
+                          className="h-6 w-6"
+                          checked={!!r.especieProduccionRespondida && !!r.especieProduccion === si}
+                          onChange={() =>
+                            set((x) => ({ ...x, especieProduccion: si, especieProduccionRespondida: true }))
+                          }
+                        />
+                        {si ? 'Sí' : 'No'}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              ) : (
+                <label className="flex items-center gap-3">
+                  <input
+                    type="checkbox"
+                    className="h-6 w-6"
+                    checked={!!r.especieProduccion}
+                    onChange={(e) => set((x) => ({ ...x, especieProduccion: e.target.checked }))}
+                  />
+                  <span>
+                    Animal productor de alimentos <Info texto={AYUDA.produccion} />
+                  </span>
+                </label>
+              )}
               {r.especieProduccion && r.tipoTratamiento === 'cronico' && (
                 <label className="flex items-center gap-3 sm:col-span-2">
                   <input

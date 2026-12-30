@@ -14,7 +14,7 @@ import {
   type ColumnCipher,
   type Db,
 } from '@mmx/db';
-import { ACCIONES_DNI } from '@mmx/shared';
+import { ACCIONES_DNI, type RulesBundle } from '@mmx/shared';
 import { RegistrosService, fechaEntradaRecepcion, rangoMadrid, textoSinDni } from './datos';
 import { aCsv, aXlsx, fechaEs, type Tabla } from './formato';
 import { tablaBajas, tablaEntradas, tablaPsicotropos } from './entradas';
@@ -33,6 +33,7 @@ export interface LoteProximo {
 export interface ContextoReporte {
   db: Db;
   cipher: ColumnCipher;
+  rules: Pick<RulesBundle, 'especies' | 'equivalencia'>;
   /** null si Siweb360 no está configurado. */
   lotesProximos: ((hasta: string) => Promise<LoteProximo[]>) | null;
   producto_no_valido: readonly string[];

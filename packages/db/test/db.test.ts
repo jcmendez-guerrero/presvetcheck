@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
-import { createTestDb } from '../src/testing';
+import { resolve } from 'node:path';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { loadRules } from '@mmx/shared/node';
+import { conRolApp, createTestDb } from '../src/testing';
+import { cargarCatalogoEspecies } from '../src/especies';
+import { importarMaestras } from '../src/seed/maestras';
 import type { DbHandle } from '../src/client';
 import { appendAudit, verifyAuditChain } from '../src/audit';
 import { ColumnCipher, maskDni } from '../src/crypto';
@@ -10,6 +16,7 @@ import {
   cimavetMaestra,
   dispensacion,
   distribuidor,
+  especieConciliacion,
   plataformaRecetaElectronica,
   recepcion,
   recepcionLinea,
@@ -99,7 +106,7 @@ describe('seed de maestros', () => {
 
   it('siembra las reglas activas', async () => {
     const reglas = await h.db.select().from(reglaVersion).where(eq(reglaVersion.activa, true));
-    expect(reglas).toHaveLength(6);
+    expect(reglas).toHaveLength(7);
   });
 });
 
@@ -346,5 +353,75 @@ describe('conciliación de movimientos de Siweb360 (specs/011)', () => {
         .values({ ...base, tipo: 'MOTIVO', motivo: 'OTRO', nota: 'Otra vez', sustituyeA: j1.id }),
       /unique|duplicate/i,
     );
+  });
+});
+
+describe('especies de CIMAVet (specs/037)', () => {
+  const rules = loadRules(resolve(__dirname, '../../../config/rules')).bundle;
+  const asignar = (textoNorm: string, especieId: number | null) =>
+    h.db
+      .insert(especieConciliacion)
+      .values({ textoNorm, especieId, creadoPor: 'dev-veterinaria', createdAt: new Date() });
+
+  it('el catálogo sale del diccionario real y vale la última asignación de cada texto', async () => {
+    const c = await cargarCatalogoEspecies(h.db, rules);
+    expect(c.ofrecidas[0]).toEqual({ id: 14, nombre: 'Perros', habitual: true, produccion: false });
+    expect(c.ofrecidas.filter((e) => e.nombre === 'Pavos')).toHaveLength(1);
+    expect(c.resolver('conejillo')).toBeNull();
+    await asignar('conejillo', 14);
+    await asignar('conejillo', 16);
+    expect((await cargarCatalogoEspecies(h.db, rules)).resolver('Conejillo')).toBe(16);
+    await asignar('conejillo', null);
+    expect((await cargarCatalogoEspecies(h.db, rules)).resolver('Conejillo')).toBeNull();
+  });
+
+  it('las reglas solo nombran especies que existen en el diccionario', async () => {
+    const c = await cargarCatalogoEspecies(h.db, rules);
+    const { sinonimos, excluidas, genericas, produccion, habituales } = rules.especies;
+    for (const id of [
+      ...Object.values(sinonimos),
+      ...excluidas,
+      ...genericas,
+      ...Object.keys(produccion).map(Number),
+      ...habituales,
+    ])
+      expect(c.nombre(id), String(id)).not.toBeNull();
+  });
+
+  it('la app puede asignar, pero no cambiar ni borrar asignaciones', async () => {
+    await conRolApp(h, async () => {
+      await asignar('minino', 15);
+      await expectPgError(h.db.update(especieConciliacion).set({ especieId: 14 }), /permission denied/);
+      await expectPgError(h.db.delete(especieConciliacion), /permission denied/);
+    });
+    await expectPgError(h.db.delete(especieConciliacion), /solo inserción/);
+    await expectPgError(h.db.execute(sql`truncate especie_conciliacion`), /solo inserción/);
+  });
+
+  it('una especie que desaparece del diccionario deja de estar vigente y puede volver', async () => {
+    const dir = mkdtempSync(resolve(tmpdir(), 'especies-'));
+    const original = readFileSync(
+      resolve(__dirname, '../../../fixtures/nomenclator/DICCIONARIO_ESPECIES_DESTINO.xml'),
+      'utf8',
+    );
+    const vigente = async () =>
+      (
+        await h.db
+          .select({ v: cimavetMaestra.vigente })
+          .from(cimavetMaestra)
+          .where(sql`tipo = ${MAESTRA.ESPECIES} and clave = '14'`)
+      )[0]?.v;
+    const importar = (xml: string) => {
+      writeFileSync(resolve(dir, 'DICCIONARIO_ESPECIES_DESTINO.xml'), xml);
+      return importarMaestras(h.db, dir, { solo: [MAESTRA.ESPECIES] });
+    };
+    // Sin fichero o sin registros no se retira nada.
+    await importarMaestras(h.db, dir, { solo: [MAESTRA.ESPECIES] });
+    await importar('<vacio></vacio>');
+    expect(await vigente()).toBe(true);
+    await importar(original.replace('<cod_espdes>14</cod_espdes>', '<cod_espdes></cod_espdes>'));
+    expect(await vigente()).toBe(false);
+    await importar(original);
+    expect(await vigente()).toBe(true);
   });
 });

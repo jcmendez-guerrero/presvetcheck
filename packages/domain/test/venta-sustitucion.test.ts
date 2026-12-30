@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DomainError, Rol } from '@mmx/shared';
 import { dniNieValido, normalizarDni } from '../src/dni';
-import { especieVentaSinReceta, validarPropietario, validarVentaSinReceta } from '../src/venta';
+import { validarPropietario, validarVentaSinReceta } from '../src/venta';
 import {
   modoEfectivo,
   nuevaSustitucion,
@@ -75,10 +75,6 @@ describe('venta sin receta y online (SPEC §4.7)', () => {
     ${'presencial DNI mal'} | ${'presencial'} | ${{ ...ok, dni: '1' }}         | ${'DNI_INVALIDO'}
   `('$descripcion → $error', ({ canal, p, error }) => {
     expect(err(() => validarPropietario(canal, p))).toBe(error);
-  });
-  it('especie en venta sin receta', () => {
-    expect(especieVentaSinReceta('Gato', ['Perros'])).toBe('Gato');
-    expect(especieVentaSinReceta(null, ['Perros', 'Gatos'])).toBe('Perros, Gatos');
   });
 });
 

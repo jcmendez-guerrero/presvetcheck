@@ -1,5 +1,6 @@
-import { and, asc, desc, eq, gt, inArray, isNotNull, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, lt, sql } from 'drizzle-orm';
 import {
+  cargarCatalogoEspecies,
   cimavetMaestra,
   cimavetMedAtc,
   cimavetMedEspecie,
@@ -11,13 +12,19 @@ import {
   cimavetNota,
   cimavetPresentacion,
   cimavetSyncRun,
+  especiesMaestra,
   filas,
   MAESTRA,
   type Db,
   type DbOrTx,
 } from '@mmx/db';
-import type { MedicamentoInfo, PresentacionInfo } from '@mmx/domain';
-import { normalizeText } from '@mmx/shared';
+import {
+  canonicasEspecies,
+  type CatalogoEspecies,
+  type MedicamentoInfo,
+  type PresentacionInfo,
+} from '@mmx/domain';
+import { normalizeText, type RulesBundle } from '@mmx/shared';
 import type { Diccionarios, NomenclatorSink } from './nomenclator';
 import { diasEspera, type RegistroCache } from './normalizar';
 import { idNum } from './schemas';
@@ -252,21 +259,9 @@ export class CimavetRepository implements NomenclatorSink {
     };
   }
 
-  /** Id de la maestra de especies a partir de un texto libre («perro» → Perros); null si no hay coincidencia. */
-  async especiePorTexto(texto: string | null): Promise<number | null> {
-    if (!texto) return null;
-    const t = normalizeText(texto);
-    const filas = await this.db
-      .select({ id: cimavetMaestra.id, nombre: cimavetMaestra.nombre })
-      .from(cimavetMaestra)
-      .where(and(eq(cimavetMaestra.tipo, MAESTRA.ESPECIES), gt(cimavetMaestra.id, 0)))
-      .orderBy(asc(cimavetMaestra.id));
-    const exacto = filas.find((f) => normalizeText(f.nombre) === t);
-    if (exacto) return exacto.id;
-    const plural = filas.find(
-      (f) => normalizeText(f.nombre) === `${t}s` || normalizeText(f.nombre) === `${t}es`,
-    );
-    return plural?.id ?? null;
+  /** Especies de destino: cuáles se ofrecen y cuál corresponde a un texto (specs/037). */
+  especies(rules: Pick<RulesBundle, 'especies' | 'equivalencia'>): Promise<CatalogoEspecies> {
+    return cargarCatalogoEspecies(this.db, rules);
   }
 
   /** Nombres legibles de especies, formas farmacéuticas y vías (para fichas de medicamento). */
@@ -308,7 +303,7 @@ export class CimavetRepository implements NomenclatorSink {
     const out = new Map<string, MedicamentoInfo & { fetchedAt: Date; source: string }>();
     const ids = [...new Set(nregistros)];
     if (!ids.length) return out;
-    const [meds, pas, esp, vias, atcs, inds, tes, pres] = await Promise.all([
+    const [meds, pas, esp, vias, atcs, inds, tes, pres, especies] = await Promise.all([
       this.db.select().from(cimavetMedicamento).where(inArray(cimavetMedicamento.nregistro, ids)),
       this.db
         .select()
@@ -324,7 +319,11 @@ export class CimavetRepository implements NomenclatorSink {
         .select({ nregistro: cimavetPresentacion.nregistro, comerc: cimavetPresentacion.comerc })
         .from(cimavetPresentacion)
         .where(inArray(cimavetPresentacion.nregistro, ids)),
+      especiesMaestra(this.db),
     ]);
+    // El diccionario repite especies con códigos distintos: el motor compara siempre el mismo (specs/037).
+    const canonicas = canonicasEspecies(especies);
+    const canonica = <T extends number | null>(id: T) => (id === null ? id : (canonicas.get(id) ?? id));
     for (const m of meds) {
       const de = <T extends { nregistro: string }>(xs: T[]) => xs.filter((x) => x.nregistro === m.nregistro);
       const atc = de(atcs).map((a) => a.codigo);
@@ -345,13 +344,13 @@ export class CimavetRepository implements NomenclatorSink {
         usoHumano: false,
         formaId: m.formaId,
         viaIds: de(vias).map((v) => (v.viaId === 48 ? 54 : v.viaId)),
-        especieIds: de(esp).map((e) => e.especieId),
+        especieIds: [...new Set(de(esp).map((e) => canonica(e.especieId)))],
         atc,
         indicaciones: de(inds)
-          .map((i) => ({ especieId: i.especieId, texto: i.nombre ?? '' }))
+          .map((i) => ({ especieId: canonica(i.especieId), texto: i.nombre ?? '' }))
           .filter((i) => i.texto),
         tiemposEspera: de(tes).map((t) => ({
-          especieId: t.especieId,
+          especieId: canonica(t.especieId),
           tejido: t.tejido,
           dias: diasEspera(t.cantidad, t.unidad),
           noAplica: t.noAplicaTejido,
@@ -417,14 +416,17 @@ export class CimavetRepository implements NomenclatorSink {
    */
   async buscar(
     q: string,
-    f: { especieId?: number | null; formaId?: number | null; limite?: number } = {},
+    f: { especieIds?: number[] | null; formaId?: number | null; limite?: number } = {},
   ): Promise<ResultadoBusqueda[]> {
     const n = normalizeText(q);
     if (!n) return [];
     const cn = /^\d{6,7}$/.test(n) ? n.slice(0, 6) : null;
     // La especie ordena (primero los autorizados) pero no filtra.
-    const especie = f.especieId
-      ? sql`exists (select 1 from cimavet_med_especie e where e.nregistro = m.nregistro and e.especie_id = ${f.especieId})`
+    const especie = f.especieIds?.length
+      ? sql`exists (select 1 from cimavet_med_especie e where e.nregistro = m.nregistro and e.especie_id in (${sql.join(
+          f.especieIds.map((id) => sql`${id}`),
+          sql`, `,
+        )}))`
       : sql`null::boolean`;
     const filtros = [sql`true`, f.formaId ? sql`m.forma_id = ${f.formaId}` : sql`true`];
     // Principio activo ("amlodipino" → AMODIP): puntúa un poco menos que la marca para que esta salga antes.

@@ -40,7 +40,7 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
 /** Panel de análisis (specs/026): solo totales, sin datos del titular ni de quién receta. */
 export async function rutasAnalisis(app: App, d: AppDeps) {
-  const reg = new RegistrosService(d);
+  const reg = new RegistrosService({ ...d, rules: d.rules.bundle });
   const preHandler = [
     requiereRol(...ROLES.analisis),
     async () => {
