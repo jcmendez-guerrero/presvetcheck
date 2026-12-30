@@ -114,6 +114,8 @@ owner data (quickstart 5, 6).
 
 ## Phase 6: User Story 4 - Localizar a quién se entregó un lote afectado (Priority: P2)
 
+> T028–T034 **no se harán**: specs/036 sustituye esta historia.
+
 **Goal**: with a reason, staff get name and phone of the owners who received the lot, and every request is audited.
 
 **Independent Test**: three deliveries, two with contact: both appear, the third says «Sin datos de contacto», and the

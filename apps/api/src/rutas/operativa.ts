@@ -107,6 +107,21 @@ export async function rutasOperativa(app: App, d: AppDeps) {
     },
     async (req) => disp.anular(req.params.id, req.body.motivo, ctx(req)),
   );
+  app.delete(
+    '/api/dispensaciones/:id/contacto',
+    {
+      preHandler: requiereRol('admin', 'veterinaria_responsable'),
+      schema: {
+        tags: ['dispensaciones'],
+        summary: 'Borra el contacto voluntario de una venta sin receta en la tienda; la venta no cambia',
+        params: IdParam,
+      },
+    },
+    async (req, reply) => {
+      await disp.borrarContacto(req.params.id, ctx(req));
+      return reply.status(204).send();
+    },
+  );
   app.post(
     '/api/inventario/movimientos/retrospectivo',
     {

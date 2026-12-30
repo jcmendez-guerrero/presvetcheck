@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { DomainError, Rol } from '@mmx/shared';
 import { dniNieValido, normalizarDni } from '../src/dni';
-import { especieVentaSinReceta, validarPropietario, validarVentaSinReceta } from '../src/venta';
+import {
+  especieVentaSinReceta,
+  validarContactoVoluntario,
+  validarPropietario,
+  validarVentaSinReceta,
+} from '../src/venta';
 import {
   modoEfectivo,
   nuevaSustitucion,
@@ -75,6 +80,20 @@ describe('venta sin receta y online (SPEC §4.7)', () => {
     ${'presencial DNI mal'} | ${'presencial'} | ${{ ...ok, dni: '1' }}         | ${'DNI_INVALIDO'}
   `('$descripcion → $error', ({ canal, p, error }) => {
     expect(err(() => validarPropietario(canal, p))).toBe(error);
+  });
+  const nada = { nombre: null, movil: null, direccion: null, dni: null };
+  const contacto = { ...nada, nombre: 'Cliente', movil: '600000000' };
+  it.each`
+    descripcion        | p                                        | error
+    ${'sin datos'}     | ${null}                                  | ${'OK'}
+    ${'vacío'}         | ${{ ...nada, nombre: '', movil: ' ' }}   | ${'OK'}
+    ${'los dos'}       | ${contacto}                              | ${'OK'}
+    ${'solo nombre'}   | ${{ ...contacto, movil: ' ' }}           | ${'VALIDACION'}
+    ${'solo teléfono'} | ${{ ...contacto, nombre: null }}         | ${'VALIDACION'}
+    ${'con dirección'} | ${{ ...contacto, direccion: 'Calle 1' }} | ${'VALIDACION'}
+    ${'con documento'} | ${{ ...contacto, dni: '12345678Z' }}     | ${'VALIDACION'}
+  `('contacto voluntario en la tienda: $descripcion → $error', ({ p, error }) => {
+    expect(err(() => validarContactoVoluntario(p))).toBe(error);
   });
   it('especie en venta sin receta', () => {
     expect(especieVentaSinReceta('Gato', ['Perros'])).toBe('Gato');

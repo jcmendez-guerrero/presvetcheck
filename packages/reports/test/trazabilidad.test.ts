@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Recorrido, type AvisoTraza } from '@mmx/shared';
 import {
+  ILEGIBLE,
+  destinatariosDe,
+  tablaAvisar,
   tablasTrazabilidad,
   trazarRecorrido,
   type Baja,
@@ -607,5 +610,161 @@ describe('trazarRecorrido sin lote: todo el medicamento (FR-007b)', () => {
       generado: { at: '2026-03-10T09:30:00.000Z', por: 'Ana Inventada' },
     });
     expect(tablas[1]!.filas[0]![4]).toBe('0 y envases fraccionados');
+  });
+});
+
+/** Persona destinataria (specs/036). */
+const persona = (o: Partial<NonNullable<Salida['propietario']>> = {}) => ({
+  nombre: 'Persona Inventada',
+  movil: '600111222',
+  dni: '****5678Z',
+  direccion: 'Calle Inventada 1',
+  ...o,
+});
+const VACIO = { nombre: null, movil: null, dni: null, direccion: null };
+
+describe('destinatariosDe', () => {
+  const de = (salidas: Salida[], resto: Datos = {}) =>
+    destinatariosDe(trazar({ salidas, ...resto }).movimientos, salidas);
+  const receta = { conReceta: true };
+
+  it.each<[string, Partial<Salida>, object | undefined, boolean]>([
+    [
+      'con receta: teléfono y sin dirección',
+      { ...receta, propietario: persona() },
+      { nombre: 'Persona Inventada', telefono: '600111222', direccion: null, rega: null, borrable: false },
+      true,
+    ],
+    ['online', { canal: 'online', propietario: persona() }, { telefono: '600111222', borrable: false }, true],
+    ['tienda sin datos', {}, undefined, false],
+    ['tienda con contacto', { propietario: persona() }, { telefono: '600111222', borrable: true }, true],
+    [
+      'tienda, solo el documento de antes: se puede borrar',
+      { propietario: { ...VACIO, dni: '****5678Z' } },
+      { nombre: null, telefono: null, direccion: null, borrable: true },
+      false,
+    ],
+    ['importada', { metodoCaptura: 'importado', propietario: persona() }, { borrable: false }, true],
+    [
+      'solo dirección',
+      { ...receta, propietario: persona({ movil: null }) },
+      { telefono: null, direccion: 'Calle Inventada 1' },
+      true,
+    ],
+    [
+      'solo nombre',
+      { ...receta, propietario: { ...VACIO, nombre: 'Persona Inventada' } },
+      { nombre: 'Persona Inventada', telefono: null, direccion: null },
+      false,
+    ],
+    ['solo el código REGA', { ...receta, rega: 'ES123' }, { nombre: null, rega: 'ES123' }, false],
+    [
+      'teléfono dañado: se dice, y se da la dirección',
+      { ...receta, propietario: persona({ movil: ILEGIBLE }) },
+      { telefono: ILEGIBLE, direccion: 'Calle Inventada 1' },
+      true,
+    ],
+    [
+      'todo dañado',
+      { ...receta, propietario: persona({ nombre: ILEGIBLE, movil: ILEGIBLE, direccion: ILEGIBLE }) },
+      { nombre: ILEGIBLE },
+      false,
+    ],
+  ])('%s', (_n, o, esperado, localizable) => {
+    const s = salida(o);
+    const r = de([s]);
+    if (esperado) expect(r.destinatarios[s.id]).toMatchObject(esperado);
+    else expect(r.destinatarios).toEqual({});
+    expect([r.localizables.entregas, r.sinLocalizar.entregas]).toEqual(localizable ? [1, 0] : [0, 1]);
+    expect(JSON.stringify(r)).not.toMatch(/dni|5678Z/);
+  });
+
+  it('cuentan todas las entregas vigentes del lote, y nada más (SC-003)', () => {
+    const anulada = salida({ propietario: persona(), anulada: true, unidades: 7 });
+    const otroLote = salida({ lote: 'ZZ99', propietario: persona() });
+    const salidas = [
+      salida({ ...receta, unidades: 2, propietario: persona() }),
+      salida({ ...receta, unidades: 0, unidadesTexto: '1/2', propietario: persona(), lote: ' ab12 ' }),
+      salida(),
+      anulada,
+      otroLote,
+    ];
+    const r = de(salidas, { entradas: [entrada()], bajas: [baja(), retirada()] });
+    expect(r.localizables).toEqual({ entregas: 2, unidades: 2, conFracciones: true });
+    expect(r.sinLocalizar).toEqual({ entregas: 1, unidades: 1, conFracciones: false });
+    expect(r.destinatarios).toHaveProperty(anulada.id);
+    expect(r.destinatarios).not.toHaveProperty(otroLote.id);
+  });
+});
+
+describe('lista e informe con destinatarios', () => {
+  const salidas = [
+    salida({ conReceta: true, numeroReceta: 'R-1', unidades: 2, propietario: persona(), rega: 'ES123' }),
+    salida({ canal: 'online', fechaVenta: '2026-02-02', propietario: persona() }),
+    salida({ fechaVenta: '2026-02-03' }),
+    salida({ fechaVenta: '2026-02-04', propietario: persona({ nombre: 'Anulada' }), anulada: true }),
+  ];
+  const r = {
+    ...trazar({ entradas: [entrada()], salidas, bajas: [baja()] }),
+    registrosDesde: null,
+    generado: { at: '2026-03-10T09:30:00.000Z', por: 'Ana Inventada' },
+  };
+  const { destinatarios } = destinatariosDe(r.movimientos, salidas);
+
+  it('la lista lleva las vigentes, con y sin contacto, y una fila por entrega', () => {
+    const t = tablaAvisar(r.movimientos, destinatarios);
+    expect(t.columnas).toEqual([
+      'FECHA',
+      'UNIDADES',
+      'REFERENCIA',
+      'MOVIMIENTO',
+      'NOMBRE',
+      'TELÉFONO',
+      'DIRECCIÓN',
+      'CÓDIGO REGA',
+      'CONTACTO',
+    ]);
+    expect(t.filas).toEqual([
+      ['01/02/2026', 2, 'R-1', 'Salida con receta', 'Persona Inventada', '600111222', null, 'ES123', 'Sí'],
+      [
+        '02/02/2026',
+        1,
+        null,
+        'Salida sin receta (online)',
+        'Persona Inventada',
+        '600111222',
+        null,
+        null,
+        'Sí',
+      ],
+      [
+        '03/02/2026',
+        1,
+        null,
+        'Salida sin receta (presencial)',
+        'Persona no identificada',
+        null,
+        null,
+        null,
+        'Sin datos de contacto',
+      ],
+    ]);
+  });
+
+  it('el informe solo los lleva si se piden, en las últimas columnas de «Salidas»', () => {
+    const sin = tablasTrazabilidad(r);
+    const con = tablasTrazabilidad(r, destinatarios);
+    expect(JSON.stringify(sin)).not.toMatch(/Persona|600111222|personales/);
+    const salidasCon = con.find((t) => t.nombre === 'Salidas')!;
+    const salidasSin = sin.find((t) => t.nombre === 'Salidas')!;
+    expect(salidasCon.columnas).toEqual([...salidasSin.columnas, 'DESTINATARIO', 'CONTACTO', 'CÓDIGO REGA']);
+    expect(salidasCon.filas[0]!.slice(-3)).toEqual(['Persona Inventada', '600111222', 'ES123']);
+    expect(salidasCon.filas[2]!.slice(-3)).toEqual([
+      'Persona no identificada',
+      'Sin datos de contacto',
+      null,
+    ]);
+    expect(con[0]!.filas).toContainEqual(['Aviso', 'Contiene datos personales']);
+    expect(con[1]).toEqual(sin[1]);
   });
 });

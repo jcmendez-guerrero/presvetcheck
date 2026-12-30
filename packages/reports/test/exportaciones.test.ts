@@ -378,6 +378,19 @@ describe('DNI de quien retira (specs/023)', () => {
       ).not.toContain('X1234567L');
   });
 
+  it('el contacto de una venta sin receta en la tienda no sale; en la exportación justificada, sí (specs/036)', () => {
+    const prop = (o: Partial<Salida>, dniRetira = false) =>
+      tablaTodasSalidas([salida(o)], { incluirPropietario: true, dniRetira }).filas[0]!.slice(
+        COLUMNAS_TODAS_SALIDAS.length,
+        COLUMNAS_TODAS_SALIDAS.length + COLUMNAS_PROPIETARIO.length,
+      );
+    const datos = ['Titular', '600', '****5678Z', 'Calle 2'];
+    expect(prop({ conReceta: false })).toEqual(['', '', '', '']);
+    expect(prop({ conReceta: true })).toEqual(datos);
+    expect(prop({ conReceta: false, canal: 'online' })).toEqual(datos);
+    expect(prop({ conReceta: false }, true)).toEqual(datos);
+  });
+
   it('salidasConDni sigue el orden de las filas y no sale en los ficheros', async () => {
     const id = 'id-que-no-sale';
     const tarde = salida({ id, lote: 'TARDE', tieneDni: true, fechaVenta: '2026-10-20' });

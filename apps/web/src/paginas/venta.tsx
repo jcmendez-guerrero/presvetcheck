@@ -49,6 +49,7 @@ export function Venta() {
   const dniMal = prop.dni !== '' && !documentoValido(prop.dni, tipoDoc);
   const online = canal === 'online';
   const faltanDatos = online && (!prop.nombre || !prop.movil || !prop.direccion || !prop.dni || dniMal);
+  const contactoAMedias = !online && !prop.nombre.trim() !== !prop.movil.trim();
   const recomendado = comp?.propuesta?.recomendado?.lote ?? null;
   const loteDistinto = recomendado !== null && envases.some((e) => e.lote && e.lote !== recomendado);
 
@@ -62,7 +63,7 @@ export function Venta() {
         motivoLoteDistinto: loteDistinto ? motivoLote : null,
         forzado,
         especie: especie || null,
-        propietario: online || Object.values(prop).some(Boolean) ? { nombre: prop.nombre || null, movil: prop.movil || null, direccion: prop.direccion || null, dni: prop.dni || null, tipoDocumento: prop.dni ? tipoDoc : null } : null,
+        propietario: online ? { ...prop, tipoDocumento: tipoDoc } : { nombre: prop.nombre, movil: prop.movil },
         referenciaPedido: ref || null,
       });
       setHecho(r.recordatorioTpv);
@@ -127,14 +128,16 @@ export function Venta() {
             {loteDistinto && <Campo etiqueta="Motivo para no dispensar el lote recomendado" value={motivoLote} onChange={(e) => setMotivoLote(e.target.value)} />}
             <Campo etiqueta={`Especie (si no se indica: ${comp.medicamento.especies.join(', ')})`} value={especie} onChange={(e) => setEspecie(e.target.value)} />
           </Tarjeta>
-          <Tarjeta titulo={online ? '3. Datos del propietario (obligatorios)' : '3. Datos del propietario (opcionales)'}>
+          <Tarjeta titulo={online ? '3. Datos del propietario (obligatorios)' : '3. Contacto del cliente (voluntario)'}>
+            {!online && <p className="mb-3">Solo si el cliente quiere. Sirve para avisarle si se retira el lote.</p>}
             <div className="grid gap-3 sm:grid-cols-2">
               <Campo etiqueta="Nombre" value={prop.nombre} onChange={(e) => setProp({ ...prop, nombre: e.target.value })} />
-              <Campo etiqueta="Móvil" value={prop.movil} onChange={(e) => setProp({ ...prop, movil: e.target.value })} />
-              <Campo etiqueta="Dirección de entrega" value={prop.direccion} onChange={(e) => setProp({ ...prop, direccion: e.target.value })} />
+              <Campo etiqueta={online ? 'Móvil' : 'Teléfono'} value={prop.movil} onChange={(e) => setProp({ ...prop, movil: e.target.value })} />
+              {online && <Campo etiqueta="Dirección de entrega" value={prop.direccion} onChange={(e) => setProp({ ...prop, direccion: e.target.value })} />}
               {online && <Campo etiqueta="Referencia del pedido" value={ref} onChange={(e) => setRef(e.target.value)} />}
             </div>
-            <div className="mt-3">
+            {contactoAMedias && <p role="status" className="mt-3 font-semibold">Escribe el nombre y el teléfono, o deja los dos vacíos</p>}
+            {online && <div className="mt-3">
               <CampoDocumento
                 etiqueta="Número de documento"
                 tipo={tipoDoc}
@@ -144,10 +147,10 @@ export function Venta() {
                   setProp({ ...prop, dni });
                 }}
               />
-            </div>
+            </div>}
           </Tarjeta>
           {msg && <Mensaje tipo="error">{msg}</Mensaje>}
-          <Boton disabled={!envases.length || faltanDatos || dniMal} onClick={() => void enviar(null)}>
+          <Boton disabled={!envases.length || faltanDatos || contactoAMedias} onClick={() => void enviar(null)}>
             Confirmar venta
           </Boton>
         </>

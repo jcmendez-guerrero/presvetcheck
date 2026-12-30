@@ -1,14 +1,19 @@
 import {
   GRUPOS_TRAZA,
+  PERSONA_NO_IDENTIFICADA,
+  SIN_CONTACTO,
   claveLote,
   textoAvisoTraza,
   textoMovimientoTraza,
   textoOrigenTraza,
   type AvisoTraza,
+  type Destinatario,
+  type DestinatariosResponse,
   type GrupoTraza,
   type MovimientoTraza,
   type Recorrido,
 } from '@mmx/shared';
+import { ILEGIBLE } from './datos';
 import { fechaEntrada, type Baja, type Entrada, type JustificacionStock } from './entradas';
 import { fechaEs, type Tabla } from './formato';
 import { TIPO_SALIDA, dia, totalesDe } from './ficha';
@@ -243,8 +248,79 @@ const horaEs = (iso: string) =>
     new Date(iso),
   );
 
-/** Informe de un lote en hojas de cálculo: lo mismo que se ve en la pantalla (FR-017). */
-export function tablasTrazabilidad(r: Recorrido): Tabla[] {
+const SALIDAS: GrupoTraza[] = Object.values(GRUPO_SALIDA);
+const entregasVigentes = (ms: MovimientoTraza[]) => ms.filter((m) => SALIDAS.includes(m.grupo) && !m.anulado);
+
+const legible = (t: string | null) => !!t?.trim() && t !== ILEGIBLE;
+const localizable = (p: Destinatario | undefined) => !!p && (legible(p.telefono) || legible(p.direccion));
+
+/**
+ * A quién se entregó cada envase de un recorrido (specs/036), con las `salidas` leídas con los datos del propietario.
+ * El documento de identidad no sale de aquí, tampoco enmascarado.
+ */
+export function destinatariosDe(movimientos: MovimientoTraza[], salidas: Salida[]): DestinatariosResponse {
+  const porId = new Map(salidas.map((s) => [s.id, s]));
+  const destinatarios: Record<string, Destinatario> = {};
+  for (const { id } of movimientos) {
+    const s = porId.get(id);
+    if (!s) continue;
+    const { nombre = null, movil: telefono = null, direccion = null } = s.propietario ?? {};
+    const d: Destinatario = {
+      nombre,
+      telefono,
+      direccion: legible(telefono) ? null : direccion,
+      rega: s.rega ?? null,
+      borrable: !!s.propietario && plantillaDe(s) === 'B' && s.metodoCaptura !== 'importado',
+    };
+    if (Object.values(d).some(Boolean)) destinatarios[id] = d;
+  }
+  const resumen = (con: boolean) => {
+    const ms = entregasVigentes(movimientos).filter((m) => localizable(destinatarios[m.id]) === con);
+    const { salidas: unidades, conFracciones } = totalesDe(ms);
+    return { entregas: ms.length, unidades, conFracciones };
+  };
+  return { destinatarios, localizables: resumen(true), sinLocalizar: resumen(false) };
+}
+
+type Destinatarios = DestinatariosResponse['destinatarios'];
+
+/** Personas a avisar: una fila por entrega vigente, también las que no tienen datos. */
+export function tablaAvisar(movimientos: MovimientoTraza[], destinatarios: Destinatarios): Tabla {
+  return {
+    nombre: 'Personas a avisar',
+    columnas: [
+      'FECHA',
+      'UNIDADES',
+      'REFERENCIA',
+      'MOVIMIENTO',
+      'NOMBRE',
+      'TELÉFONO',
+      'DIRECCIÓN',
+      'CÓDIGO REGA',
+      'CONTACTO',
+    ],
+    filas: entregasVigentes(movimientos).map((m) => {
+      const d = destinatarios[m.id];
+      return [
+        fechaEs(m.fecha),
+        m.unidadesTexto ?? m.unidades,
+        m.referencia,
+        textoMovimientoTraza(m),
+        d?.nombre ?? PERSONA_NO_IDENTIFICADA,
+        d?.telefono ?? null,
+        d?.direccion ?? null,
+        d?.rega ?? null,
+        localizable(d) ? 'Sí' : SIN_CONTACTO,
+      ];
+    }),
+  };
+}
+
+/**
+ * Informe de un lote en hojas de cálculo: lo mismo que se ve en la pantalla (FR-017). Las personas destinatarias, solo
+ * si se pasan (specs/036).
+ */
+export function tablasTrazabilidad(r: Recorrido, destinatarios?: Destinatarios): Tabla[] {
   const origenes = new Map(r.origenes.map((o) => [o.id, textoOrigenTraza(o)]));
   const columnas = [
     'FECHA',
@@ -258,9 +334,18 @@ export function tablasTrazabilidad(r: Recorrido): Tabla[] {
     'ANULADA',
     'IMPORTADO',
   ];
-  const hoja = (nombre: string, grupos: GrupoTraza[], conOrigen = false): Tabla => ({
+  const persona = (id: string) => {
+    const d = destinatarios?.[id];
+    const contacto = [d?.telefono, d?.direccion].filter(Boolean).join(' · ');
+    return [d?.nombre ?? PERSONA_NO_IDENTIFICADA, contacto || SIN_CONTACTO, d?.rega ?? null];
+  };
+  const hoja = (nombre: string, grupos: GrupoTraza[], esSalida = false): Tabla => ({
     nombre,
-    columnas: conOrigen ? [...columnas, 'ENTRÓ CON'] : columnas,
+    columnas: [
+      ...columnas,
+      ...(esSalida ? ['ENTRÓ CON'] : []),
+      ...(esSalida && destinatarios ? ['DESTINATARIO', 'CONTACTO', 'CÓDIGO REGA'] : []),
+    ],
     filas: r.movimientos
       .filter((m) => grupos.includes(m.grupo))
       .map((m) => [
@@ -274,7 +359,8 @@ export function tablasTrazabilidad(r: Recorrido): Tabla[] {
         m.empleado,
         m.anulado ? `Sí${m.fechaAnulacion ? `, el ${fechaEs(m.fechaAnulacion)}` : ''}` : 'No',
         m.importado ? 'Sí' : 'No',
-        ...(conOrigen ? [(m.entradaId && origenes.get(m.entradaId)) || null] : []),
+        ...(esSalida ? [(m.entradaId && origenes.get(m.entradaId)) || null] : []),
+        ...(esSalida && destinatarios ? persona(m.id) : []),
       ]),
   });
   const { totales: t } = r;
@@ -292,6 +378,7 @@ export function tablasTrazabilidad(r: Recorrido): Tabla[] {
         ['Salidas (envases)', envasesDe(t)],
         ['Bajas (envases)', t.bajas],
         ['Saldo según los registros (no es el stock actual)', r.saldo],
+        ...(destinatarios ? [['Aviso', 'Contiene datos personales']] : []),
         ...r.avisos.map((a) => ['Aviso', textoAvisoTraza(a)]),
         ['Registros conservados desde', fechaEs(r.registrosDesde)],
         ['Generado por', r.generado.por],
@@ -317,7 +404,7 @@ export function tablasTrazabilidad(r: Recorrido): Tabla[] {
         ]
       : []),
     hoja('Entradas', ['entrada', 'alta']),
-    hoja('Salidas', ['con_receta', 'sin_receta_presencial', 'sin_receta_online'], true),
+    hoja('Salidas', SALIDAS, true),
     hoja('Bajas', ['retirada', 'otra_baja']),
   ];
 }

@@ -72,6 +72,8 @@ export interface Salida {
     dni: string | null;
     direccion: string | null;
   } | null;
+  /** Código de la explotación; solo si se piden los datos del propietario. No se exporta (specs/036). */
+  rega?: string | null;
   /** Psicótropos: DNI de quien retiró el medicamento; solo si se piden los datos del propietario (specs/023). */
   dniRetira?: string | null;
   /** Consta algún DNI (propietario o quien retira), aunque no se hayan pedido sus datos. */

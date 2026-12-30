@@ -1,19 +1,27 @@
-import { RegistrosService, trazarRecorrido } from '@mmx/reports';
+import { and, desc, eq, gte, inArray, lt } from 'drizzle-orm';
+import { auditEvent, usuario } from '@mmx/db';
+import { RegistrosService, destinatariosDe, rangoMadrid, trazarRecorrido } from '@mmx/reports';
 import {
+  ACCION_BORRAR_CONTACTO,
+  ACCION_DESTINATARIOS,
   DomainError,
   type BuscarTrazabilidadBody,
   type BuscarTrazabilidadResponse,
+  type ConsultasDestinatariosResponse,
+  type DestinatariosBody,
   type Recorrido,
   type ResultadoBusqueda,
 } from '@mmx/shared';
 import { ahoraDe, type AppDeps } from '../deps';
+import { apuntarAcceso } from './auditoria';
 import { MedicamentosService } from './medicamentos';
+import type { ContextoPeticion } from './recetas';
 
 /** Todo lo que se conserva: la trazabilidad no tiene periodo (FR-003). */
 const SIEMPRE = ['1900-01-01', '2999-12-31'] as const;
 
 /**
- * Trazabilidad de un medicamento por lote (specs/022). Solo lee: los movimientos salen de las mismas consultas que los
+ * Trazabilidad de un medicamento por lote (specs/022). De los registros solo lee: los movimientos salen de las mismas consultas que los
  * registros oficiales, para que los totales no puedan discrepar (SC-004).
  */
 export class TrazabilidadService {
@@ -98,5 +106,69 @@ export class TrazabilidadService {
       registrosDesde,
       generado: { at: ahoraDe(this.d).toISOString(), por },
     };
+  }
+
+  /**
+   * A quién se entregó cada envase del lote (specs/036). El apunte se confirma siempre ANTES de entregar los datos: si
+   * falla, no salen.
+   */
+  async destinatarios(b: DestinatariosBody, c: ContextoPeticion) {
+    const [recorrido, salidas] = await Promise.all([
+      this.recorrido(b, c.usuario.nombre),
+      this.reg.salidas(...SIEMPRE, {
+        incluirPropietario: true,
+        dniCompleto: false,
+        cns: [b.cn.slice(0, 6)],
+      }),
+    ]);
+    const personas = destinatariosDe(recorrido.movimientos, salidas);
+    await this.d.db.transaction((tx) =>
+      apuntarAcceso(tx, this.d, c, {
+        accion: ACCION_DESTINATARIOS,
+        entidad: 'lote',
+        entidadId: null,
+        despues: {
+          cn: recorrido.cn,
+          lote: recorrido.lote,
+          uso: b.uso,
+          entregas: personas.localizables.entregas + personas.sinLocalizar.entregas,
+        },
+      }),
+    );
+    return { recorrido, personas };
+  }
+
+  /** Quién ha visto destinatarios o ha borrado un contacto, del más reciente al más antiguo. */
+  async consultas(desde: string, hasta: string): Promise<ConsultasDestinatariosResponse['consultas']> {
+    const [ini, fin] = rangoMadrid(desde, hasta);
+    const filas = await this.d.db
+      .select({ e: auditEvent, nombre: usuario.nombre })
+      .from(auditEvent)
+      .leftJoin(usuario, eq(usuario.entraOid, auditEvent.actor))
+      .where(
+        and(
+          inArray(auditEvent.accion, [ACCION_DESTINATARIOS, ACCION_BORRAR_CONTACTO]),
+          gte(auditEvent.at, ini),
+          lt(auditEvent.at, fin),
+        ),
+      )
+      .orderBy(desc(auditEvent.seq));
+    return filas.map(({ e, nombre }) => {
+      const x = e.despues as {
+        cn: string;
+        lote?: string;
+        uso?: DestinatariosBody['uso'];
+        entregas?: number;
+        dispensaciones?: string[];
+      };
+      return {
+        at: e.at.toISOString(),
+        nombre: nombre ?? e.actor,
+        accion: x.uso ?? 'borrado',
+        cn: x.cn,
+        lote: x.lote ?? null,
+        entregas: x.entregas ?? x.dispensaciones?.length ?? 0,
+      };
+    });
   }
 }

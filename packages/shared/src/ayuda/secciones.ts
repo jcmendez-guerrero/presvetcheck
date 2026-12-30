@@ -59,7 +59,7 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
             { b: 'Venta sin receta' },
             ' y ',
             { b: 'Pedido online' },
-            ': medicamentos que no necesitan receta (se registran como salida sin receta, presencial u online).',
+            ': medicamentos que no necesitan receta (se registran como salida sin receta, presencial u online). En la tienda puedes ofrecer al cliente dejar su nombre y su teléfono: es voluntario y solo sirve para avisarle si se retira el lote.',
           ],
           [{ b: 'Recepción de mercancía' }, ': dar entrada a lo que llega de los distribuidores.'],
         ],
@@ -511,7 +511,22 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
             { b: 'Avisos' },
             ': la app avisa si no consta la entrada, si ha salido más de lo que entró, si el lote aparece con varias caducidades o si hay movimientos de ese medicamento sin lote. No supone ningún proveedor.',
           ],
-          [{ b: 'Informe' }, ': «Imprimir» o «Descargar Excel». No lleva datos del propietario.'],
+          [
+            { b: 'Si se retira un lote' },
+            ': abre su recorrido. Cada entrega muestra a la persona destinataria con su teléfono o, si no consta, su dirección. «Personas a avisar» cuenta las entregas que se pueden localizar y las que no, y «Descargar lista de personas a avisar» las reúne en un Excel. El documento de identidad no sale nunca, y en el medicamento completo no se ven personas.',
+          ],
+          [
+            { b: 'Informe' },
+            ': «Imprimir» o «Descargar Excel». No lleva personas destinatarias salvo que marques «Incluir destinatarios en el informe», cada vez.',
+          ],
+          [
+            { b: 'Consultas de destinatarios' },
+            ': cada vez que alguien ve, descarga o imprime a las personas destinatarias queda registrado. Administración y la veterinaria responsable ven la lista en «Registros».',
+          ],
+          [
+            { b: 'Borrar un contacto' },
+            ': si un cliente de la tienda pide retirar el nombre y el teléfono que dejó, administración o la veterinaria responsable lo borran con «Borrar contacto», en su entrega. La venta no cambia y no se puede deshacer.',
+          ],
         ],
       },
     ],

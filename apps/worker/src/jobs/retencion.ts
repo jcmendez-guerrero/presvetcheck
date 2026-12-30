@@ -37,7 +37,7 @@ import type { Contexto } from '../contexto';
  * propietarios, recepciones (registro de entradas), retiradas con sus movimientos de Siweb360 vinculados,
  * veterinarios y clínicas que ya no usa ninguna receta (specs/027), informes anuales de años terminados hace más de 5
  * (specs/030), pedidos, outbox cerrado, discrepancias resueltas y reportes; también los nombres del personal que lleva
- * 5 años sin consultar un DNI. Las conversaciones del asistente de consultas se eliminan al año (FR-023a), antes y por
+ * 5 años sin consultar un DNI ni personas destinatarias. Las conversaciones del asistente de consultas se eliminan al año (FR-023a), antes y por
  * separado.
  * El borrado en las tablas de solo inserción solo lo admite la base de datos con la marca de
  * purga de la sesión y para filas de más de 5 años (migraciones 0004, 0027 y 0032). El rastro de auditoría no contiene

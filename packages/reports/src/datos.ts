@@ -373,6 +373,7 @@ export class RegistrosService {
                 d.dniRetiraEnc,
               )
             : titularDeReceta(r?.confirmacion, lee, d.dniRetiraEnc),
+        rega: opts.incluirPropietario ? (r?.rega ?? null) : null,
         dniRetira: opts.incluirPropietario ? lee.leerDni(d.dniRetiraEnc) : null,
         tieneDni: !!(d.dniRetiraEnc || (p ? p.dniEnc : titularCifrado(r?.confirmacion)?.dni)),
         tipoReceta: r?.tipo ?? null,

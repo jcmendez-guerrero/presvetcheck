@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { DemoSalesMovementsSource } from '@mmx/siweb';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -393,4 +394,19 @@ export async function altaManual(app: FastifyInstance, cuerpo: object = ALTA) {
   const r = await api(app, 'dev-veterinaria', 'POST', '/api/recetas/manual', cuerpo);
   if (r.status !== 201) throw new Error(`altaManual ${r.status}: ${JSON.stringify(r.json)}`);
   return r.json.id as string;
+}
+
+/** Ejecuta `f` con la auditoría rota: toda inserción en `audit_event` falla. */
+export async function sinAuditoria<T>(E: Entorno, f: () => Promise<T>): Promise<T> {
+  await E.h.db.execute(
+    sql`create or replace function falla_audit() returns trigger as $$ begin raise exception 'sin auditoría'; end $$ language plpgsql`,
+  );
+  await E.h.db.execute(
+    sql`create trigger falla_audit before insert on audit_event for each row execute function falla_audit()`,
+  );
+  try {
+    return await f();
+  } finally {
+    await E.h.db.execute(sql`drop trigger falla_audit on audit_event`);
+  }
 }
