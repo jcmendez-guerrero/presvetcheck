@@ -135,12 +135,14 @@ export function sinDnis<T>(v: T, limpiar: (texto: string) => string): T {
 }
 
 /**
- * Ficha que se enseña en pantalla: desde la primera dispensación el DNI va enmascarado para todos (specs/023), también
- * si quedó escrito en otro campo. En lo leído por OCR se tapa además cualquier número que pueda ser un DNI sin letra.
+ * Ficha que se enseña en pantalla: tras dispensar, el DNI va enmascarado para todos (specs/023), también si quedó
+ * escrito en otro campo, salvo con el registro pendiente: aún hay que compararlo con la receta (specs/038). En lo
+ * leído por OCR se tapa además cualquier número que pueda ser un DNI sin letra.
  * `RecetasService.obtener` sigue dando el dato real porque la dispensación lo necesita.
  */
 export function enmascararFicha({ ficha, dnisLeidos }: Awaited<ReturnType<RecetasService['obtener']>>) {
-  if (!ficha.primeraDispensacionAt) return ficha;
+  const pendiente = ficha.confirmacion?.registroDiferido && !ficha.registroCompletadoAt;
+  if (!ficha.primeraDispensacionAt || pendiente) return ficha;
   const dni = ficha.confirmacion?.titular.dni ?? null;
   const conocidos = [...dnisLeidos, dni];
   const f = sinDnis(ficha, (t) => ocultarConocidos(t, conocidos));
@@ -766,9 +768,14 @@ export class RecetasService {
     const anterior = this.descifrarConfirmacion(r.confirmacion);
     const recibida = conservarDni(entrada, anterior, r.primeraDispensacionAt);
     let input = r.origen === 'manual' ? await this.datosManuales(r, recibida) : recibida;
-    // Ya se ha entregado una parte: un borrador no da por hecho el registro que quedó para después.
-    if (r.estado === 'DISPENSADA_PARCIAL' && !input.comprobadoConOriginal)
-      input = { ...input, registroDiferido: anterior?.registroDiferido ?? false };
+    // Ya se ha entregado algo, aunque se anulara: un borrador no da por hecho el registro que quedó para después, y un
+    // registro cerrado no se reabre, porque volvería a enseñar el DNI (specs/038).
+    if (r.primeraDispensacionAt)
+      input = {
+        ...input,
+        registroDiferido:
+          !!anterior?.registroDiferido && (!input.comprobadoConOriginal || input.registroDiferido),
+      };
     const extraido = this.extraccion(r.extraccion)?.borrador ?? null;
     if (input.comprobadoConOriginal) {
       // En el alta manual no se detecta nada: no hay nada que preguntar.

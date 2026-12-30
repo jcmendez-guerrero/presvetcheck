@@ -60,7 +60,8 @@ param asistenteLimiteTokens int = 3000000
 
 // Escritura de entradas de stock en Siweb360 (specs/011-siweb-stock-entries-enable): 'entries_only' exige la fecha de
 // corte (si no, la app no arranca) y una prueba de escritura superada en los últimos 30 días para que el outbox envíe.
-@allowed(['off', 'entries_only'])
+// 'entries_and_withdrawals' añade la salida de las retiradas (specs/018) y exige que esa prueba haya comprobado la salida.
+@allowed(['off', 'entries_only', 'entries_and_withdrawals'])
 param escrituraStock string = 'off'
 @description('ENTRY_CUTOVER_DATE (AAAA-MM-DD): desde este día no se dan entradas de medicamentos a mano en Siweb360.')
 param fechaCorteEntradas string = ''
@@ -247,8 +248,8 @@ var envStock = !empty(fechaCorteEntradas)
           : fail('fechaCorteEntradas (FECHA_CORTE_ENTRADAS) debe ser AAAA-MM-DD')
       }
     ]
-  : escrituraStock == 'entries_only'
-      ? fail('Falta fechaCorteEntradas (FECHA_CORTE_ENTRADAS) para escrituraStock=entries_only')
+  : escrituraStock != 'off'
+      ? fail('Falta fechaCorteEntradas (FECHA_CORTE_ENTRADAS) para escrituraStock=${escrituraStock}')
       : []
 var envApp = concat(envBase, envStock, [
   { name: 'AZURE_CLIENT_ID', value: idApp.properties.clientId }
