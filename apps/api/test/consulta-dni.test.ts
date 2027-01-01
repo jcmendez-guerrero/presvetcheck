@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { desc, eq, sql } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 import ExcelJS from 'exceljs';
 import {
   appendAudit,
@@ -27,7 +27,7 @@ import { listarMovimientos } from '@mmx/siweb';
 import { buildApp } from '../src/app';
 import { usuarioDesdeClaims } from '../src/plugins/auth';
 import { ConsultaDniService } from '../src/servicios/consulta-dni';
-import { api, confirmar, crearReceta, entorno, recetaCorrecta, type Entorno } from './entorno';
+import { api, confirmar, crearReceta, entorno, recetaCorrecta, sinAuditoria, type Entorno } from './entorno';
 
 /** Consulta justificada del DNI completo (specs/023). DNI sintéticos. */
 const TITULAR = '12345678Z';
@@ -54,21 +54,6 @@ const previa = (o: object = {}) => admin('/api/registros/dni/exportacion/vista-p
 const apuntes = () => E.h.db.select().from(auditEvent).orderBy(desc(auditEvent.seq));
 const listar = (u: Parameters<typeof api>[1] = 'dev-admin', q = 'desde=2026-10-14&hasta=2026-10-14') =>
   api(E.app, u, 'GET', `/api/registros/dni/consultas?${q}`);
-
-/** Ejecuta `f` con la auditoría rota: toda inserción en `audit_event` falla. */
-async function sinAuditoria<T>(f: () => Promise<T>): Promise<T> {
-  await E.h.db.execute(
-    sql`create or replace function falla_audit() returns trigger as $$ begin raise exception 'sin auditoría'; end $$ language plpgsql`,
-  );
-  await E.h.db.execute(
-    sql`create trigger falla_audit before insert on audit_event for each row execute function falla_audit()`,
-  );
-  try {
-    return await f();
-  } finally {
-    await E.h.db.execute(sql`drop trigger falla_audit on audit_event`);
-  }
-}
 
 beforeAll(async () => {
   E = await entorno();
@@ -232,7 +217,7 @@ describe('ver el DNI completo de una salida', () => {
   });
 
   it('si el apunte no se puede guardar, no se entrega nada; una denegación sigue siendo 403', async () => {
-    const [c, e, no] = await sinAuditoria(async () => [
+    const [c, e, no] = await sinAuditoria(E, async () => [
       await consulta(psico),
       await exportar(),
       await api(E.app, 'dev-empleado', 'POST', '/api/registros/dni/consulta', {
@@ -443,7 +428,8 @@ describe('un DNI escrito en otro dato del propietario', () => {
       .returning();
     await E.h.db.insert(dispensacion).values([
       { ...venta, conReceta: true, recetaId: r!.id },
-      { ...venta, conReceta: false, propietarioId: p!.id, dniRetiraEnc: enc(RETIRA) },
+      { ...venta, canal: 'online', conReceta: false, propietarioId: p!.id, dniRetiraEnc: enc(RETIRA) },
+      { ...venta, conReceta: false },
     ]);
   });
 
@@ -454,7 +440,7 @@ describe('un DNI escrito en otro dato del propietario', () => {
     [`/api/registros/salidas?${DIA}&plantilla=B`, ['CON DNI EN OTRO DATO']], // sin columnas del propietario
     [
       `/api/registros/salidas?${DIA}&plantilla=C`,
-      ['Ana DNI ****', '+34 699 111 222', 'Calle Mayor 5, 28013 Madrid'],
+      ['Ana DNI ****', '+34 699 111 222', 'Calle Mayor 5, 28013 Madrid', 'Recoge ****'],
     ],
   ])('los registros normales lo ocultan y respetan lo demás: %s', async (url, esperados) => {
     const r = await api(E.app, 'dev-empleado', 'GET', `${url}&incluirPropietario=1`);
@@ -875,7 +861,7 @@ describe('otro documento, auditoría y registros técnicos', () => {
     await api(app, 'dev-admin', 'GET', `/api/registros/dni/consultas?q=DNI${TITULAR}`);
     expect((await pedir(ruta, { salidaId: psico, ...JUSTIFICACION })).json.propietario).toBe(TITULAR);
     await pedir(ruta, { salidaId: psico, ...JUSTIFICACION, referencia: TITULAR });
-    await sinAuditoria(() => pedir(ruta, { salidaId: psico, ...JUSTIFICACION }));
+    await sinAuditoria(E, () => pedir(ruta, { salidaId: psico, ...JUSTIFICACION }));
     app.log.info({ otro: { dato: RETIRA } }, `aviso con ${TITULAR}`);
     await app.close();
     const todo = lineas.join('');

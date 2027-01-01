@@ -107,12 +107,40 @@ const RECORRIDO = {
   registrosDesde: '2021-03-01',
   generado: { at: '2026-03-10T09:30:00.000Z', por: 'Empleada de prueba' },
 };
-const simular = (page: Page, json: object = RECORRIDO) =>
-  page.route('**/api/trazabilidad/recorrido?*', (r) =>
+const PERSONAS = {
+  destinatarios: {
+    s4: { nombre: 'Por carta', telefono: null, direccion: 'Calle Inventada 1', rega: null, borrable: false },
+    s5: { nombre: 'Solo nombre', telefono: null, direccion: null, rega: null, borrable: false },
+    s1: {
+      nombre: 'Titular Inventada',
+      telefono: '600 111 222',
+      direccion: null,
+      rega: 'ES123',
+      borrable: false,
+    },
+    s3: { nombre: 'Clienta Inventada', telefono: '600333444', direccion: null, rega: null, borrable: true },
+  },
+  localizables: { entregas: 1, unidades: 2, conFracciones: true },
+  sinLocalizar: { entregas: 1, unidades: 1, conFracciones: false },
+};
+/** Los usos que se van pidiendo de las personas destinatarias. */
+async function simular(page: Page, json: object = RECORRIDO, falla: string[] = []) {
+  const usos: string[] = [];
+  await page.route('**/api/trazabilidad/recorrido?*', (r) =>
     r.request().url().includes('formato=xlsx')
       ? r.fulfill({ body: 'x', contentType: 'application/octet-stream' })
       : r.fulfill({ json }),
   );
+  await page.route('**/api/trazabilidad/destinatarios', (r) => {
+    const { uso } = r.request().postDataJSON() as { uso: string };
+    usos.push(uso);
+    if (falla.includes(uso)) return r.fulfill({ status: 500, json: { error: { code: 'INTERNO' } } });
+    return ['lista', 'informe'].includes(uso)
+      ? r.fulfill({ body: 'x', contentType: 'application/octet-stream' })
+      : r.fulfill({ json: PERSONAS });
+  });
+  return usos;
+}
 const ABRIR = '/trazabilidad?cn=570016&lote=TRZ-1';
 
 test('busca un lote, abre su recorrido, la retirada enlazada y recarga la dirección', async ({ page }) => {
@@ -209,6 +237,196 @@ test('administración ve el enlace a la retirada, pero no a recetas ni recepcion
     await expect(page.getByRole('link', { name: nombre })).toHaveCount(0);
 });
 
+const COLUMNA = { name: 'Persona destinataria' };
+
+test('cada entrega con su persona, el recuento y la lista de personas a avisar (specs/036)', async ({
+  page,
+}) => {
+  const usos = await simular(page, {
+    ...RECORRIDO,
+    avisos: [{ codigo: 'MOVIMIENTOS_SIN_LOTE', movimientos: 2 }],
+    movimientos: [
+      ...RECORRIDO.movimientos,
+      movimiento({ id: 's4', grupo: 'con_receta', tipo: 'salida_con_receta' }),
+      movimiento({ id: 's5', grupo: 'con_receta', tipo: 'salida_con_receta' }),
+    ],
+  });
+  await page.goto(ABRIR);
+  const conReceta = page.getByRole('row', { name: /REC-7/ });
+  await expect(conReceta).toContainText('Titular Inventada');
+  await expect(conReceta).toContainText('Código REGA ES123');
+  await expect(conReceta.getByRole('link', { name: '600 111 222' })).toHaveAttribute('href', 'tel:600111222');
+  await expect(page.getByRole('cell', { name: 'Persona no identificada' })).toHaveCount(1);
+  await expect(
+    page
+      .getByRole('row', { name: /RET-2026-0001/ })
+      .getByRole('cell')
+      .last(),
+  ).toHaveText('—');
+  await expect(page.getByRole('cell', { name: 'Por carta Calle Inventada 1' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Solo nombre Sin datos de contacto' })).toBeVisible();
+  await expect(page.getByText(/2 movimientos de este medicamento sin lote/)).toBeVisible();
+  // Volver a la pestaña o recuperar la red no deja otro apunte.
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(page.getByRole('button', { name: 'Borrar contacto' })).toHaveCount(0);
+  const avisar = page.getByRole('region', { name: 'Personas a avisar' });
+  await expect(avisar).toContainText('1 entrega localizable (2 envases y envases fraccionados)');
+  await expect(avisar).toContainText('1 sin localizar (1 envase)');
+  const descarga = page.waitForEvent('download');
+  await avisar.getByRole('button', { name: 'Descargar lista de personas a avisar' }).click();
+  expect((await descarga).suggestedFilename()).toBe('avisar-570016-TRZ-1.xlsx');
+  expect(usos).toEqual(['pantalla', 'lista']);
+});
+
+test('si fallan las personas, el recorrido se ve igual y se puede reintentar', async ({ page }) => {
+  const falla = ['pantalla'];
+  await simular(page, RECORRIDO, falla);
+  await page.goto(ABRIR);
+  await expect(page.getByText('No se han podido cargar las personas destinatarias.')).toBeVisible();
+  await expect(page.getByRole('row')).toHaveCount(RECORRIDO.movimientos.length + 1);
+  await expect(page.getByLabel('Incluir destinatarios en el informe')).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Descargar lista de personas a avisar' })).toBeDisabled();
+  falla.length = 0;
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(page.getByText('Titular Inventada')).toBeVisible();
+});
+
+test('el informe solo lleva destinatarios si se pide, y cada vez', async ({ page }) => {
+  // Al imprimir se anota lo que saldría en el papel, con los estilos de impresión puestos.
+  await page.addInitScript(() => {
+    window.print = () => void ((window as unknown as { impresiones: number }).impresiones += 1);
+    (window as unknown as { impresiones: number }).impresiones = 0;
+  });
+  const impresiones = () => page.evaluate(() => (window as unknown as { impresiones: number }).impresiones);
+  const falla: string[] = [];
+  const usos = await simular(page, RECORRIDO, falla);
+  await page.goto(ABRIR);
+  const casilla = page.getByLabel('Incluir destinatarios en el informe');
+  const imprimir = page.getByRole('button', { name: 'Imprimir' });
+  const persona = page.getByText('Titular Inventada');
+  await expect(persona).toBeVisible();
+  await expect(casilla).not.toBeChecked();
+
+  await casilla.check();
+  const descarga = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Descargar Excel' }).click();
+  expect((await descarga).suggestedFilename()).toBe('trazabilidad-570016-TRZ-1-destinatarios.xlsx');
+  await expect(casilla).not.toBeChecked();
+
+  await imprimir.click();
+  expect(await impresiones()).toBe(1);
+  await page.emulateMedia({ media: 'print' });
+  await expect(persona).toBeHidden();
+  await expect(page.getByRole('columnheader', COLUMNA)).toBeHidden();
+  await expect(page.getByText('Contiene datos personales')).toBeHidden();
+  await page.emulateMedia({ media: 'screen' });
+
+  falla.push('impreso');
+  // Con la casilla marcada, imprimir desde el menú del navegador tampoco las saca.
+  await casilla.check();
+  await page.emulateMedia({ media: 'print' });
+  await expect(persona).toBeHidden();
+  await page.emulateMedia({ media: 'screen' });
+  await imprimir.click();
+  await expect(page.getByText('No se ha podido preparar la impresión.')).toBeVisible();
+  expect(await impresiones()).toBe(1);
+  falla.length = 0;
+
+  await imprimir.click();
+  await expect.poll(impresiones).toBe(2);
+  await page.emulateMedia({ media: 'print' });
+  await expect(persona).toBeVisible();
+  await expect(page.getByText('Contiene datos personales')).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  await expect(persona).toBeHidden();
+  await page.emulateMedia({ media: 'screen' });
+  await expect(casilla).not.toBeChecked();
+  expect(usos).toEqual(['pantalla', 'informe', 'impreso', 'impreso']);
+});
+
+test('administración borra un contacto voluntario, previa confirmación', async ({ page }) => {
+  const usos = await simular(page);
+  const borrados: string[] = [];
+  await page.route('**/api/dispensaciones/*/contacto', (r) => {
+    borrados.push(`${r.request().method()} ${new URL(r.request().url()).pathname}`);
+    return r.fulfill({ status: 204 });
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem('mmx.devUser', 'dev-admin');
+    localStorage.setItem('mmx.devMfa', '1');
+  });
+  await page.goto(ABRIR);
+  const boton = page.getByRole('button', { name: 'Borrar contacto' });
+  await expect(boton).toHaveCount(1);
+  page.once('dialog', (d) => void d.dismiss());
+  await boton.click();
+  expect(borrados).toEqual([]);
+  page.once('dialog', (d) => {
+    expect(d.message()).toContain('en todos sus envases');
+    void d.accept();
+  });
+  await boton.click();
+  await expect.poll(() => usos).toEqual(['pantalla', 'pantalla']);
+  expect(borrados).toEqual(['DELETE /api/dispensaciones/s3/contacto']);
+});
+
+test('con la API de verdad: contacto voluntario en el recorrido, en los accesos y borrado', async ({
+  page,
+  request,
+  browser,
+}) => {
+  const vender = async (propietario: object | null) => {
+    const r = await request.post('/api/dispensaciones', {
+      headers: { 'x-dev-user': 'dev-empleado' },
+      data: {
+        conReceta: false,
+        canal: 'presencial',
+        cn: '570025',
+        envases: [
+          {
+            lote: 'TRZ-DEST',
+            caducidad: '2067-03-31',
+            unidades: 1,
+            metodoCaptura: 'manual',
+            cnEscaneado: '570025',
+          },
+        ],
+        motivoLoteDistinto: 'Lote de la prueba',
+        propietario,
+      },
+    });
+    expect(r.status(), await r.text()).toBe(201);
+  };
+  await vender(null);
+  await vender({ nombre: 'Clienta de prueba', movil: '600444555' });
+  await page.addInitScript(() => {
+    localStorage.setItem('mmx.devUser', 'dev-admin');
+    localStorage.setItem('mmx.devMfa', '1');
+  });
+  await page.goto('/trazabilidad?cn=570025&lote=TRZ-DEST');
+  await expect(page.getByRole('cell', { name: 'Clienta de prueba' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Persona no identificada' })).toHaveCount(1);
+  page.once('dialog', (d) => void d.accept());
+  await page.getByRole('button', { name: 'Borrar contacto' }).click();
+  await expect(page.getByRole('cell', { name: 'Persona no identificada' })).toHaveCount(2);
+  await expect(page.getByText('2 sin localizar (2 envases)')).toBeVisible();
+
+  await page.goto('/registros');
+  const accesos = page.getByRole('table', { name: /^Consultas de destinatarios/ });
+  await expect(accesos).toContainText('Borró el contacto de una venta');
+  await expect(accesos).toContainText('TRZ-DEST');
+  await expect(accesos).not.toContainText('Clienta de prueba');
+  await page.getByLabel('Desde', { exact: true }).first().fill('2020-01-01');
+  await page.getByLabel('Hasta', { exact: true }).first().fill('2020-01-02');
+  await expect(accesos).toHaveCount(0);
+  const otra = await browser.newPage();
+  await otra.goto('/registros');
+  await expect(otra.getByRole('button', { name: 'Todas las salidas', exact: true })).toBeVisible();
+  await expect(otra.getByText('Consultas de destinatarios')).toHaveCount(0);
+  await otra.close();
+});
+
 test('descarga el Excel y al imprimir no salen el menú ni los botones', async ({ page }) => {
   await simular(page);
   await page.goto(ABRIR);
@@ -278,6 +496,7 @@ test('sin saber el lote: del buscador al medicamento completo y de ahí a un lot
 });
 
 test('el medicamento completo enseña lo que no tiene lote y los lotes sin entrada', async ({ page }) => {
+  const usos = await simular(page);
   await simularMedicamento(page);
   await page.goto('/trazabilidad?cn=570016');
   const lotes = page.getByRole('region', { name: 'Lotes' });
@@ -287,6 +506,9 @@ test('el medicamento completo enseña lo que no tiene lote y los lotes sin entra
   const movimientos = page.getByRole('region', { name: 'Movimientos' });
   await expect(movimientos.getByRole('columnheader', { name: 'Lote' })).toBeVisible();
   await expect(movimientos.getByRole('cell', { name: 'Sin lote' })).toBeVisible();
+  // Sin lote no se piden ni se enseñan las personas destinatarias (specs/036, FR-006).
+  await expect(page.getByRole('columnheader', COLUMNA)).toHaveCount(0);
+  expect(usos).toEqual([]);
 });
 
 test('un medicamento con 6.000 movimientos se muestra completo en menos de 3 s (SC-003) @rendimiento', async ({

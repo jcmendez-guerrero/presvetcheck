@@ -17,6 +17,8 @@ export interface PropietarioVenta {
   tipoDocumento?: TipoDocumento | null;
 }
 
+const vacio = (s: string | null | undefined) => !s || s.trim() === '';
+
 export function validarVentaSinReceta(
   canal: Canal,
   medicamento: Pick<MedicamentoInfo, 'receta' | 'nombre' | 'estupefaciente'>,
@@ -32,11 +34,25 @@ export function validarVentaSinReceta(
 
 /** Lanza si faltan datos del propietario en online o el documento no es válido. */
 export function validarPropietario(canal: Canal, p: PropietarioVenta | null): void {
-  const vacio = (s: string | null | undefined) => !s || s.trim() === '';
   if (canal === 'online') {
     if (!p || vacio(p.nombre) || vacio(p.movil) || vacio(p.direccion) || vacio(p.dni)) {
       throw new DomainError('DATOS_PROPIETARIO_ONLINE');
     }
   }
   if (p && !vacio(p.dni) && !documentoValido(p.dni, p.tipoDocumento)) throw new DomainError('DNI_INVALIDO');
+}
+
+/**
+ * Contacto que deja, si quiere, quien compra sin receta en la tienda (specs/036): solo para avisarle si se retira el
+ * lote, así que ni dirección ni documento.
+ */
+export function validarContactoVoluntario(p: PropietarioVenta | null): void {
+  if (!p) return;
+  if (!vacio(p.direccion) || !vacio(p.dni))
+    throw new DomainError(
+      'VALIDACION',
+      'En la venta en la tienda solo se anotan el nombre y el teléfono. Quita la dirección y el documento.',
+    );
+  if (vacio(p.nombre) !== vacio(p.movil))
+    throw new DomainError('VALIDACION', 'Escribe el nombre y el teléfono, o deja los dos vacíos');
 }

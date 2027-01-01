@@ -21,7 +21,7 @@ import {
   siwebMovimiento,
   type DbHandle,
 } from '@mmx/db';
-import { RegistrosService, trazarRecorrido } from '../src';
+import { RegistrosService, destinatariosDe, trazarRecorrido } from '../src';
 
 /** Búsqueda de trazabilidad (specs/022) contra PostgreSQL 16: `pnpm test:int`. Datos inventados. */
 let container: StartedPostgreSqlContainer;
@@ -441,9 +441,25 @@ describe('rendimiento con 5 años de registros', () => {
       expect(t.lotes).toHaveLength(100);
       expect(t.movimientos.filter((m) => m.entradaId)).toHaveLength(6000);
     });
+    // Personas destinatarias (specs/036): se piden aparte y descifran las 6.000 ventas del medicamento.
+    const destinatarios = await p95(async (i) => {
+      const [ms, salidas] = await Promise.all([
+        movimientos(['699999']),
+        r.salidas('1900-01-01', '2999-12-31', {
+          incluirPropietario: true,
+          dniCompleto: false,
+          cns: ['699999'],
+        }),
+      ]);
+      const t = trazarRecorrido({ cn: '699999', lote: `G-${i}`, ...ms })!;
+      const d = destinatariosDe(t.movimientos, salidas);
+      expect(d.localizables.entregas).toBeGreaterThan(50);
+      expect(d.sinLocalizar.entregas).toBe(0);
+    });
     console.warn(
-      `p95 búsqueda ${busqueda.toFixed(0)} ms, recorrido ${recorrido.toFixed(0)} ms, medicamento completo ${completo.toFixed(0)} ms`,
+      `p95 destinatarios ${destinatarios.toFixed(0)} ms, búsqueda ${busqueda.toFixed(0)} ms, recorrido ${recorrido.toFixed(0)} ms, medicamento completo ${completo.toFixed(0)} ms`,
     );
+    expect(destinatarios).toBeLessThan(3000);
     expect(completo).toBeLessThan(3000);
     expect(busqueda).toBeLessThan(3000);
     expect(recorrido).toBeLessThan(3000);

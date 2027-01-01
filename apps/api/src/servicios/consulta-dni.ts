@@ -1,5 +1,5 @@
 import { and, desc, eq, gte, inArray, lt } from 'drizzle-orm';
-import { appendAudit, auditEvent, usuario, type DbOrTx } from '@mmx/db';
+import { auditEvent, usuario } from '@mmx/db';
 import { contieneDni } from '@mmx/domain';
 import {
   ILEGIBLE,
@@ -22,20 +22,11 @@ import {
   type RespuestaConsultaDni,
 } from '@mmx/shared';
 import type { FastifyBaseLogger } from 'fastify';
-import { ahoraDe, type AppDeps } from '../deps';
-import { SIN_NOMBRE } from '../plugins/auth';
+import type { AppDeps } from '../deps';
+import { apuntarAcceso } from './auditoria';
 import type { ContextoPeticion } from './recetas';
 
 type Entidad = 'salida' | 'registro_salidas';
-
-/** Guarda el nombre de quien actúa: los apuntes solo llevan su código. */
-export async function recordarNombre(tx: DbOrTx, { id, nombre }: { id: string; nombre: string }) {
-  if (nombre === SIN_NOMBRE) return;
-  await tx
-    .insert(usuario)
-    .values({ entraOid: id, nombre })
-    .onConflictDoUpdate({ target: usuario.entraOid, set: { nombre } });
-}
 
 /**
  * Único camino para ver un DNI completo una vez dispensado (specs/023): administración con doble factor, motivo
@@ -209,20 +200,9 @@ export class ConsultaDniService {
     entidadId: string | null,
     despues: Record<string, unknown>,
   ) {
-    return this.d.db.transaction(async (tx) => {
-      // El nombre va aparte: el apunte no se puede corregir ni borrar (FR-015a).
-      await recordarNombre(tx, c.usuario);
-      await appendAudit(tx, {
-        actor: c.usuario.id,
-        accion,
-        entidad,
-        entidadId,
-        despues,
-        at: ahoraDe(this.d),
-        ip: c.ip,
-        userAgent: c.userAgent,
-      });
-    });
+    return this.d.db.transaction((tx) =>
+      apuntarAcceso(tx, this.d, c, { accion, entidad, entidadId, despues }),
+    );
   }
 }
 

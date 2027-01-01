@@ -13,7 +13,7 @@ import {
 import { crearCatalogoEspecies } from '@mmx/domain';
 import { DomainError, normalizeText, type AsignacionEspecie, type ConciliacionEspecies } from '@mmx/shared';
 import { ahoraDe, type AppDeps } from '../deps';
-import { recordarNombre } from './consulta-dni';
+import { recordarNombre } from './auditoria';
 import type { ContextoPeticion } from './recetas';
 
 /**

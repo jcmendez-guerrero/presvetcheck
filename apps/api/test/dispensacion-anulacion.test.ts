@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
-import { auditEvent, conciliacion, dispensacion, receta, recetaLinea } from '@mmx/db';
+import { auditEvent, conciliacion, dispensacion, propietario, receta, recetaLinea } from '@mmx/db';
 import { RegistrosService } from '@mmx/reports';
-import { api, confirmar, crearReceta, entorno, recetaCorrecta, type Entorno } from './entorno';
+import { api, confirmar, crearReceta, entorno, recetaCorrecta, sinAuditoria, type Entorno } from './entorno';
 
 let E: Entorno;
 beforeAll(async () => {
@@ -268,5 +268,114 @@ describe('recepción: doble envío al finalizar', () => {
       .from(auditEvent)
       .where(and(eq(auditEvent.entidadId, rid), eq(auditEvent.accion, 'recepcion_finalizar')));
     expect(audits).toHaveLength(1);
+  });
+});
+
+describe('contacto voluntario de la venta sin receta en la tienda (specs/036)', () => {
+  const CONTACTO = { nombre: 'Clienta Inventada', movil: '600333444' };
+  const vender = (o: object = {}, lotes = ['ADQ-1']) =>
+    api(E.app, 'dev-empleado', 'POST', '/api/dispensaciones', {
+      conReceta: false,
+      canal: 'presencial',
+      cn: '570025',
+      envases: lotes.map((lote) => ({ ...envase, lote, caducidad: '2027-03-31', cnEscaneado: '570025' })),
+      ...o,
+    });
+  const borrar = (id: string, u: Parameters<typeof api>[1] = 'dev-admin') =>
+    api(E.app, u, 'DELETE', `/api/dispensaciones/${id}/contacto`);
+  const venta = async (id: string) =>
+    (await E.h.db.select().from(dispensacion).where(eq(dispensacion.id, id)))[0]!;
+  const contactoDe = async (id: string) =>
+    (
+      await E.h.db
+        .select()
+        .from(propietario)
+        .where(eq(propietario.id, (await venta(id)).propietarioId!))
+    )[0]!;
+
+  it('sin datos no se guarda ninguna persona; con los dos, van cifrados', async () => {
+    for (const p of [null, { nombre: '', movil: ' ' }]) {
+      const r = await vender({ propietario: p });
+      expect(r.status).toBe(201);
+      expect((await venta(r.json.dispensaciones[0])).propietarioId).toBeNull();
+    }
+    const r = await vender({ propietario: CONTACTO });
+    expect(r.status).toBe(201);
+    const p = await contactoDe(r.json.dispensaciones[0]);
+    expect(E.deps.cipher.decrypt(p.nombreEnc)).toBe(CONTACTO.nombre);
+    expect(E.deps.cipher.decrypt(p.movilEnc)).toBe(CONTACTO.movil);
+    expect(p).toMatchObject({ dniEnc: null, dniHash: null, direccionEnc: null });
+  });
+
+  it.each([
+    ['solo el nombre', { nombre: CONTACTO.nombre }],
+    ['solo el teléfono', { movil: CONTACTO.movil }],
+    ['con dirección', { ...CONTACTO, direccion: 'Calle Inventada 9' }],
+    ['con documento', { ...CONTACTO, dni: '12345678Z' }],
+  ])('%s → 400 sin repetir el dato', async (_n, p) => {
+    const r = await vender({ propietario: p });
+    expect(r.status).toBe(400);
+    expect(r.json.error.code).toBe('VALIDACION');
+    for (const x of Object.values(p)) expect(r.res.body).not.toContain(x);
+  });
+
+  it('borrarlo vacía todos los datos, no toca la venta y deja un apunte sin ellos', async () => {
+    const ids: string[] = (await vender({ propietario: CONTACTO }, ['ADQ-1', 'ADQ-1'])).json.dispensaciones;
+    expect(ids).toHaveLength(2);
+    // Como una venta anterior a este cambio, con dirección y documento.
+    const c = E.deps.cipher;
+    await E.h.db
+      .update(propietario)
+      .set({
+        direccionEnc: c.encrypt('Calle 9'),
+        dniEnc: c.encrypt('12345678Z'),
+        dniHash: c.blindIndex('12345678Z'),
+      })
+      .where(eq(propietario.id, (await venta(ids[0]!)).propietarioId!));
+    const antes = await Promise.all(ids.map(venta));
+
+    expect((await borrar(ids[0]!, 'dev-empleado')).status).toBe(403);
+    expect((await borrar(ids[0]!, null)).status).toBe(401);
+    const roto = await sinAuditoria(E, () => borrar(ids[0]!));
+    expect(roto.status).toBe(500);
+    expect((await contactoDe(ids[0]!)).nombreEnc).not.toBeNull();
+
+    expect((await borrar(ids[0]!, 'dev-veterinaria')).status).toBe(204);
+    expect(await contactoDe(ids[1]!)).toMatchObject({
+      nombreEnc: null,
+      movilEnc: null,
+      direccionEnc: null,
+      dniEnc: null,
+      dniHash: null,
+    });
+    expect(await Promise.all(ids.map(venta))).toEqual(antes);
+    const [a] = await E.h.db
+      .select()
+      .from(auditEvent)
+      .where(and(eq(auditEvent.accion, 'contacto_voluntario_borrar'), eq(auditEvent.entidadId, ids[0]!)));
+    expect(a).toMatchObject({ actor: 'dev-veterinaria', antes: null, despues: { cn: '570025' } });
+    expect((a!.despues as { dispensaciones: string[] }).dispensaciones.sort()).toEqual([...ids].sort());
+    expect((await borrar(ids[0]!)).status).toBe(404);
+
+    const { consultas } = (
+      await api(
+        E.app,
+        'dev-admin',
+        'GET',
+        '/api/trazabilidad/destinatarios/consultas?desde=2026-10-14&hasta=2026-10-14',
+      )
+    ).json;
+    expect(consultas[0]).toMatchObject({ accion: 'borrado', cn: '570025', lote: null, entregas: 2 });
+  });
+
+  it('no se borra el de una receta o un pedido online, ni lo que no existe', async () => {
+    const online = await vender({
+      canal: 'online',
+      propietario: { ...CONTACTO, direccion: 'Calle 1', dni: '12345678Z' },
+    });
+    expect((await borrar(online.json.dispensaciones[0])).status).toBe(400);
+    const conReceta = await dispensar(await recetaLista(1));
+    expect((await borrar(conReceta.json.dispensaciones[0])).status).toBe(400);
+    expect((await borrar('00000000-0000-4000-8000-000000000000')).status).toBe(404);
   });
 });
