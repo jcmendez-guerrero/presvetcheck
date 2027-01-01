@@ -102,6 +102,8 @@ export const RecetaConfirmada = z.object({
     .object({ texto: libre, especieId: z.number().int().nullable().default(null) })
     .default({ texto: null, especieId: null }),
   especieProduccion: z.boolean().default(false),
+  /** La persona ha respondido si es productora de alimentos: obligatorio si no consta en las reglas (specs/037). */
+  especieProduccionRespondida: z.boolean().default(false),
   /**
    * Producción con tratamiento crónico/periódico: la persona que registra confirma expresamente que está
    * recogido en el plan sanitario de la explotación o lo pauta el veterinario de la ADS (validez de 3 meses).

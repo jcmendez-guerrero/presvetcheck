@@ -14,3 +14,4 @@ in API POST /api/recetas/manual removed the success response with the status `20
 in API POST /api/recetas/{id}/imagenes removed the success response with the status `200`
 in API POST /api/retiradas removed the success response with the status `200`
 in API POST /api/sustituciones removed the success response with the status `200`
+in API POST /api/medicamentos/comparar added the new required request property `especieId`

@@ -296,8 +296,8 @@ describe('cifras', () => {
     ]);
     expect(a.antibioticos).toEqual({ si: 5, total: 5, sinClasificar: 1 });
     expect(a.especies.filas.map((f) => [f.nombre, f.valor])).toEqual([
-      ['Perro', 4],
-      ['Gato', 1],
+      ['Perros', 4],
+      ['Gatos', 1],
     ]);
     expect(a.generadoAt).toBe('2026-10-14T10:00:00Z');
   });
@@ -317,10 +317,10 @@ describe('cifras', () => {
       expect(a).toMatchObject({
         meses: { desde: '2025-03-01', hasta: '2025-03-31' },
         cifras: { recetas: { actual: 5, anterior: null } },
-        especies: { filas: [{ nombre: 'Perro', valor: 5 }] },
+        especies: { filas: [{ nombre: 'Perros', valor: 5 }] },
       });
       const f = await hoja((await ver('descarga', `${GRANDE}&${filtro}&bloque=especies`)).res);
-      expect(f[1]).toEqual(['Perro', 5, 100]);
+      expect(f[1]).toEqual(['Perros', 5, 100]);
     }
   });
 
@@ -440,6 +440,61 @@ describe('privacidad (FR-019, SC-003)', () => {
   });
 });
 
+describe('especies conciliadas (specs/037)', () => {
+  it('una fila por especie; lo no identificado y las recetas con varias, aparte; el filtro incluye lo importado', async () => {
+    const { db } = E.h;
+    const casos: [string | null, number[] | null][] = [
+      ['Perro', null],
+      ['CANINA', null],
+      ['Perros', [14]],
+      ['conejillo', null],
+      ['Perros, Gatos', [14, 15]],
+    ];
+    for (const [i, [especieTxt, especieIds]] of casos.entries()) {
+      const [r] = await db
+        .insert(receta)
+        .values({ tipo: 'papel', numero: `ESP-${i}`, creadaPor: 'e' })
+        .returning();
+      await db.insert(dispensacion).values({
+        canal: 'presencial',
+        cn: '570016',
+        nombreFarmaco: 'Clavubay de prueba',
+        lote: 'ESP-1',
+        unidades: 1,
+        metodoCaptura: 'manual',
+        empleado: 'e',
+        conReceta: true,
+        recetaId: r!.id,
+        especieTxt,
+        especieIds,
+        fechaVenta: new Date('2022-05-10T10:00:00Z'),
+      });
+    }
+    const [imp] = await db
+      .insert(importacion)
+      .values({ tipo: 'salidas', fichero: 'esp.csv', sha256: 'analisis-especies', filas: 1, creadaPor: 'e' })
+      .returning();
+    await db.insert(salidaImportada).values({
+      importacionId: imp!.id,
+      fila: 1,
+      fecha: '2022-05-11',
+      plantilla: 'A',
+      nombreFarmaco: 'Importado de prueba',
+      unidades: 1,
+      numeroReceta: 'ESP-IMP',
+      especie: 'perros',
+    });
+    const periodo = 'desde=2022-05-01&hasta=2022-05-31';
+    const { especies } = (await ver('actividad', periodo)).json;
+    expect(especies.filas.map((f: { nombre: string; valor: number }) => [f.nombre, f.valor])).toEqual([
+      ['Perros', 4],
+    ]);
+    expect(especies.sinIdentificar.valor).toBe(2);
+    const filtrado = (await ver('actividad', `${periodo}&especie=${especies.filas[0].clave}`)).json;
+    expect(filtrado.cifras.recetas.actual).toBe(4);
+  });
+});
+
 describe('oposición de un cliente (FR-033)', () => {
   const cliente = (i: number, extra = {}) => ({
     nombre: `${PRIVADO.nombre} ${i}`,
@@ -527,7 +582,7 @@ describe('oposición de un cliente (FR-033)', () => {
       ],
       propietario: { nombre, movil: telefono, direccion: 'Calle 1', dni },
       referenciaPedido: 'WEB-OPO',
-      especie: 'Perro',
+      especieId: 14,
     });
     expect(venta.status).toBe(201);
     const [d] = await db.select().from(dispensacion).where(eq(dispensacion.id, venta.json.dispensaciones[0]));

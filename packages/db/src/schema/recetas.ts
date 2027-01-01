@@ -326,6 +326,8 @@ export const dispensacion = pgTable(
     principioActivoTxt: text(),
     formaTxt: text(),
     especieTxt: text(),
+    /** Especies de CIMAVet de la salida; nulo si no se identificó o si es anterior a specs/037. */
+    especieIds: integer().array(),
     lote: text().notNull(),
     caducidad: date(),
     unidades: integer().notNull(),

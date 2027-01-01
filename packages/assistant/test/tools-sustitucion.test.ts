@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { CimavetRepository } from '@mmx/cimavet';
-import { fixedClock, type MedicamentoInfo, type PresentacionInfo } from '@mmx/domain';
+import { crearCatalogoEspecies, fixedClock, type MedicamentoInfo, type PresentacionInfo } from '@mmx/domain';
 import type { RulesBundle } from '@mmx/shared';
 import { loadRules } from '@mmx/shared/node';
 import { herramientaConsultarStock } from '../src/tools/stock';
@@ -260,7 +260,18 @@ const createMockCimavet = (): CimavetRepository => {
   });
 
   return {
-    especiePorTexto: async (texto: string | null) => (texto?.toLowerCase().includes('perro') ? 14 : null),
+    especies: async () =>
+      crearCatalogoEspecies({
+        filas: [
+          [14, 'Perros'],
+          [1, 'Bovino'],
+          [6, 'Equino'],
+          [148, 'Aves'],
+        ].map(([id, nombre]) => ({ id: Number(id), nombre: String(nombre), vigente: true, usos: 1 })),
+        reglas: RULES.especies,
+        especiePadre: RULES.equivalencia.especie_padre,
+        conciliaciones: new Map(),
+      }),
     medicamento: async (nreg: string) => meds.get(nreg) ?? null,
     medicamentos: async (nregs: string[]) => {
       const map = new Map();
@@ -570,6 +581,33 @@ describe('herramientaBuscarSustitutos', () => {
         }),
       ]),
     );
+  });
+
+  it.each([
+    ['canina', true],
+    ['ave', false],
+    ['equino', false],
+  ])('la especie «%s» se reconoce: %s; si no, pide concretarla (specs/037)', async (especie, reconocida) => {
+    const deps: DepsHerramientas = {
+      rules: RULES,
+      clock: fixedClock('2026-10-14T10:00:00Z'),
+      indice: null,
+      cimavet: createMockCimavet(),
+      stock: null,
+      permitirCambioFormato: true,
+      maxEdadCimavetH: 24,
+    };
+    const ctx = { contexto: { tipo: 'general' as const } };
+    const buscar = await herramientaBuscarSustitutos(deps).ejecutar(
+      { nombre: 'HEDYLON 5 MG 30 COMP', especie },
+      ctx,
+    );
+    const simular = await herramientaSimularEquivalencia(deps).ejecutar(
+      { prescrito: { nregistro: '3738 ESP' }, candidato: { nregistro: '3313 ESP' }, especie },
+      ctx,
+    );
+    expect(JSON.stringify(buscar).includes('No se reconoce la especie')).toBe(!reconocida);
+    expect(JSON.stringify(simular).includes('la especie del animal')).toBe(!reconocida);
   });
 
   it('simular_equivalencia enriquece evidencias.comparativa con nombres legibles resueltos de CIMAVet (US5, FR-016)', async () => {

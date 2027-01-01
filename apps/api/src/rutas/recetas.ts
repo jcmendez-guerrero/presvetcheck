@@ -157,6 +157,7 @@ export async function rutasRecetas(app: App, d: AppDeps) {
           'MEDICAMENTO_YA_ENTREGADO',
           'MEDICAMENTO_NO_SELECCIONADO',
           'ESPECIE_NO_SELECCIONADA',
+          'ESPECIE_PRODUCCION_SIN_RESPONDER',
           'FECHA_ORIGINAL_INVALIDA',
         ],
       },

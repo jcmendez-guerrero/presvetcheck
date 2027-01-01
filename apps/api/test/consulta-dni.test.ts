@@ -277,10 +277,14 @@ it('las filas con DNI solo se señalan a administración', async () => {
 });
 
 it('el registro sabe qué salidas tienen DNI sin pedir los datos del propietario', async () => {
-  const salidas = await new RegistrosService(E.deps).salidas(PERIODO.desde, PERIODO.hasta, {
-    incluirPropietario: false,
-    dniCompleto: false,
-  });
+  const salidas = await new RegistrosService({ ...E.deps, rules: E.deps.rules.bundle }).salidas(
+    PERIODO.desde,
+    PERIODO.hasta,
+    {
+      incluirPropietario: false,
+      dniCompleto: false,
+    },
+  );
   const de = (id: string) => salidas.find((s) => s.id === id);
   expect(de(psico)).toMatchObject({ tieneDni: true, dniRetira: null, propietario: null });
   expect(de(importada)).toMatchObject({ tieneDni: true, propietario: null });
@@ -702,7 +706,13 @@ describe('un DNI escrito en un texto del personal', () => {
 
   it('el reporte semanal también', async () => {
     const hojas = await generarReporteSemanal(
-      { db: E.h.db, cipher: E.deps.cipher, lotesProximos: null, producto_no_valido: [] },
+      {
+        db: E.h.db,
+        cipher: E.deps.cipher,
+        rules: E.deps.rules.bundle,
+        lotesProximos: null,
+        producto_no_valido: [],
+      },
       { desde: '2026-03-09', hasta: '2026-03-15' },
       '2026-03-16',
     );
@@ -838,7 +848,7 @@ describe('otro documento, auditoría y registros técnicos', () => {
     const r = await venta(PASAPORTE, 'OTRO');
     expect(r.status, r.res.body).toBe(201);
     const id = r.json.dispensaciones[0] as string;
-    const reg = new RegistrosService(E.deps);
+    const reg = new RegistrosService({ ...E.deps, rules: E.deps.rules.bundle });
     const de = async (dniCompleto: boolean) =>
       (await reg.salidas(PERIODO.desde, PERIODO.hasta, { incluirPropietario: true, dniCompleto })).find(
         (s) => s.id === id,

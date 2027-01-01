@@ -7,6 +7,7 @@ import {
   catalogoDefectos,
   catalogoErrores,
   textoDefecto,
+  EspeciesRulesSchema,
   MotivosDniRulesSchema,
   normalizeText,
   formatFechaEs,
@@ -20,7 +21,7 @@ const ROOT = resolve(__dirname, '../../..');
 describe('reglas en config/rules', () => {
   it('cargan, validan y producen una versión con hash', () => {
     const { bundle, files } = loadRules(resolve(ROOT, 'config/rules'));
-    expect(files).toHaveLength(6);
+    expect(files).toHaveLength(7);
     expect(bundle.version).toMatch(/^receta-campos\.v1@[0-9a-f]{8}\+validez\.v1@/);
     expect(bundle.validez.antimicrobiano).toEqual({ dias: 5 });
     expect(bundle.recetaCampos.campos.titular_telefono).toMatchObject({
@@ -54,6 +55,25 @@ describe('motivos para ver un DNI completo (specs/023)', () => {
   it('no admite códigos repetidos', () => {
     const m = { codigo: 'A', texto: 'a' };
     expect(MotivosDniRulesSchema.safeParse({ version: 'x', motivos: [m, m] }).success).toBe(false);
+  });
+});
+
+describe('especies de destino (specs/037)', () => {
+  const { especies } = loadRules(resolve(ROOT, 'config/rules')).bundle;
+  it('proponen perro y gato, y empiezan por las especies habituales', () => {
+    expect(especies.sinonimos).toMatchObject({ canina: 14, felina: 15 });
+    expect(especies.habituales).toEqual([14, 15, 119, 16, 5, 1, 2, 3, 7, 47]);
+  });
+  it('los sinónimos están normalizados', () => {
+    for (const s of Object.keys(especies.sinonimos)) expect(normalizeText(s)).toBe(s);
+  });
+  it.each([
+    { genericas: [6] },
+    { habituales: [6] },
+    { sinonimos: { equino: 6 } },
+    { produccion: { '6': true } },
+  ])('una especie excluida no puede estar en otra lista: %o', (mal) => {
+    expect(EspeciesRulesSchema.safeParse({ ...especies, ...mal }).success).toBe(false);
   });
 });
 

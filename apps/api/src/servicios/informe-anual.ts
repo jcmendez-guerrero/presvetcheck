@@ -121,7 +121,7 @@ const cifra = (c: CalculoInformeAnual, clave: CifraInforme): number | null => {
 export class InformeAnualService {
   private readonly reg: RegistrosService;
   constructor(private readonly d: AppDeps) {
-    this.reg = new RegistrosService(d);
+    this.reg = new RegistrosService({ ...d, rules: d.rules.bundle });
   }
 
   /** El mismo servicio dentro de una transacción. */

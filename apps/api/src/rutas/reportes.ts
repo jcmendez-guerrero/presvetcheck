@@ -58,6 +58,7 @@ export async function rutasReportes(app: App, d: AppDeps) {
         {
           db: d.db,
           cipher: d.cipher,
+          rules: d.rules.bundle,
           lotesProximos: null,
           producto_no_valido: d.rules.bundle.recetaCampos.producto_no_valido,
           movimientosSinJustificar: corte ? () => movimientosSinJustificar(d.db, { corte }) : null,

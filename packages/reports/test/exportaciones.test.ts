@@ -53,7 +53,10 @@ const salida = (o: Partial<Salida> = {}): Salida => ({
 
 describe('registro de salidas (SPEC §4.8)', () => {
   it('plantilla A: columnas exactas, sin propietario por defecto, internas al final', () => {
-    const [t] = tablasSalidas([salida()], 'A', { incluirPropietario: false, internas: 'final' });
+    const [t] = tablasSalidas([salida({ especieOriginal: 'canina' })], 'A', {
+      incluirPropietario: false,
+      internas: 'final',
+    });
     expect(t!.columnas).toEqual([...COLUMNAS_A, ...COLUMNAS_INTERNAS]);
     expect(t!.filas[0]!.slice(0, 15)).toEqual([
       'CLAVUBAY 400 mg/100 mg',
@@ -90,7 +93,28 @@ describe('registro de salidas (SPEC §4.8)', () => {
       '', // FECHA ALTA MANUAL
       '', // MOTIVO ALTA MANUAL
       '', // CUSTODIA DEL PAPEL
+      'canina', // ESPECIE (TEXTO ORIGINAL), specs/037
     ]);
+  });
+
+  it('el texto original de la especie es la última columna interna y no sale sin ellas (specs/037)', () => {
+    const TEXTO = 'ESPECIE (TEXTO ORIGINAL)';
+    const s = salida({ especieOriginal: 'canina' });
+    for (const p of ['A', 'B', 'C'] as const) {
+      const datos = [
+        { ...s, conReceta: p === 'A', canal: p === 'C' ? ('online' as const) : ('presencial' as const) },
+      ];
+      const con = (internas: 'final' | 'hoja' | 'ninguna') =>
+        tablasSalidas(datos, p, { incluirPropietario: false, internas });
+      for (const t of [con('final')[0]!, con('hoja')[1]!]) {
+        expect(t.columnas.at(-1)).toBe(TEXTO);
+        expect(t.filas[0]!.at(-1)).toBe('canina');
+      }
+      expect(con('ninguna')[0]!.columnas).not.toContain(TEXTO);
+    }
+    const todas = tablaTodasSalidas([s], { incluirPropietario: true });
+    expect(todas.columnas.at(-5)).toBe(TEXTO);
+    expect(todas.filas[0]!.at(-5)).toBe('canina');
   });
 
   it('plantilla A con propietario pedido expresamente', () => {

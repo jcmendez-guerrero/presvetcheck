@@ -984,7 +984,7 @@ describe('venta sin receta y pedidos online (SPEC §4.7)', () => {
     const r = await sinReceta({
       propietario: { nombre: 'Cliente Online', movil: '600111222', direccion: 'Calle 1', dni: '12345678Z' },
       referenciaPedido: 'WEB-1',
-      especie: 'Perro',
+      especieId: 14,
     });
     expect(r.status).toBe(201);
     const [d] = await E.h.db.select().from(dispensacion).where(eq(dispensacion.id, r.json.dispensaciones[0]));
@@ -1005,6 +1005,26 @@ describe('venta sin receta y pedidos online (SPEC §4.7)', () => {
       mfa: true,
     });
     expect(admin.json.tablas[0].filas[0][11]).toBe('****5678Z');
+  });
+
+  it('guarda código y nombre oficial de la especie; sin indicarla, las autorizadas (specs/037)', async () => {
+    const vender = (cambios: Record<string, unknown>) =>
+      sinReceta({
+        propietario: { nombre: 'Cliente Online', movil: '600111222', direccion: 'Calle 1', dni: '12345678Z' },
+        ...cambios,
+      });
+    const guardada = async (cambios: Record<string, unknown>) => {
+      const r = await vender(cambios);
+      expect(r.status).toBe(201);
+      return (
+        await E.h.db.select().from(dispensacion).where(eq(dispensacion.id, r.json.dispensaciones[0]))
+      )[0]!;
+    };
+    expect(await guardada({ especieId: 14 })).toMatchObject({ especieIds: [14], especieTxt: 'Perros' });
+    const todas = await guardada({});
+    expect(todas.especieIds!.length).toBeGreaterThan(0);
+    expect(todas.especieTxt).toBeTruthy();
+    for (const especieId of [6, 99999]) expect((await vender({ especieId })).status).toBe(400);
   });
 
   it('presencial con medicamento sujeto a receta → redirección al flujo de receta', async () => {
@@ -1244,7 +1264,7 @@ describe('medicamentos, FEFO y escaneo', () => {
 describe('administración', () => {
   it('reglas activas y registro de su aprobación por administración con MFA; plataformas verificables', async () => {
     const r = await api(E.app, 'dev-admin', 'GET', '/api/admin/reglas');
-    expect(r.json.ficheros).toHaveLength(6);
+    expect(r.json.ficheros).toHaveLength(7);
     expect(
       (await api(E.app, 'dev-admin', 'POST', `/api/admin/reglas/${r.json.ficheros[0].id}/aprobar`)).status,
     ).toBe(403); // sin MFA
@@ -1566,8 +1586,8 @@ describe('distribuidor en texto libre, titular con DNI y dirección, informes de
         '/api/registros/todas-salidas?desde=2020-01-01&hasta=2030-12-31',
       )
     ).json.tablas[0];
-    expect(t.columnas.slice(-2)).toEqual(['REGISTRO', 'CONCILIACIÓN CON TICKET']);
-    expect(t.filas.map((f: string[]) => f.at(-1))).toEqual(
+    expect(t.columnas.slice(-3)).toEqual(['REGISTRO', 'CONCILIACIÓN CON TICKET', 'ESPECIE (TEXTO ORIGINAL)']);
+    expect(t.filas.map((f: string[]) => f.at(-2))).toEqual(
       expect.arrayContaining(['conciliada', 'discrepancia']),
     );
   });
@@ -1986,7 +2006,7 @@ describe('importación de entradas y salidas anteriores a la app', () => {
     ]);
     const todas = (await api(E.app, 'dev-empleado', 'GET', `/api/registros/todas-salidas?${q}`)).json
       .tablas[0];
-    expect(todas.filas[0].at(-1)).toBe('no aplica');
+    expect(todas.filas[0].at(todas.columnas.indexOf('CONCILIACIÓN CON TICKET'))).toBe('no aplica');
 
     const lista = (await api(E.app, 'dev-veterinaria', 'GET', '/api/importaciones')).json as {
       id: string;

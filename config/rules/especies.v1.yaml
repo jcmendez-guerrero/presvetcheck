@@ -1,0 +1,140 @@
+# Especies de destino (specs/037). Los códigos son los del diccionario de CIMAVet (cimavet_maestra, tipo 7).
+# TODO(decision D-21): pendiente de aprobación por la veterinaria responsable.
+version: especies.v1
+
+# Texto habitual (sin tildes, en minúsculas) → especie. Los nombres oficiales ya se reconocen, en singular y plural.
+sinonimos:
+  canina: 14
+  canino: 14
+  caninos: 14
+  caninas: 14
+  can: 14
+  canis: 14
+  felina: 15
+  felino: 15
+  felinos: 15
+  felinas: 15
+  felis: 15
+
+# No designan un animal concreto o están marcadas con asterisco: ni se ofrecen ni se reconocen.
+excluidas:
+  [
+    6,
+    33,
+    50,
+    66,
+    67,
+    87,
+    88,
+    92,
+    93,
+    95,
+    100,
+    111,
+    123,
+    142,
+    156,
+    157,
+    256,
+    350,
+    355,
+    356,
+    357,
+    358,
+    359,
+    368,
+    371,
+  ]
+
+# Grupos de animales: se ofrecen, pero no se asignan solos a partir de un texto.
+genericas:
+  # Con medicamentos autorizados
+  - 11 # Salmónidos
+  - 12 # Peces
+  - 43 # Aves ornamentales
+  - 97 # Rumiantes
+  - 99 # Aves de corral
+  - 106 # Roedores
+  - 126 # Peces ornamentales
+  - 128 # Animales para producción de piel
+  - 133 # Animales de laboratorio
+  - 136 # Reptiles
+  - 148 # Aves
+  - 154 # Équidos
+  - 306 # Otros roedores
+  - 370 # Equinos
+  # Sin medicamentos
+  - 68 # Peces productores de carne
+  - 72 # Crustáceos
+  - 73 # Moluscos
+  - 74 # Cefalópodos
+  - 90 # Otras aves
+  - 96 # Mamíferos no destinados a la producción
+  - 113 # Animales salvajes
+  - 114 # Reptiles para producción
+  - 135 # Pájaros ornamentales
+  - 137 # Pequeños mamíferos
+  - 172 # Anfibios
+  - 174 # Animales de acuicultura
+  - 175 # Animales de caza
+  - 176 # Animales de terrario
+  - 177 # Animales de zoo
+  - 178 # Animales domésticos
+  - 179 # Animales para reproducción
+  - 182 # Artiodáctilos
+  - 183 # Aves de caza
+  - 210 # Carnívoros
+  - 235 # Especies mayores
+  - 236 # Especies menores
+  - 240 # Galliformes
+  - 252 # Grandes animales
+  - 273 # Mamíferos
+  - 274 # Marsupiales
+  - 280 # Mustélidos
+  - 285 # Osteíctios
+  - 286 # Otros anfibios
+  - 287 # Otros animales
+  - 288 # Otros artrópodos
+  - 289 # Otros bóvidos
+  - 290 # Otros camélidos
+  - 291 # Otros cánidos
+  - 292 # Otros caprinos
+  - 293 # Otros cérvidos
+  - 294 # Otros cérvidos
+  - 295 # Otros équidos
+  - 296 # Otros félidos
+  - 297 # Otros lepóridos
+  - 298 # Otros mamíferos
+  - 299 # Otros mamíferos marinos
+  - 300 # Otros moluscos
+  - 301 # Otros mustélidos
+  - 302 # Otros óvidos
+  - 303 # Otros peces
+  - 304 # Otros porcinos
+  - 305 # Otros reptiles
+  - 315 # Peces de agua dulce
+  - 316 # Peces hembra
+  - 317 # Peces marinos
+  - 318 # Peces reproductores
+  - 319 # Pequeños animales
+  - 320 # Pequeños roedores
+  - 339 # Primates
+  - 346 # Rumiantes y porcinos
+  - 369 # Ganado
+
+# ¿Productora de alimentos? Se propone en la revisión. Las subcategorías toman el valor de su especie base
+# (especie_padre en equivalencia). Si una especie no está aquí, la persona tiene que responder.
+produccion:
+  '14': false # Perros
+  '15': false # Gatos
+  '119': false # Hurones
+  '16': false # Conejos
+  '5': true # Caballos
+  '1': true # Bovino
+  '2': true # Ovino
+  '3': true # Caprino
+  '7': true # Porcino
+  '47': true # Pollos
+
+# Las primeras de la lista, en este orden.
+habituales: [14, 15, 119, 16, 5, 1, 2, 3, 7, 47]

@@ -57,6 +57,7 @@
   "ALTA_MANUAL_DESHABILITADA": "El alta manual de recetas no está activada en la configuración del sistema.",
   "MEDICAMENTO_NO_SELECCIONADO": "Elige el medicamento de la lista de CIMAVet en cada línea.",
   "ESPECIE_NO_SELECCIONADA": "Elige la especie de la lista de CIMAVet.",
+  "ESPECIE_PRODUCCION_SIN_RESPONDER": "Indica si el animal es productor de alimentos.",
   "FECHA_ORIGINAL_INVALIDA": "La fecha de entrega no puede ser posterior a hoy ni anterior a la fecha de emisión de la receta.",
   "RETIRADA_CN_DESCONOCIDO": "Ese código nacional no está en CIMAVet: solo se pueden retirar medicamentos registrados.",
   "RETIRADA_REFERENCIA_ALERTA": "Indica la referencia de la alerta sanitaria (número o fecha de la comunicación).",

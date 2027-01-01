@@ -1,5 +1,5 @@
 import { and, desc, eq, gte, inArray, lt } from 'drizzle-orm';
-import { appendAudit, auditEvent, usuario } from '@mmx/db';
+import { appendAudit, auditEvent, usuario, type DbOrTx } from '@mmx/db';
 import { contieneDni } from '@mmx/domain';
 import {
   ILEGIBLE,
@@ -28,6 +28,15 @@ import type { ContextoPeticion } from './recetas';
 
 type Entidad = 'salida' | 'registro_salidas';
 
+/** Guarda el nombre de quien actúa: los apuntes solo llevan su código. */
+export async function recordarNombre(tx: DbOrTx, { id, nombre }: { id: string; nombre: string }) {
+  if (nombre === SIN_NOMBRE) return;
+  await tx
+    .insert(usuario)
+    .values({ entraOid: id, nombre })
+    .onConflictDoUpdate({ target: usuario.entraOid, set: { nombre } });
+}
+
 /**
  * Único camino para ver un DNI completo una vez dispensado (specs/023): administración con doble factor, motivo
  * legal y apunte en la auditoría. El apunte se confirma siempre ANTES de entregar el dato.
@@ -35,7 +44,7 @@ type Entidad = 'salida' | 'registro_salidas';
 export class ConsultaDniService {
   private readonly reg: RegistrosService;
   constructor(private readonly d: AppDeps) {
-    this.reg = new RegistrosService(d);
+    this.reg = new RegistrosService({ ...d, rules: d.rules.bundle });
   }
 
   motivos() {
@@ -200,16 +209,11 @@ export class ConsultaDniService {
     entidadId: string | null,
     despues: Record<string, unknown>,
   ) {
-    const { id, nombre } = c.usuario;
     return this.d.db.transaction(async (tx) => {
       // El nombre va aparte: el apunte no se puede corregir ni borrar (FR-015a).
-      if (nombre !== SIN_NOMBRE)
-        await tx
-          .insert(usuario)
-          .values({ entraOid: id, nombre })
-          .onConflictDoUpdate({ target: usuario.entraOid, set: { nombre } });
+      await recordarNombre(tx, c.usuario);
       await appendAudit(tx, {
-        actor: id,
+        actor: c.usuario.id,
         accion,
         entidad,
         entidadId,

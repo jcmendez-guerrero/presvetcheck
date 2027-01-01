@@ -194,7 +194,13 @@ describe('worker', () => {
     await apunte('dni_consulta', '2026-09-09T10:00:00Z');
     await apunte('dni_exportacion', '2026-09-09T11:00:00Z');
     await apunte('dni_denegado', '2026-09-10T10:00:00Z');
-    const reporte = { db: ctx.db, cipher: ctx.cipher, lotesProximos: null, producto_no_valido: [] };
+    const reporte = {
+      db: ctx.db,
+      cipher: ctx.cipher,
+      rules: ctx.rules,
+      lotesProximos: null,
+      producto_no_valido: [],
+    };
     const hoja = async (desde: string, hasta: string) =>
       (await generarReporteSemanal(reporte, { desde, hasta }, '2026-09-21')).find(
         (t) => t.nombre === '9 Consultas de DNI',

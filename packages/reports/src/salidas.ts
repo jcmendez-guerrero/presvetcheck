@@ -42,6 +42,7 @@ export const COLUMNAS_INTERNAS = [
   'FECHA ALTA MANUAL',
   'MOTIVO ALTA MANUAL',
   'CUSTODIA DEL PAPEL',
+  'ESPECIE (TEXTO ORIGINAL)',
 ] as const;
 
 /** Fila de salida ya resuelta (la construye la API desde `v_dispensacion` + receta + veterinario + propietario). */
@@ -52,7 +53,10 @@ export interface Salida {
   nombreFarmaco: string;
   principioActivo: string | null;
   forma: string | null;
+  /** Nombre oficial de CIMAVet; si no se identifica, el texto guardado (specs/037). */
   especie: string | null;
+  /** Lo que se guardó con la salida. */
+  especieOriginal?: string | null;
   fechaVenta: Date | string;
   caducidad: string | null;
   lote: string;
@@ -164,6 +168,7 @@ export function tablasSalidas(salidas: Salida[], plantilla: PlantillaSalidas, o:
     s.altaManualDetalle ? fechaEs(s.altaManualDetalle.fecha) : '',
     s.altaManualDetalle?.motivo ?? '',
     s.altaManualDetalle?.custodia ?? '',
+    s.especieOriginal ?? '',
   ];
 
   let columnas: string[];

@@ -3,11 +3,12 @@ import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CimavetRepository } from '@mmx/cimavet';
 import { createTestDb } from '@mmx/db/testing';
-import { fixedClock } from '@mmx/domain';
+import { crearCatalogoEspecies, fixedClock } from '@mmx/domain';
 import type { RulesBundle } from '@mmx/shared';
 import { loadRules } from '@mmx/shared/node';
 import { IndiceFuentes } from '../src/fuentes/indice';
 import { crearHerramientas, type DepsHerramientas } from '../src/tools';
+import { herramientaBuscarMedicamento } from '../src/tools/cimavet';
 import type { ResultadoHerramienta, ToolRegistry } from '../src/tools/registry';
 
 const ROOT = resolve(__dirname, '../../..');
@@ -165,6 +166,34 @@ describe('simular_sustituibilidad', () => {
   it('sin medicamento ni categoría pide el dato', async () => {
     const r = await llamar(crearHerramientas(deps), 'simular_sustituibilidad', {});
     expect(r.simulacion?.decision).toBe('FALTAN_DATOS');
+  });
+});
+
+describe('buscar_medicamento: especie (specs/037)', () => {
+  it.each([
+    ['canina', false],
+    ['ave', true],
+    ['equino', true],
+  ])('«%s» → pide concretarla: %s', async (especie, avisa) => {
+    const r = await herramientaBuscarMedicamento({
+      ...deps,
+      cimavet: {
+        especies: async () =>
+          crearCatalogoEspecies({
+            filas: [
+              { id: 14, nombre: 'Perros', vigente: true, usos: 1 },
+              { id: 6, nombre: 'Equino', vigente: true, usos: 0 },
+              { id: 148, nombre: 'Aves', vigente: true, usos: 1 },
+            ],
+            reglas: RULES.especies,
+            especiePadre: RULES.equivalencia.especie_padre,
+            conciliaciones: new Map(),
+          }),
+        buscar: async () => [],
+        ultimaSyncCorrecta: async () => null,
+      } as unknown as CimavetRepository,
+    }).ejecutar({ nombre: 'clavubay', especie }, CTX);
+    expect('avisoEspecie' in (r.datos as object)).toBe(avisa);
   });
 });
 

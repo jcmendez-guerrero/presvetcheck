@@ -37,7 +37,8 @@ export function herramientaBuscarSustitutos(d: DepsHerramientas): Herramienta<Ar
       'Busca medicamentos veterinarios autorizados equivalentes para sustituir un fármaco prescrito ante falta de existencias (RD 1157/2021). Comprueba la sustituibilidad legal, evalúa la equivalencia en CIMAVet (mismo principio activo, concentración, forma y especie) y verifica el stock disponible en la farmacia.',
     args: ArgsBuscarSustitutos,
     async ejecutar(args): Promise<ResultadoHerramienta> {
-      const especieId = await d.cimavet.especiePorTexto(args.especie);
+      const especies = await d.cimavet.especies(d.rules);
+      const especieId = especies.resolver(args.especie);
       if (especieId === null) {
         return {
           datos: {
@@ -52,7 +53,10 @@ export function herramientaBuscarSustitutos(d: DepsHerramientas): Herramienta<Ar
       if (args.nregistro) {
         prescrito = await d.cimavet.medicamento(args.nregistro);
       } else if (args.nombre) {
-        const candidatos = await d.cimavet.buscar(args.nombre, { especieId, limite: 5 });
+        const candidatos = await d.cimavet.buscar(args.nombre, {
+          especieIds: especies.equivalentes(especieId),
+          limite: 5,
+        });
         const elegibles =
           candidatos.length > 0 ? candidatos : await d.cimavet.buscar(args.nombre, { limite: 5 });
         if (elegibles.length > 0 && elegibles[0]) {

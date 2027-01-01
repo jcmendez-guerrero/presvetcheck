@@ -41,7 +41,7 @@ import { RegistrosService } from '@mmx/reports';
 import { ctx, enviarFichero, type App } from './comun';
 
 export async function rutasRegistros(app: App, d: AppDeps) {
-  const reg = new RegistrosService(d);
+  const reg = new RegistrosService({ ...d, rules: d.rules.bundle });
   const pend = new PendientesService(d);
   const lectura = requiereRol(...ROLES.lecturaRegistros);
   /** Qué filas tienen un DNI que consultar solo lo necesita administración (specs/023). */

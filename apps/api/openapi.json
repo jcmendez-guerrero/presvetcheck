@@ -510,6 +510,17 @@
                     "extraido": {
                       "type": "object",
                       "properties": {
+                        "especie": {
+                          "type": "object",
+                          "properties": {
+                            "texto": {
+                              "type": "string",
+                              "x-personal": "libre",
+                              "nullable": true
+                            }
+                          },
+                          "additionalProperties": false
+                        },
                         "lineas": {
                           "type": "array",
                           "items": {
@@ -527,6 +538,7 @@
                         }
                       },
                       "required": [
+                        "especie",
                         "lineas"
                       ],
                       "additionalProperties": false,
@@ -679,6 +691,10 @@
                           "additionalProperties": false
                         },
                         "especieProduccion": {
+                          "default": false,
+                          "type": "boolean"
+                        },
+                        "especieProduccionRespondida": {
                           "default": false,
                           "type": "boolean"
                         },
@@ -1030,6 +1046,7 @@
                         "titular",
                         "especie",
                         "especieProduccion",
+                        "especieProduccionRespondida",
                         "cronicoPlanSanitario",
                         "numAnimales",
                         "veterinario",
@@ -4351,6 +4368,10 @@
                     "default": false,
                     "type": "boolean"
                   },
+                  "especieProduccionRespondida": {
+                    "default": false,
+                    "type": "boolean"
+                  },
                   "cronicoPlanSanitario": {
                     "default": false,
                     "type": "boolean"
@@ -4695,6 +4716,7 @@
           "MEDICAMENTO_YA_ENTREGADO",
           "MEDICAMENTO_NO_SELECCIONADO",
           "ESPECIE_NO_SELECCIONADA",
+          "ESPECIE_PRODUCCION_SIN_RESPONDER",
           "FECHA_ORIGINAL_INVALIDA"
         ],
         "x-roles": [
@@ -4755,7 +4777,7 @@
             }
           },
           "422": {
-            "description": "Códigos: `MEDICAMENTOS_SIN_CONFIRMAR`, `RECETA_SIN_MEDICAMENTOS`, `MEDICAMENTO_NO_SELECCIONADO`, `ESPECIE_NO_SELECCIONADA`, `FECHA_ORIGINAL_INVALIDA`",
+            "description": "Códigos: `MEDICAMENTOS_SIN_CONFIRMAR`, `RECETA_SIN_MEDICAMENTOS`, `MEDICAMENTO_NO_SELECCIONADO`, `ESPECIE_NO_SELECCIONADA`, `ESPECIE_PRODUCCION_SIN_RESPONDER`, `FECHA_ORIGINAL_INVALIDA`",
             "content": {
               "application/json": {
                 "schema": {
@@ -4917,6 +4939,10 @@
                     }
                   },
                   "especieProduccion": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "especieProduccionRespondida": {
                     "default": false,
                     "type": "boolean"
                   },
@@ -5523,6 +5549,10 @@
                     }
                   },
                   "especieProduccion": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "especieProduccionRespondida": {
                     "default": false,
                     "type": "boolean"
                   },
@@ -11597,9 +11627,10 @@
                     "type": "string",
                     "minLength": 1
                   },
-                  "especie": {
-                    "type": "string",
-                    "minLength": 1
+                  "especieId": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
                   },
                   "indicacion": {
                     "type": "string"
@@ -11608,7 +11639,7 @@
                 "required": [
                   "prescritoNregistro",
                   "candidatoNregistro",
-                  "especie"
+                  "especieId"
                 ]
               }
             }
@@ -11723,6 +11754,288 @@
                     "evidencias",
                     "reglaVersion",
                     "esBloqueanteDuro"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Validacion"
+          },
+          "401": {
+            "$ref": "#/components/responses/SinIdentificar"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
+          },
+          "default": {
+            "$ref": "#/components/responses/OtroError"
+          }
+        }
+      }
+    },
+    "/api/especies": {
+      "get": {
+        "operationId": "getEspecies",
+        "summary": "Especies de destino de CIMAVet que se pueden elegir (specs/037)",
+        "tags": [
+          "medicamentos"
+        ],
+        "x-roles": [
+          "empleado",
+          "veterinaria_responsable",
+          "admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "Correcto.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "nombre": {
+                        "type": "string"
+                      },
+                      "habitual": {
+                        "type": "boolean"
+                      },
+                      "produccion": {
+                        "type": "boolean",
+                        "nullable": true
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "nombre",
+                      "habitual",
+                      "produccion"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SinIdentificar"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
+          },
+          "default": {
+            "$ref": "#/components/responses/OtroError"
+          }
+        }
+      }
+    },
+    "/api/especies/conciliacion": {
+      "get": {
+        "operationId": "getEspeciesConciliacion",
+        "summary": "Textos de especie de las salidas que CIMAVet no identifica (specs/037)",
+        "tags": [
+          "medicamentos"
+        ],
+        "x-roles": [
+          "veterinaria_responsable"
+        ],
+        "responses": {
+          "200": {
+            "description": "Correcto.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "pendientes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "texto": {
+                            "type": "string",
+                            "x-personal": "libre"
+                          },
+                          "salidas": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "texto",
+                          "salidas"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "asignadas": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "texto": {
+                            "type": "string",
+                            "x-personal": "libre"
+                          },
+                          "especie": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "nombre": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nombre"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "salidas": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "historial": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "especie": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "nombre": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "nombre"
+                                  ],
+                                  "additionalProperties": false,
+                                  "nullable": true
+                                },
+                                "por": {
+                                  "type": "string",
+                                  "x-personal": "profesional"
+                                },
+                                "fecha": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                                }
+                              },
+                              "required": [
+                                "especie",
+                                "por",
+                                "fecha"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "texto",
+                          "especie",
+                          "salidas",
+                          "historial"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "pendientes",
+                    "asignadas"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SinIdentificar"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
+          },
+          "default": {
+            "$ref": "#/components/responses/OtroError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "postEspeciesConciliacion",
+        "summary": "Asigna una especie de CIMAVet a un texto, o retira la asignación (specs/037)",
+        "tags": [
+          "medicamentos"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "texto": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "especieId": {
+                    "type": "integer",
+                    "exclusiveMinimum": true,
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "nullable": true
+                  }
+                },
+                "required": [
+                  "texto",
+                  "especieId"
+                ]
+              }
+            }
+          }
+        },
+        "x-roles": [
+          "veterinaria_responsable"
+        ],
+        "responses": {
+          "201": {
+            "description": "Correcto.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok"
                   ],
                   "additionalProperties": false
                 }
@@ -12324,10 +12637,11 @@
                         ],
                         "nullable": true
                       },
-                      "especie": {
+                      "especieId": {
                         "default": null,
-                        "type": "string",
-                        "maxLength": 100,
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
                         "nullable": true
                       },
                       "propietario": {

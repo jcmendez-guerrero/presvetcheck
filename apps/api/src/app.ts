@@ -23,6 +23,7 @@ import { rutasAdmin } from './rutas/admin';
 import { rutasAsistente } from './rutas/asistente';
 import { rutasConsultaDni } from './rutas/consulta-dni';
 import { rutasContactos } from './rutas/contactos';
+import { rutasEspecies } from './rutas/especies';
 import { rutasMedicamentos } from './rutas/medicamentos';
 import { rutasMovil } from './rutas/movil';
 import { rutasOperativa } from './rutas/operativa';
@@ -144,6 +145,7 @@ export async function buildApp({ deps, auth, logger }: BuildAppOptions): Promise
   await rutasSistema(app, deps);
   await rutasRecetas(app, deps);
   await rutasMedicamentos(app, deps);
+  await rutasEspecies(app, deps);
   await rutasOperativa(app, deps);
   await rutasRegistros(app, deps);
   await rutasConsultaDni(app, deps);

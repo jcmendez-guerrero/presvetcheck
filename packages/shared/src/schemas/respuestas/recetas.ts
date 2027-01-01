@@ -200,8 +200,13 @@ export const RecetaDetalle = z.object({
   extraccion: z
     .object({ ocrTexto: z.string().meta({ personal: 'titular' }).nullable(), modelo: TextoPublico })
     .nullable(),
-  /** Líneas detectadas al leer la imagen, antes de corregir nada (specs/032). */
-  extraido: z.object({ lineas: z.array(z.object({ orden: z.number() })) }).nullable(),
+  /** Especie y líneas detectadas al leer la imagen, antes de corregir nada (specs/037 y specs/032). */
+  extraido: z
+    .object({
+      especie: z.object({ texto: TextoLibre.nullable() }),
+      lineas: z.array(z.object({ orden: z.number() })),
+    })
+    .nullable(),
   dudosos: z.array(TextoPublico),
   confirmacion: RecetaConfirmada.nullable(),
   correcciones: z.array(

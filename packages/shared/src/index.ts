@@ -30,6 +30,7 @@ export * from './schemas/respuestas/pendientes';
 export * from './schemas/respuestas/sustituciones';
 export * from './schemas/analisis';
 export * from './schemas/fraccion';
+export * from './schemas/especies';
 export * from './schemas/informe-anual';
 export * from './ayuda/preguntas-ejemplo';
 export * from './ayuda/secciones';

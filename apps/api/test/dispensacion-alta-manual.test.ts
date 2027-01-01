@@ -427,7 +427,13 @@ describe('Fechas de entrega en Pendientes y en el reporte semanal (decisión T04
       (await api(app, 'dev-veterinaria', 'POST', '/api/dispensaciones', entrega(id, '2026-10-08'))).status,
     ).toBe(201);
     const hojas = await generarReporteSemanal(
-      { db: h.db, cipher: deps.cipher, lotesProximos: null, producto_no_valido: [] },
+      {
+        db: h.db,
+        cipher: deps.cipher,
+        rules: deps.rules.bundle,
+        lotesProximos: null,
+        producto_no_valido: [],
+      },
       { desde: '2026-10-12', hasta: '2026-10-18' },
       '2026-10-19',
     );
