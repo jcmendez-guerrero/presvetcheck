@@ -30,6 +30,7 @@ y referencia obligatorios, limitada a lo que se necesita y con un rastro que se 
 - Q: ¿Qué se hace con el DNI completo que hoy ve cualquier empleado en la ficha de una receta guardada? → A: Se enmascara
   en cuanto la receta se ha dispensado. Antes se puede escribir y corregir; después, solo se ve completo por la vía
   controlada.
+  **Sustituido en parte por `specs/038`: con el registro pendiente se ve completo.**
 
 ### Session 2026-12-20
 
@@ -76,6 +77,7 @@ referencia; comprobar que se ve completo, que vuelve a enmascararse solo y que q
    enmascarado y para verlo otra vez hace falta una consulta nueva.
 7. **Given** una receta ya dispensada con DNI del titular, **When** cualquier persona abre su ficha, **Then** lo ve
    enmascarado; si la receta aún no se ha dispensado, lo ve completo y puede corregirlo.
+   **Sustituido en parte por `specs/038`: con el registro pendiente se ve completo.**
 8. **Given** una receta ya dispensada, **When** alguien completa otros datos del registro y guarda sin tocar el DNI,
    **Then** el DNI original se conserva entero.
 
@@ -178,6 +180,7 @@ ningún DNI.
 - **FR-013**: Desde la primera dispensación de una receta, su ficha MUST enseñar el DNI del titular enmascarado a todos los
   roles, y el DNI completo MUST NOT entregarse a la pantalla. Antes de dispensar se ve completo, para poder comprobarlo y
   corregirlo.
+  **Sustituido en parte por `specs/038`: con el registro pendiente se ve completo.**
 - **FR-013a**: Al completar el registro después de dispensar, MUST poder escribirse el DNI si falta o sustituirse por otro
   entero. Guardar sin tocarlo MUST conservar el DNI original: el valor enmascarado MUST NOT guardarse nunca como DNI.
 
@@ -221,6 +224,7 @@ ningún DNI.
 - **SC-006**: Las exportaciones normales de Registros dan el mismo resultado que antes del cambio.
 - **SC-007**: En ninguna ficha de receta ya dispensada se puede obtener el DNI completo del titular, con ningún rol,
   salvo en la imagen original (ver «Fuera de alcance»).
+  **Sustituido en parte por `specs/038`: con el registro pendiente se ve completo.**
 
 ## Assumptions
 
