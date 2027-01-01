@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { RecetaConfirmadaInput } from '@mmx/shared';
+import { CampoDocumento } from '../componentes/campo-documento';
 import { DatosRegistro } from './revision';
 
 const html = (dni: string | null) =>
@@ -14,7 +15,7 @@ const html = (dni: string | null) =>
       />
     </QueryClientProvider>,
   );
-const OCULTO = 'Oculto porque la receta ya se ha dispensado';
+const OCULTO = 'Oculto porque el registro ya está completado';
 const LETRA = 'revisa la letra';
 const OTRO = 'se guarda como pasaporte u otro documento';
 
@@ -32,3 +33,14 @@ it.each([
     expect(html(dni).includes(OTRO)).toBe(otro);
   },
 );
+
+it('el DNI se ve entero mientras se escribe (specs/038)', () => {
+  const venta = renderToString(
+    <CampoDocumento etiqueta="Documento" tipo="DNI" valor="12345678Z" onChange={() => {}} />,
+  );
+  for (const h of [html('12345678Z'), venta]) {
+    const campo = /<input[^>]*value="12345678Z"[^>]*>/.exec(h)?.[0];
+    expect(campo).toBeDefined();
+    expect(campo).not.toContain('type="password"');
+  }
+});
