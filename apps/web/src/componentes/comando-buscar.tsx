@@ -269,7 +269,7 @@ export function ComandoBuscar({ abierto, alCerrar }: Props) {
         className="w-full max-w-xl overflow-hidden rounded-xl border border-borde bg-superficie shadow-2xl flex flex-col"
       >
         {/* Cabecera del buscador */}
-        <div className="flex items-center gap-3 border-b border-borde px-4 py-3.5">
+        <div className="flex items-center gap-3 border-b border-borde px-4 py-4">
           <Search className="h-5 w-5 text-texto-atenuado shrink-0" aria-hidden="true" />
           <input
             ref={inputRef}
@@ -311,7 +311,7 @@ export function ComandoBuscar({ abierto, alCerrar }: Props) {
                   aria-selected={activo}
                   onClick={() => ejecutarDestino(d)}
                   onMouseEnter={() => setIndiceActivo(idx)}
-                  className={`flex items-center gap-3.5 rounded-xl px-3.5 py-3 transition-colors cursor-pointer text-left ${
+                  className={`flex items-center gap-4 rounded-xl px-4 py-3 transition-colors cursor-pointer text-left ${
                     activo ? 'bg-secundario text-marca' : 'text-texto hover:bg-fondo'
                   }`}
                 >
@@ -340,26 +340,26 @@ export function ComandoBuscar({ abierto, alCerrar }: Props) {
         </div>
 
         {/* Pie con atajos informativos */}
-        <div className="flex items-center justify-between border-t border-borde px-4 py-2.5 text-sm text-texto-atenuado bg-fondo">
+        <div className="flex items-center justify-between border-t border-borde px-4 py-2 text-sm text-texto-atenuado bg-fondo">
           <div className="flex items-center gap-3">
             <span>
-              <kbd className="rounded border border-borde bg-superficie px-1.5 py-0.5 font-mono text-xs shadow-xs">
+              <kbd className="rounded border border-borde bg-superficie px-1 py-0.5 font-mono text-xs shadow-xs">
                 ↑
               </kbd>{' '}
-              <kbd className="rounded border border-borde bg-superficie px-1.5 py-0.5 font-mono text-xs shadow-xs">
+              <kbd className="rounded border border-borde bg-superficie px-1 py-0.5 font-mono text-xs shadow-xs">
                 ↓
               </kbd>{' '}
               Navegar
             </span>
             <span>
-              <kbd className="rounded border border-borde bg-superficie px-1.5 py-0.5 font-mono text-xs shadow-xs">
+              <kbd className="rounded border border-borde bg-superficie px-1 py-0.5 font-mono text-xs shadow-xs">
                 ↵
               </kbd>{' '}
               Seleccionar
             </span>
           </div>
           <span>
-            <kbd className="rounded border border-borde bg-superficie px-1.5 py-0.5 font-mono text-xs shadow-xs">
+            <kbd className="rounded border border-borde bg-superficie px-1 py-0.5 font-mono text-xs shadow-xs">
               esc
             </kbd>{' '}
             Cerrar

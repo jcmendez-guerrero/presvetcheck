@@ -28,6 +28,7 @@ import {
   Campo,
   Cargando,
   Etiqueta,
+  FiltrosPlegables,
   FILA_TABLA,
   Mensaje,
   Tarjeta,
@@ -141,6 +142,7 @@ export function TablaRecepciones() {
   }, [d, pagina, paginas]);
 
   const conFiltros = hayFiltros(f);
+  const filtrosActivos = [f.proveedor, f.estado, ...RANGOS.flat().map((c) => f[c])].filter(Boolean).length;
   const quitarFiltros = () =>
     void navegar({ search: (s: { albaran?: string }) => (s.albaran ? { albaran: s.albaran } : {}) });
   const botonQuitar = (
@@ -159,57 +161,59 @@ export function TablaRecepciones() {
           maxLength={60}
           onChange={(e) => setNumero(e.target.value)}
         />
-        <label className="flex flex-col gap-1 text-sm">
-          <Etiqueta texto="Proveedor" />
-          <select
-            className={CLASE_CONTROL}
-            value={f.proveedor ?? ''}
-            onChange={(e) => filtrar({ proveedor: e.target.value || undefined })}
-          >
-            <option value="">Todos</option>
-            {d?.proveedores.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.nombre}
-              </option>
+        <FiltrosPlegables activos={filtrosActivos}>
+          <label className="flex flex-col gap-1 text-sm">
+            <Etiqueta texto="Proveedor" />
+            <select
+              className={CLASE_CONTROL}
+              value={f.proveedor ?? ''}
+              onChange={(e) => filtrar({ proveedor: e.target.value || undefined })}
+            >
+              <option value="">Todos</option>
+              {d?.proveedores.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.nombre}
+                </option>
+              ))}
+            </select>
+          </label>
+          <fieldset className="grid grid-cols-2 content-start gap-x-3 text-sm lg:row-span-2">
+            <legend className="mb-1">
+              <Etiqueta texto="Estado" />
+            </legend>
+            {(Object.keys(ESTADO_RECEPCION) as EstadoRecepcion[]).map((e) => (
+              <label key={e} className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  value={e}
+                  checked={estados.includes(e)}
+                  onChange={() => alternarEstado(e)}
+                />
+                {ESTADO_RECEPCION[e].texto}
+              </label>
             ))}
-          </select>
-        </label>
-        <fieldset className="grid grid-cols-2 content-start gap-x-3 text-sm lg:row-span-2">
-          <legend className="mb-1">
-            <Etiqueta texto="Estado" />
-          </legend>
-          {(Object.keys(ESTADO_RECEPCION) as EstadoRecepcion[]).map((e) => (
-            <label key={e} className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                value={e}
-                checked={estados.includes(e)}
-                onChange={() => alternarEstado(e)}
+            <span className="col-span-2 text-sm text-texto-atenuado">
+              Sin marcar: todas menos las descartadas
+            </span>
+          </fieldset>
+          {RANGOS.map(([desde, hasta]) => (
+            <div key={desde} className="grid grid-cols-2 gap-2">
+              <Campo
+                etiqueta={`${NOMBRE_RANGO[desde]} desde`}
+                type="date"
+                value={fechas[desde]}
+                onChange={(e) => cambiarFecha(desde, e.target.value)}
               />
-              {ESTADO_RECEPCION[e].texto}
-            </label>
+              <Campo
+                etiqueta={`${NOMBRE_RANGO[desde]} hasta`}
+                type="date"
+                value={fechas[hasta]}
+                error={invalidos.includes(hasta) ? AVISO_RANGO : null}
+                onChange={(e) => cambiarFecha(hasta, e.target.value)}
+              />
+            </div>
           ))}
-          <span className="col-span-2 text-sm text-texto-atenuado">
-            Sin marcar: todas menos las descartadas
-          </span>
-        </fieldset>
-        {RANGOS.map(([desde, hasta]) => (
-          <div key={desde} className="grid grid-cols-2 gap-2">
-            <Campo
-              etiqueta={`${NOMBRE_RANGO[desde]} desde`}
-              type="date"
-              value={fechas[desde]}
-              onChange={(e) => cambiarFecha(desde, e.target.value)}
-            />
-            <Campo
-              etiqueta={`${NOMBRE_RANGO[desde]} hasta`}
-              type="date"
-              value={fechas[hasta]}
-              error={invalidos.includes(hasta) ? AVISO_RANGO : null}
-              onChange={(e) => cambiarFecha(hasta, e.target.value)}
-            />
-          </div>
-        ))}
+        </FiltrosPlegables>
       </form>
       {conFiltros && <div className="mb-3">{botonQuitar}</div>}
 

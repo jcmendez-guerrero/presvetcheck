@@ -568,7 +568,14 @@ describe('Oráculo de Estructura y Navegación del Sidebar', () => {
 
   it('renderiza la barra lateral con roles ARIA, logo, subtítulo institucional y código legal', () => {
     const html = renderToString(
-      <Sidebar abiertoMovil={false} alCerrarMovil={vi.fn()} plegado={false} alCambiarPlegado={vi.fn()} />,
+      <Sidebar
+        abiertoMovil={false}
+        tema="claro"
+        alCambiarTema={vi.fn()}
+        alCerrarMovil={vi.fn()}
+        plegado={false}
+        alCambiarPlegado={vi.fn()}
+      />,
     );
 
     // Landmark accesible
@@ -589,7 +596,14 @@ describe('Oráculo de Estructura y Navegación del Sidebar', () => {
 
   it('plegado muestra el isotipo y conserva rótulos y textos para el lector de pantalla', () => {
     const html = renderToString(
-      <Sidebar abiertoMovil={false} alCerrarMovil={vi.fn()} plegado={true} alCambiarPlegado={vi.fn()} />,
+      <Sidebar
+        abiertoMovil={false}
+        tema="claro"
+        alCambiarTema={vi.fn()}
+        alCerrarMovil={vi.fn()}
+        plegado={true}
+        alCambiarPlegado={vi.fn()}
+      />,
     );
     expect(html).toContain('/favicon.png');
     expect(html).not.toContain('logo-horizontal.png');
@@ -600,7 +614,14 @@ describe('Oráculo de Estructura y Navegación del Sidebar', () => {
 
   it('renderiza el cajón modal responsive cuando abiertoMovil = true con semántica dialog y trampa de foco', () => {
     const html = renderToString(
-      <Sidebar abiertoMovil={true} alCerrarMovil={vi.fn()} plegado={false} alCambiarPlegado={vi.fn()} />,
+      <Sidebar
+        abiertoMovil={true}
+        tema="claro"
+        alCambiarTema={vi.fn()}
+        alCerrarMovil={vi.fn()}
+        plegado={false}
+        alCambiarPlegado={vi.fn()}
+      />,
     );
 
     expect(html).toContain('role="dialog"');

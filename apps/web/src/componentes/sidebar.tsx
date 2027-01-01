@@ -23,6 +23,7 @@ import {
 import { useFocusTrap } from '../lib/a11y';
 import { pantallaActiva } from '../lib/analisis';
 import { USUARIOS_DEV, useAuth } from '../lib/auth';
+import { SelectorTema, type PropsTema } from './topbar';
 
 export type ItemNavegacion =
   | {
@@ -274,14 +275,64 @@ function useEtiquetas(plegado: boolean) {
   return nav;
 }
 
-interface PropsSidebar {
+/** Pantallas de la barra del teléfono, por orden de uso: se enseñan las cinco primeras que permite el rol. */
+const BARRA = [
+  ['inicio', 'Inicio'],
+  ['nueva-receta', 'Receta'],
+  ['venta-mostrador', 'Venta'],
+  ['recepciones', 'Recepción'],
+  ['pendientes', 'Pendientes'],
+  ['registros', 'Registros'],
+  ['retiradas', 'Retiradas'],
+  ['trazabilidad', 'Lotes'],
+  ['admin', 'Ajustes'],
+] as const;
+
+/** Barra de navegación al pie, al alcance del pulgar. Solo en el teléfono en vertical; el resto está en el menú. */
+export function BarraMovil() {
+  const { tiene } = useAuth();
+  const todas = SECCIONES_NAVEGACION.flatMap((s) => s.items);
+  const visibles = BARRA.flatMap(([id, corto]) => {
+    const item = todas.find((i) => i.id === id);
+    return item && (!item.roles || tiene(...item.roles)) ? [{ ...item, corto }] : [];
+  }).slice(0, 5);
+  return (
+    <nav
+      aria-label="Accesos principales"
+      className="fixed inset-x-0 bottom-0 z-30 hidden h-(--altura-barra) border-t border-borde bg-menu pb-[env(safe-area-inset-bottom)] telefono:flex print:hidden"
+    >
+      {visibles.map(({ id, a, corto, busqueda, exacto, icono: Icono }) => (
+        <Link
+          key={id}
+          to={a}
+          {...(busqueda ? { search: busqueda } : {})}
+          activeOptions={{ exact: exacto ?? false }}
+          activeProps={{ 'aria-current': 'page', className: 'active' }}
+          className="flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium text-texto-atenuado [&.active]:font-bold [&.active]:text-marca [&.active]:shadow-[inset_0_3px_0_var(--color-marca)]"
+        >
+          <Icono aria-hidden className="h-5 w-5" />
+          {corto}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+interface PropsSidebar extends PropsTema {
   abiertoMovil: boolean;
   alCerrarMovil: () => void;
   plegado: boolean;
   alCambiarPlegado: (plegado: boolean) => void;
 }
 
-export function Sidebar({ abiertoMovil, alCerrarMovil, plegado, alCambiarPlegado }: PropsSidebar) {
+export function Sidebar({
+  abiertoMovil,
+  alCerrarMovil,
+  plegado,
+  alCambiarPlegado,
+  tema,
+  alCambiarTema,
+}: PropsSidebar) {
   const { config, usuario, cambiarUsuarioDev } = useAuth();
   const navigate = useNavigate();
   const cajonRef = useRef<HTMLDivElement>(null);
@@ -417,6 +468,11 @@ export function Sidebar({ abiertoMovil, alCerrarMovil, plegado, alCambiarPlegado
               <ListaNavegacion alElegir={alCerrarMovil} Rotulo="h3" />
             </nav>
 
+            <div className="mt-6 flex shrink-0 items-center justify-between border-t border-borde pt-4 sm:hidden">
+              <span className="text-sm font-medium text-texto-atenuado">Tema</span>
+              <SelectorTema tema={tema} alCambiarTema={alCambiarTema} />
+            </div>
+
             {/* Selector de desarrollo en móvil */}
             {config?.authMode === 'dev' && (
               <label className="mt-6 flex shrink-0 flex-col gap-2 border-t border-borde pt-4">
@@ -424,7 +480,7 @@ export function Sidebar({ abiertoMovil, alCerrarMovil, plegado, alCambiarPlegado
                   Usuario de prueba
                 </span>
                 <select
-                  className="min-h-11 rounded-lg border border-borde-campo bg-superficie px-3 text-sm font-semibold text-texto"
+                  className="min-h-11 rounded-lg border border-borde-campo bg-superficie px-3 font-semibold text-texto"
                   value={usuario?.id ?? ''}
                   onChange={(e) => cambiarUsuarioDev(e.target.value)}
                 >

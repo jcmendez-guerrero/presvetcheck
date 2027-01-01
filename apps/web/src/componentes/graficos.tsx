@@ -82,12 +82,12 @@ export function TablaBarras({
   };
   const fila = (f: FilaBarras, filtra: boolean, conBarra = true) => (
     <tr key={f.clave} className="border-t border-borde align-top">
-      <th scope="row" className="py-1.5 pr-1 text-left font-normal sm:pr-3">
+      <th scope="row" className="py-2 pr-1 text-left font-normal sm:pr-3">
         {nombre(f, filtra)}
         {!barraPorCifra && conBarra && <Barra parte={f.valores[0]! / maximo} />}
       </th>
       {f.textos.map((t, i) => (
-        <td key={columnas[i + 1]} className="py-2.5 pl-1 text-right tabular-nums sm:pl-2">
+        <td key={columnas[i + 1]} className="py-2 pl-1 text-right tabular-nums sm:pl-2">
           {t}
           {barraPorCifra && conBarra && <Barra parte={f.valores[i]! / maximo} />}
         </td>
@@ -320,11 +320,11 @@ export function Evolucion({
             <tbody>
               {puntos.map((p) => (
                 <tr key={p.tramo} className="border-t border-borde">
-                  <th scope="row" className="py-1.5 text-left font-normal">
+                  <th scope="row" className="py-2 text-left font-normal">
                     {textoTramo(p.tramo, granularidad)}
                   </th>
                   {p.valores.map((v, k) => (
-                    <td key={series[k]} className="py-1.5 pl-2 text-right tabular-nums">
+                    <td key={series[k]} className="py-2 pl-2 text-right tabular-nums">
                       {numero(v)}
                     </td>
                   ))}

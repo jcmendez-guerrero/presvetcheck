@@ -549,7 +549,7 @@ export function ModalSustitucionManual({
           Razón / Justificación de la sustitución <span className="text-noconforme">*</span>
         </span>
         <textarea
-          className="min-h-20 rounded-lg border p-2.5 text-sm"
+          className="min-h-20 rounded-lg border p-2 text-sm"
           placeholder="Ej.: Sin existencias del prescrito; sustituido por equivalente con acuerdo del cliente..."
           value={motivo}
           onChange={(e) => setMotivo(e.target.value)}
@@ -634,14 +634,14 @@ export function BuscadorSustitutoLinea({
         <button
           type="button"
           onClick={() => setAbierto(true)}
-          className="flex cursor-pointer items-center gap-1.5 text-sm font-semibold text-marca hover:underline"
+          className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-marca hover:underline"
           data-testid={`btn-buscar-sustituto-${linea.orden}`}
         >
           <Search aria-hidden className="h-4 w-4" />
           Buscar sustituto en vademécum o almacén
         </button>
       ) : (
-        <div className="rounded-xl border border-marca/30 bg-superficie p-3.5 space-y-3 text-texto">
+        <div className="rounded-xl border border-marca/30 bg-superficie p-4 space-y-3 text-texto">
           <div className="flex items-center justify-between">
             <h4 className="font-semibold text-sm text-marca">
               Comparador y selección de sustituto (Línea {linea.orden})

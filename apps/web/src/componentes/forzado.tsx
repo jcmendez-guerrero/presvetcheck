@@ -68,7 +68,7 @@ export function ModalForzado({
       <label className="flex flex-col gap-1">
         <span className="font-medium">Motivo (mínimo 15 caracteres)</span>
         <textarea
-          className="min-h-24 rounded-lg border p-2.5"
+          className="min-h-24 rounded-lg border p-2"
           value={motivo}
           onChange={(e) => setMotivo(e.target.value)}
         />

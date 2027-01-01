@@ -20,7 +20,7 @@ export function ElegirPresentacion({
   return (
     // Plegado: el lote y el campo de escaneo deben verse sin desplazarse (specs/023).
     <details className="rounded-xl border border-borde bg-superficie text-texto">
-      <summary className="min-h-11 cursor-pointer px-3 py-2.5" data-testid="abrir-presentaciones">
+      <summary className="min-h-11 cursor-pointer px-3 py-2" data-testid="abrir-presentaciones">
         <span className="font-semibold text-marca">Entregar otro tamaño</span> · Elegido:{' '}
         {actual && textoContenido(actual)}
         {actual === opciones[0] && ' (el recetado)'}

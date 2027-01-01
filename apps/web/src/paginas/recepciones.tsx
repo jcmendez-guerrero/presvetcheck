@@ -1864,7 +1864,7 @@ function VisorDocumento({ documento }: { documento: { url: string; pdf: boolean;
   const cambiar = (d: number) => setZoom((z) => Math.min(300, Math.max(50, z + d)));
   return (
     <div
-      className="flex flex-col gap-2 rounded-xl bg-superficie p-3.5 shadow-xs border border-borde text-texto lg:sticky lg:top-[calc(var(--altura-cabecera)+16px)]"
+      className="flex flex-col gap-2 rounded-xl bg-superficie p-4 shadow-xs border border-borde text-texto lg:sticky lg:top-[calc(var(--altura-cabecera)+16px)]"
       data-testid="visor-albaran"
     >
       <div className="flex items-center gap-2">

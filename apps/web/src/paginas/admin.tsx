@@ -55,11 +55,12 @@ export function Admin() {
   const [p, setP] = useState<(typeof PESTANAS)[number]>('Probar lector');
   return (
     <Pagina titulo="Administración">
-      <div className="flex flex-wrap gap-2" role="tablist">
+      <div className="-m-1 flex gap-2 overflow-x-auto p-1 sm:flex-wrap" role="tablist">
         {PESTANAS.map((x) => (
           <Boton
             key={x}
             role="tab"
+            className="shrink-0"
             aria-selected={p === x}
             variante={p === x ? 'secundario' : 'contorno'}
             onClick={() => setP(x)}

@@ -72,16 +72,16 @@ export function Inicio() {
       acciones={
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           {usuario && (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-borde bg-superficie px-3 py-1 text-xs font-semibold text-texto shadow-xs">
+            <span className="inline-flex items-center gap-2 rounded-full border border-borde bg-superficie px-3 py-1 text-xs font-semibold text-texto shadow-xs">
               <span className="h-2 w-2 rounded-full bg-marca" aria-hidden />
               {etiquetaRol}
             </span>
           )}
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-dispensar/20 bg-dispensar-bg px-3 py-1 text-xs font-semibold text-dispensar">
+          <span className="inline-flex items-center gap-2 rounded-full border border-dispensar/20 bg-dispensar-bg px-3 py-1 text-xs font-semibold text-dispensar">
             <span className="h-2 w-2 rounded-full bg-dispensar" aria-hidden />
             Mostrador activo
           </span>
-          <span className="inline-flex items-center gap-1.5 text-sm font-medium text-texto-atenuado">
+          <span className="inline-flex items-center gap-2 text-sm font-medium text-texto-atenuado">
             <Calendar className="h-3.5 w-3.5 text-marca shrink-0" aria-hidden />
             <time dateTime={new Date().toISOString().slice(0, 10)}>{fechaMadrid}</time>
           </span>
@@ -109,7 +109,7 @@ export function Inicio() {
           </div>
           <Link
             to="/pendientes"
-            className="inline-flex items-center gap-1.5 boton rounded-lg border border-pedir bg-superficie px-3.5 text-sm font-semibold text-pedir hover:underline"
+            className="inline-flex items-center gap-2 boton rounded-lg border border-pedir bg-superficie px-4 text-sm font-semibold text-pedir hover:underline"
           >
             <span>Gestionar entregas</span>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden />
@@ -135,7 +135,7 @@ export function Inicio() {
           </div>
           <Link
             to="/pendientes"
-            className="inline-flex items-center gap-1.5 boton rounded-lg border border-sustituir bg-superficie px-3.5 text-sm font-semibold text-sustituir hover:underline"
+            className="inline-flex items-center gap-2 boton rounded-lg border border-sustituir bg-superficie px-4 text-sm font-semibold text-sustituir hover:underline"
           >
             <span>Completar registro</span>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden />
@@ -146,11 +146,63 @@ export function Inicio() {
       {q.data && q.data.pedidosRecibidosPendientesEntrega === 0 && q.data.registrosPendientes === 0 && (
         <div
           role="status"
-          className="flex items-center gap-2.5 rounded-xl border border-borde bg-superficie px-4 py-2.5 text-sm font-medium text-texto-atenuado shadow-xs"
+          className="flex items-center gap-2 rounded-xl border border-borde bg-superficie px-4 py-2 text-sm font-medium text-texto-atenuado shadow-xs"
         >
           <CheckCircle2 className="h-4 w-4 text-dispensar shrink-0" aria-hidden />
           <span>Sin alertas prioritarias de mostrador · Todos los registros y entregas al día</span>
         </div>
+      )}
+
+      {/* ── Accesos del puesto (Feature 12): «Receta» es la acción principal de la pantalla ── */}
+      {opera && (
+        <section aria-labelledby="acciones-mostrador-titulo">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 id="acciones-mostrador-titulo" className="text-xl font-bold text-marca">
+              Operaciones de mostrador
+            </h2>
+            <span className="text-sm text-texto-atenuado max-sm:hidden">Accesos rápidos del puesto</span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+            {/* data-testid obligatorio: "boton-receta" */}
+            <Link
+              to="/recetas/nueva"
+              data-testid="boton-receta"
+              className={`col-span-2 sm:col-span-1 ${ACCESO} ${ACCESO_PRINCIPAL}`}
+            >
+              <Acceso
+                icono={FileText}
+                verbo="Iniciar"
+                titulo="Receta"
+                detalle="Dispensación con receta oficial"
+              />
+            </Link>
+            <Link to="/venta" search={{ canal: 'presencial' }} className={`${ACCESO} ${ACCESO_SECUNDARIO}`}>
+              <Acceso
+                icono={ShoppingBag}
+                verbo="Venta"
+                titulo="Venta sin receta"
+                detalle="Mostrador presencial y zoosanitarios"
+              />
+            </Link>
+            <Link to="/venta" search={{ canal: 'online' }} className={`${ACCESO} ${ACCESO_SECUNDARIO}`}>
+              <Acceso
+                icono={Globe}
+                verbo="Entrega"
+                titulo="Pedido online"
+                detalle="Entrega de pedidos web y click & collect"
+              />
+            </Link>
+            <Link to="/recepciones" className={`col-span-2 sm:col-span-1 ${ACCESO} ${ACCESO_SECUNDARIO}`}>
+              <Acceso
+                icono={PackageOpen}
+                verbo="Albaranes"
+                titulo="Recepción"
+                detalle="Entrada de albaranes y verificación FEFO"
+              />
+            </Link>
+          </div>
+        </section>
       )}
 
       {/* Alta manual de recetas dispensadas fuera de la app (specs/011): solo la veterinaria responsable. */}
@@ -158,7 +210,7 @@ export function Inicio() {
         <Link
           to="/recetas/manual/nueva"
           data-testid="boton-alta-manual"
-          className="flex min-h-11 flex-wrap items-center justify-between gap-3 rounded-lg border border-borde bg-superficie p-4 text-sm shadow-xs hover:border-marca/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dorado"
+          className="flex min-h-11 items-center justify-between gap-3 rounded-xl border border-borde bg-superficie p-4 text-sm shadow-xs hover:border-marca/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dorado"
         >
           <span className="flex items-center gap-3">
             <FileText className="h-5 w-5 shrink-0 text-marca" aria-hidden />
@@ -169,7 +221,7 @@ export function Inicio() {
               </span>
             </span>
           </span>
-          <ArrowRight className="h-4 w-4 text-marca" aria-hidden />
+          <ArrowRight className="h-4 w-4 shrink-0 text-marca" aria-hidden />
         </Link>
       )}
 
@@ -177,13 +229,13 @@ export function Inicio() {
       {q.data && (
         <section aria-labelledby="estado-operativo-titulo">
           <div className="mb-3 flex items-center justify-between">
-            <h2 id="estado-operativo-titulo" className="text-lg font-bold text-marca">
+            <h2 id="estado-operativo-titulo" className="text-xl font-bold text-marca">
               Estado operativo
             </h2>
-            <span className="text-sm text-texto-atenuado">Monitoreo en tiempo real</span>
+            <span className="text-sm text-texto-atenuado max-sm:hidden">Monitoreo en tiempo real</span>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <TarjetaMetrica
               n={q.data.sustitucionesPendientes}
               titulo="Sustituciones pendientes"
@@ -212,54 +264,6 @@ export function Inicio() {
         </section>
       )}
 
-      {/* ── Accesos del puesto (Feature 12): «Receta» es la acción principal de la pantalla ── */}
-      {opera && (
-        <section aria-labelledby="acciones-mostrador-titulo">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 id="acciones-mostrador-titulo" className="text-lg font-bold text-marca">
-              Operaciones de mostrador
-            </h2>
-            <span className="text-sm text-texto-atenuado">Accesos rápidos del puesto</span>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {/* data-testid obligatorio: "boton-receta" */}
-            <Link to="/recetas/nueva" data-testid="boton-receta" className={`${ACCESO} ${ACCESO_PRINCIPAL}`}>
-              <Acceso
-                icono={FileText}
-                verbo="Iniciar"
-                titulo="Receta"
-                detalle="Dispensación con receta oficial"
-              />
-            </Link>
-            <Link to="/venta" search={{ canal: 'presencial' }} className={`${ACCESO} ${ACCESO_SECUNDARIO}`}>
-              <Acceso
-                icono={ShoppingBag}
-                verbo="Venta"
-                titulo="Venta sin receta"
-                detalle="Mostrador presencial y zoosanitarios"
-              />
-            </Link>
-            <Link to="/venta" search={{ canal: 'online' }} className={`${ACCESO} ${ACCESO_SECUNDARIO}`}>
-              <Acceso
-                icono={Globe}
-                verbo="Entrega"
-                titulo="Pedido online"
-                detalle="Entrega de pedidos web y click & collect"
-              />
-            </Link>
-            <Link to="/recepciones" className={`${ACCESO} ${ACCESO_SECUNDARIO}`}>
-              <Acceso
-                icono={PackageOpen}
-                verbo="Albaranes"
-                titulo="Recepción"
-                detalle="Entrada de albaranes y verificación FEFO"
-              />
-            </Link>
-          </div>
-        </section>
-      )}
-
       {/* ── Paneles de Productividad y Normativa (Feature 14) ── */}
       <section aria-labelledby="paneles-productividad-titulo" className="mt-2">
         <h2 id="paneles-productividad-titulo" className="sr-only">
@@ -282,12 +286,12 @@ export function Inicio() {
                     </p>
                   </div>
                 </div>
-                <span className="inline-flex items-center rounded-md bg-marca/10 px-2.5 py-1 text-xs font-semibold text-marca border border-marca/20 shrink-0">
+                <span className="inline-flex items-center rounded-md bg-marca/10 px-2 py-1 text-xs font-semibold text-marca border border-marca/20 shrink-0">
                   RD 1157/2021
                 </span>
               </div>
 
-              <div className="mt-4 space-y-2 text-sm text-texto leading-relaxed">
+              <div className="mt-4 space-y-2 text-sm text-texto leading-relaxed max-sm:hidden">
                 <p className="flex items-start gap-2">
                   <span className="mt-1 h-1.5 w-1.5 rounded-full bg-marca shrink-0" aria-hidden />
                   <span>
@@ -329,12 +333,12 @@ export function Inicio() {
                     </p>
                   </div>
                 </div>
-                <span className="inline-flex items-center rounded-md bg-marca/10 px-2.5 py-1 text-xs font-semibold text-marca border border-marca/20 shrink-0">
+                <span className="inline-flex items-center rounded-md bg-marca/10 px-2 py-1 text-xs font-semibold text-marca border border-marca/20 shrink-0">
                   AEMPS
                 </span>
               </div>
 
-              <div className="mt-4 space-y-2 text-sm text-texto leading-relaxed">
+              <div className="mt-4 space-y-2 text-sm text-texto leading-relaxed max-sm:hidden">
                 <p className="flex items-start gap-2">
                   <span className="mt-1 h-1.5 w-1.5 rounded-full bg-marca shrink-0" aria-hidden />
                   <span>
@@ -367,7 +371,7 @@ export function Inicio() {
 }
 
 const ACCESO =
-  'group flex flex-col justify-between rounded-xl border p-5 shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dorado';
+  'group flex flex-col justify-between rounded-xl border p-4 shadow-xs sm:p-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dorado';
 const ACCESO_PRINCIPAL = 'border-transparent bg-accion text-sobre-accion hover:bg-accion-hover';
 const ACCESO_SECUNDARIO = 'border-borde bg-superficie text-marca hover:border-marca/40';
 
@@ -392,7 +396,7 @@ function Acceso({
       </span>
       <span className="mt-4 block">
         <h3 className="text-lg font-bold text-inherit">{titulo}</h3>
-        <span className="mt-1 block text-sm">{detalle}</span>
+        <span className="mt-1 block text-sm max-sm:hidden">{detalle}</span>
       </span>
     </>
   );
@@ -411,18 +415,18 @@ function TarjetaMetrica({ n, titulo, subtitulo, enlace }: TarjetaMetricaProps) {
   return (
     <Link
       to={enlace}
-      className="group relative flex flex-col justify-between rounded-xl bg-superficie p-5 border border-borde shadow-xs hover:border-marca/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dorado"
+      className="group relative flex flex-col justify-between rounded-xl bg-superficie p-4 sm:p-5 border border-borde shadow-xs hover:border-marca/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dorado"
     >
       <div>
-        <div className="flex items-start justify-between gap-2">
+        <div className="flex flex-wrap items-start justify-between gap-2">
           <p className="font-titulo text-4xl font-bold text-marca">{n}</p>
           {alDia ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-dispensar-bg px-2.5 py-1 text-xs font-semibold text-dispensar border border-dispensar/20 shrink-0">
+            <span className="inline-flex items-center gap-2 rounded-full bg-dispensar-bg px-2 py-1 text-xs font-semibold text-dispensar border border-dispensar/20 shrink-0">
               <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
               <span>Al día</span>
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-pedir-bg px-2.5 py-1 text-xs font-semibold text-pedir border border-pedir/20 shrink-0">
+            <span className="inline-flex items-center gap-2 rounded-full bg-pedir-bg px-2 py-1 text-xs font-semibold text-pedir border border-pedir/20 shrink-0">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-pedir" aria-hidden />
               <span>
                 {n} {n === 1 ? 'pendiente' : 'pendientes'}
@@ -432,10 +436,10 @@ function TarjetaMetrica({ n, titulo, subtitulo, enlace }: TarjetaMetricaProps) {
         </div>
 
         <h3 className="mt-2 text-sm font-bold text-texto">{titulo}</h3>
-        <p className="mt-0.5 text-sm text-texto-atenuado">{subtitulo}</p>
+        <p className="mt-1 text-sm text-texto-atenuado max-sm:hidden">{subtitulo}</p>
       </div>
 
-      <div className="mt-4 flex items-center justify-between border-t border-borde pt-2.5">
+      <div className="mt-4 flex items-center justify-between border-t border-borde pt-2 max-sm:hidden">
         <span className="text-sm font-medium text-texto-atenuado">Bandeja de pendientes</span>
         <span className="text-sm font-semibold text-marca flex items-center gap-0.5 ">
           Revisar <ChevronRight className="h-3.5 w-3.5" aria-hidden />

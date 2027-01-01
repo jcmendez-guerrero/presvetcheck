@@ -7,10 +7,46 @@ import { ComandoBuscar } from './comando-buscar';
 
 export type ModoTema = 'claro' | 'oscuro' | 'sistema';
 
-interface PropsTopbar {
-  alAbrirMenuMovil: () => void;
+const TEMAS = [
+  { id: 'claro', titulo: 'Modo claro', nombre: 'Tema claro', icono: Sun },
+  { id: 'oscuro', titulo: 'Modo oscuro', nombre: 'Tema oscuro', icono: Moon },
+  { id: 'sistema', titulo: 'Tema del sistema', nombre: 'Tema automático del sistema', icono: Laptop },
+] as const;
+
+export interface PropsTema {
   tema: ModoTema;
   alCambiarTema: (tema: ModoTema) => void;
+}
+
+export function SelectorTema({ tema, alCambiarTema }: PropsTema) {
+  return (
+    <div
+      className="inline-flex items-center rounded-lg bg-fondo"
+      role="radiogroup"
+      aria-label="Preferencia de tema visual"
+    >
+      {TEMAS.map(({ id, titulo, nombre, icono: Icono }) => (
+        <button
+          key={id}
+          type="button"
+          title={titulo}
+          aria-label={nombre}
+          aria-checked={tema === id}
+          role="radio"
+          onClick={() => alCambiarTema(id)}
+          className={`inline-flex h-11 w-11 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+            tema === id ? 'bg-secundario text-marca' : 'text-texto-atenuado hover:text-texto'
+          }`}
+        >
+          <Icono aria-hidden className="h-4 w-4" />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+interface PropsTopbar extends PropsTema {
+  alAbrirMenuMovil: () => void;
 }
 
 export function Topbar({ alAbrirMenuMovil, tema, alCambiarTema }: PropsTopbar) {
@@ -59,7 +95,7 @@ export function Topbar({ alAbrirMenuMovil, tema, alCambiarTema }: PropsTopbar) {
           {/* Identidad móvil compacta (< 1024px) */}
           <div className="flex lg:hidden items-center gap-2">
             <img src="/favicon.png" alt="Mascotix" className="h-6 w-6" />
-            <span className="font-titulo text-sm font-bold text-marca hidden xs:inline">Mascotix</span>
+            <span className="font-titulo text-sm font-bold text-marca">Mascotix</span>
           </div>
         </div>
 
@@ -76,59 +112,26 @@ export function Topbar({ alAbrirMenuMovil, tema, alCambiarTema }: PropsTopbar) {
               <Search className="h-4 w-4 shrink-0 text-texto-atenuado" aria-hidden="true" />
               <span className="truncate">Ir a una pantalla…</span>
             </span>
-            <kbd className="inline-flex items-center gap-0.5 rounded border border-borde bg-superficie px-1.5 py-0.5 font-mono text-xs text-texto-atenuado shadow-xs shrink-0">
+            <kbd className="inline-flex items-center gap-0.5 rounded border border-borde bg-superficie px-1 py-0.5 font-mono text-xs text-texto-atenuado shadow-xs shrink-0">
               ⌘K
             </kbd>
           </button>
         </div>
 
         {/* Zona Derecha: Selector de tema, Móvil, Usuario/Sesión y Salir */}
-        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 ml-auto">
-          {/* Selector de tema de 3 posiciones */}
-          <div
-            className="inline-flex items-center rounded-lg bg-fondo"
-            role="radiogroup"
-            aria-label="Preferencia de tema visual"
+        <div className="flex items-center gap-2 sm:gap-2 shrink-0 ml-auto">
+          <button
+            type="button"
+            onClick={() => setComandoAbierto(true)}
+            aria-label="Buscar o saltar a pantalla"
+            className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg text-texto hover:bg-fondo md:hidden"
           >
-            <button
-              type="button"
-              title="Modo claro"
-              aria-label="Tema claro"
-              aria-checked={tema === 'claro'}
-              role="radio"
-              onClick={() => alCambiarTema('claro')}
-              className={`inline-flex h-11 w-11 items-center justify-center rounded-lg transition-colors cursor-pointer ${
-                tema === 'claro' ? 'bg-secundario text-marca' : 'text-texto-atenuado hover:text-texto'
-              }`}
-            >
-              <Sun className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              title="Modo oscuro"
-              aria-label="Tema oscuro"
-              aria-checked={tema === 'oscuro'}
-              role="radio"
-              onClick={() => alCambiarTema('oscuro')}
-              className={`inline-flex h-11 w-11 items-center justify-center rounded-lg transition-colors cursor-pointer ${
-                tema === 'oscuro' ? 'bg-secundario text-marca' : 'text-texto-atenuado hover:text-texto'
-              }`}
-            >
-              <Moon className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              title="Tema del sistema"
-              aria-label="Tema automático del sistema"
-              aria-checked={tema === 'sistema'}
-              role="radio"
-              onClick={() => alCambiarTema('sistema')}
-              className={`inline-flex h-11 w-11 items-center justify-center rounded-lg transition-colors cursor-pointer ${
-                tema === 'sistema' ? 'bg-secundario text-marca' : 'text-texto-atenuado hover:text-texto'
-              }`}
-            >
-              <Laptop className="h-4 w-4" />
-            </button>
+            <Search aria-hidden className="h-5 w-5" />
+          </button>
+
+          {/* En el teléfono, el tema se elige en el menú */}
+          <div className="hidden sm:block">
+            <SelectorTema tema={tema} alCambiarTema={alCambiarTema} />
           </div>
 
           {/* Botón de emparejamiento con móvil */}
@@ -147,7 +150,7 @@ export function Topbar({ alAbrirMenuMovil, tema, alCambiarTema }: PropsTopbar) {
               <select
                 id="usuario-dev"
                 data-testid="usuario-dev"
-                className="h-11 rounded-lg border border-borde-campo bg-superficie px-2.5 text-sm font-semibold text-texto cursor-pointer"
+                className="h-11 rounded-lg border border-borde-campo bg-superficie px-2 text-sm font-semibold text-texto cursor-pointer"
                 value={usuario?.id ?? ''}
                 onChange={(e) => cambiarUsuarioDev(e.target.value)}
               >
@@ -172,7 +175,7 @@ export function Topbar({ alAbrirMenuMovil, tema, alCambiarTema }: PropsTopbar) {
             </div>
           ) : (
             usuario && (
-              <div className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-fondo border border-borde">
+              <div className="hidden sm:flex items-center gap-2 px-2 py-1 rounded-lg bg-fondo border border-borde">
                 <span className="text-sm font-semibold text-texto">{usuario.nombre}</span>
                 {usuario.roles && usuario.roles.length > 0 && (
                   <span className="text-xs font-bold uppercase tracking-wider text-texto-atenuado">
@@ -193,7 +196,7 @@ export function Topbar({ alAbrirMenuMovil, tema, alCambiarTema }: PropsTopbar) {
             <button
               type="button"
               onClick={() => void salir()}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-semibold text-texto hover:bg-fondo cursor-pointer transition-colors"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 py-2 text-sm font-semibold text-texto hover:bg-fondo cursor-pointer transition-colors"
               title="Cerrar la sesión en este equipo"
             >
               <LogOut aria-hidden="true" className="h-4 w-4" />

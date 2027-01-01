@@ -30,7 +30,7 @@ export function EstadoDecision({ decision, grande }: { decision: string; grande?
   return (
     <span
       data-decision={decision}
-      className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 font-bold shadow-xs ring-1 ring-borde ${d.clase} ${
+      className={`inline-flex items-center gap-2 rounded-full px-4 py-2 font-bold shadow-xs ring-1 ring-borde ${d.clase} ${
         grande ? 'text-lg px-4 py-2' : 'text-sm'
       }`}
     >
@@ -112,7 +112,7 @@ export function ListaMotivos({ motivos }: { motivos: Motivo[] }) {
     (a, b) => (a.severidad === 'AVISO' ? 1 : 0) - (b.severidad === 'AVISO' ? 1 : 0),
   );
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col gap-2">
       {orden.map((m, i) => (
         <TarjetaDefecto key={`${m.code}-${i}`} m={m} />
       ))}
