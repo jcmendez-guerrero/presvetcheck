@@ -10,6 +10,7 @@ import {
   receta,
   recepcion,
   recepcionLinea,
+  lineaVigente,
   sustitucion,
   type ColumnCipher,
   type Db,
@@ -373,6 +374,7 @@ export async function generarReporteSemanal(
         and(
           eq(recepcionLinea.cn, e.cn ?? ''),
           eq(recepcionLinea.actualizarPrecio, true),
+          lineaVigente,
           sql`${fechaEntradaRecepcion} < ${periodo.desde}`,
           sql`${recepcionLinea.precioCoste} is not null`,
         ),

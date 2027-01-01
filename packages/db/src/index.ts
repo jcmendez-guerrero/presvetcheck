@@ -4,6 +4,7 @@ export * from './audit';
 export * as schema from './schema';
 export * from './schema';
 export { seed, importarMaestras, DICCIONARIOS } from './seed';
+export * from './recepciones';
 export * from './retiradas';
 export * from './especies';
 export { uuidv7 } from './schema/common';
