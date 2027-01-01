@@ -8,6 +8,8 @@ import {
   outbox,
   recepcion,
   recepcionLinea,
+  LINEA_ANULADA,
+  lineaVigente,
   retiradaAnulacion,
   retiradaLinea,
   sinContactos,
@@ -214,8 +216,10 @@ export class OutboxService {
     const lineas = await tx
       .select()
       .from(recepcionLinea)
-      .where(eq(recepcionLinea.recepcionId, recepcionId))
-      .orderBy(asc(recepcionLinea.numero));
+      .where(and(eq(recepcionLinea.recepcionId, recepcionId), lineaVigente))
+      .orderBy(asc(recepcionLinea.numero))
+      // Una anulación simultánea espera o ya no aparece: nunca se encola una línea anulada.
+      .for('update');
     if (this.cfg.modo === 'off') {
       await tx
         .update(recepcion)
@@ -433,7 +437,8 @@ export class OutboxService {
               ),
             ),
           ),
-        );
+        )
+        .for('update');
       let enlazadas = 0;
       for (const l of lineas) {
         const [rec] = await tx
@@ -944,7 +949,11 @@ export class OutboxService {
       .set({ estado: estadoLinea })
       .where(eq(recepcionLinea.id, lineaId))
       .returning({ recepcionId: recepcionLinea.recepcionId });
-    if (!l) return;
+    if (l) await this.recalcularRecepcion(tx, l.recepcionId);
+  }
+
+  /** Estado de la recepción según el de sus líneas, tras un envío o al anular una línea pendiente de alta. */
+  async recalcularRecepcion(tx: DbOrTx, recepcionId: string) {
     const lineas = await tx
       .select({
         estado: recepcionLinea.estado,
@@ -953,18 +962,20 @@ export class OutboxService {
       })
       .from(recepcionLinea)
       .innerJoin(recepcion, eq(recepcion.id, recepcionLinea.recepcionId))
-      .where(eq(recepcionLinea.recepcionId, l.recepcionId));
+      .where(eq(recepcionLinea.recepcionId, recepcionId));
     const enviables = lineas.filter((x) => x.tipo === 'medicamento' || x.productosSiweb);
     if (enviables.some((x) => x.estado === 'ERROR')) {
       await tx
         .update(recepcion)
         .set({ estado: 'ERROR_SINCRONIZACION', syncEstado: 'ERROR' })
-        .where(eq(recepcion.id, l.recepcionId));
-    } else if (enviables.every((x) => x.estado === 'SINCRONIZADA' || x.estado === 'SIN_ACTUALIZAR_STOCK')) {
+        .where(eq(recepcion.id, recepcionId));
+    } else if (
+      enviables.every((x) => ['SINCRONIZADA', 'SIN_ACTUALIZAR_STOCK', LINEA_ANULADA].includes(x.estado))
+    ) {
       await tx
         .update(recepcion)
         .set({ estado: 'SINCRONIZADA', syncEstado: 'SINCRONIZADA' })
-        .where(eq(recepcion.id, l.recepcionId));
+        .where(eq(recepcion.id, recepcionId));
     }
   }
 

@@ -9,6 +9,7 @@ import {
   propietario,
   receta,
   recepcionLinea,
+  lineaVigente,
   recetaLinea,
   siwebVarianteFormato,
   siwebVariantMap,
@@ -643,7 +644,7 @@ export class DispensacionesService {
           await this.d.db
             .select({ lote: recepcionLinea.lote })
             .from(recepcionLinea)
-            .where(eq(recepcionLinea.cn, cnPermitido))
+            .where(and(eq(recepcionLinea.cn, cnPermitido), lineaVigente))
         ).map((x) => x.lote),
       );
       if (s.envases.some((e) => !recibidos.has(e.lote)))

@@ -476,6 +476,8 @@ Es el nombre oficial de CIMAVet; el texto guardado va en la última columna inte
 
 **Entidad `recepcion`** (agrupa un albarán/pedido): distribuidor (obligatorio, de maestro), nº de albarán (recomendado), fecha de compra (obligatoria, por defecto hoy), estado `ABIERTA → FINALIZADA → SINCRONIZADA | ERROR_SINCRONIZACION`.
 
+**Línea errónea tras finalizar:** se anula con motivo (contramovimiento en `recepcion_ajuste`, línea en `ANULADA`, auditoría). No se borra y deja de contar en totales, registros, trazabilidad, retiradas y conciliación. Solo si no movió stock en Siweb360; con una entrada enviada, en curso o vinculada se rechaza.
+
 **Línea de entrada — campos obligatorios:** unidades, nombre del fármaco, principio activo, forma farmacéutica, fecha de compra, caducidad, lote, código nacional, distribuidor. Opcionales: precio de compra unitario sin IVA, IVA aplicable, nº de serie (lista).
 
 Flujo de captura (los dos caminos acaban en la misma validación):
@@ -798,6 +800,7 @@ Todas bajo `/api`, JSON, autenticación Entra, autorización por rol (sección 9
 | `POST /dispensaciones/:id/anular`                                                                   | garante                       | Anulación con motivo (crea contramovimiento)             |
 | `POST /sustituciones/:id/{consentimiento,aviso-veterinario,autorizar,rechazar,anotacion,validar}`   | empleado / garante según paso | Transiciones de estado                                   |
 | `POST /recepciones`, `POST /recepciones/:id/lineas`, `POST /recepciones/:id/finalizar`              | empleado                      | Entradas                                                 |
+| `POST /recepciones/:id/lineas/:lineaId/anular`                                                      | empleado                      | Anula una línea finalizada que no movió stock            |
 | `GET /registros/salidas?desde=&hasta=&plantilla=A \| B \| C&formato=xlsx \| csv`                    | garante                       | Exportación                                              |
 | `GET /registros/entradas?...`                                                                       | garante                       | Exportación                                              |
 | `GET /registros/dni/motivos`                                                                        | admin                         | Motivos legales vigentes (specs/023)                     |

@@ -14,6 +14,7 @@ import {
   outbox,
   recepcion,
   recepcionLinea,
+  lineaVigente,
   retirada,
   retiradaAnulacion,
   retiradaLinea,
@@ -606,6 +607,7 @@ export async function candidatosVinculo(db: DbOrTx, movimientoId: number): Promi
       .where(
         and(
           eq(recepcionLinea.cn, m.cn),
+          lineaVigente,
           sql`coalesce(${recepcion.fechaRecepcion}, ${recepcion.fechaCompra}) = ${dia}`,
           sql`${recepcion.estado} not in ('ABIERTA', 'DESCARTADA')`,
         ),

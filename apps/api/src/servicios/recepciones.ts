@@ -25,7 +25,10 @@ import {
   outbox,
   pedidoPendiente,
   recepcion,
+  recepcionAjuste,
   recepcionLinea,
+  LINEA_ANULADA,
+  movimientoJustificacion,
   siwebVariantMap,
   MAESTRA,
   type DbOrTx,
@@ -842,15 +845,27 @@ export class RecepcionesService {
     const skuDe = (variantId: number | null) =>
       variantId === null ? null : (mapeos.find((m) => m.variantId === variantId)?.sku ?? null);
     const totales = totalesCompra(
-      lineas.map((l) => ({
-        neto: l.precioNetoCompra,
-        unidades: l.unidades,
-        ivaPct: l.ivaPct,
-        rePct: l.rePct,
-      })),
+      lineas
+        .filter((l) => l.estado !== LINEA_ANULADA)
+        .map((l) => ({
+          neto: l.precioNetoCompra,
+          unidades: l.unidades,
+          ivaPct: l.ivaPct,
+          rePct: l.rePct,
+        })),
     );
     // Costes de proveedor que esperan a que se vincule el proveedor en Siweb360 (specs/016).
     const lineaIds = lineas.map((l) => l.id);
+    const ajustes = lineaIds.length
+      ? await this.d.db
+          .select()
+          .from(recepcionAjuste)
+          .where(inArray(recepcionAjuste.recepcionLineaId, lineaIds))
+      : [];
+    const anulacionDe = (lineaId: string) => {
+      const a = ajustes.find((x) => x.recepcionLineaId === lineaId);
+      return a ? { motivo: textoSinDni(a.motivo), empleado: a.empleado, at: a.createdAt } : null;
+    };
     const pendientesProveedor = lineaIds.length
       ? await this.d.db
           .select({ motivo: outbox.lastError })
@@ -890,6 +905,7 @@ export class RecepcionesService {
         ...l,
         siwebSku: l.tipo === 'producto' ? l.siwebSku : skuDe(l.siwebVariantId),
         esperaSku: esperaSku(r, l),
+        anulacion: anulacionDe(l.id),
         // Un IVA leído que no es válido impide calcular el coste: hay que elegir uno antes de finalizar (specs/019).
         faltan: [
           ...camposFaltantes(this.aEntrada(l)),
@@ -1560,6 +1576,75 @@ export class RecepcionesService {
     await this.d.db
       .delete(recepcionLinea)
       .where(and(eq(recepcionLinea.id, lineaId), eq(recepcionLinea.recepcionId, id)));
+  }
+
+  /**
+   * Anula una línea de una recepción finalizada con un contramovimiento por todas sus unidades. La línea se conserva,
+   * pero deja de contar como entrada. Solo si no movió stock en Siweb360: si lo movió, haría falta además una salida,
+   * que esta app no escribe. Lo que tuviera en cola (costes) ya no se envía.
+   */
+  async anularLinea(id: string, lineaId: string, motivoBruto: string, c: ContextoPeticion) {
+    const motivo = motivoBruto.trim();
+    if (motivo.length < 5)
+      throw new DomainError('VALIDACION', 'Indica por qué se anula la línea (5 caracteres como mínimo)', {
+        campo: 'motivo',
+      });
+    await this.d.db.transaction(async (tx) => {
+      const [l] = await tx
+        .select()
+        .from(recepcionLinea)
+        .where(and(eq(recepcionLinea.id, lineaId), eq(recepcionLinea.recepcionId, id)))
+        .for('update');
+      if (!l) throw new DomainError('NO_ENCONTRADO');
+      const [r] = await tx.select().from(recepcion).where(eq(recepcion.id, id));
+      if (!r || r.estado === 'DESCARTADA')
+        throw new DomainError('RECEPCION_NO_EDITABLE', 'La recepción está descartada');
+      if (r.estado === 'ABIERTA')
+        throw new DomainError('VALIDACION', 'La recepción está abierta: quita la línea directamente');
+      if (l.estado === LINEA_ANULADA) throw new DomainError('CONFLICTO', 'La línea ya está anulada');
+      const [vinculo] = await tx
+        .select({ id: movimientoJustificacion.id })
+        .from(movimientoJustificacion)
+        .where(
+          and(
+            eq(movimientoJustificacion.recepcionLineaId, lineaId),
+            sql`not exists (select 1 from movimiento_justificacion s where s.sustituye_a = ${movimientoJustificacion.id})`,
+          ),
+        )
+        .limit(1);
+      if (vinculo || ['ENCOLADA', 'SINCRONIZADA', 'ERROR'].includes(l.estado))
+        throw new DomainError(
+          'CONFLICTO',
+          'Esta línea tiene una entrada de stock en Siweb360, enviada o en curso: no se puede anular desde aquí',
+        );
+      await tx
+        .insert(recepcionAjuste)
+        .values({ recepcionLineaId: lineaId, unidades: -l.unidades, motivo, empleado: c.usuario.id });
+      await tx.update(recepcionLinea).set({ estado: LINEA_ANULADA }).where(eq(recepcionLinea.id, lineaId));
+      await tx
+        .update(outbox)
+        .set({ status: 'superseded', nextAttemptAt: null })
+        .where(
+          and(
+            eq(outbox.entidad, 'recepcion_linea'),
+            eq(outbox.entidadId, lineaId),
+            inArray(outbox.status, ['pending', 'needs_supplier', 'failed']),
+            isNull(outbox.lockedAt),
+          ),
+        );
+      if (l.estado === 'PENDIENTE_ALTA_SIWEB') await this.d.siweb?.outbox.recalcularRecepcion(tx, id);
+      await appendAudit(tx, {
+        actor: c.usuario.id,
+        accion: 'recepcion_linea_anular',
+        entidad: 'recepcion_linea',
+        entidadId: lineaId,
+        antes: { estado: l.estado },
+        despues: { estado: LINEA_ANULADA, recepcionId: id, numero: l.numero, unidades: -l.unidades, motivo },
+        ip: c.ip,
+        userAgent: c.userAgent,
+      });
+    });
+    return this.detalle(id);
   }
 
   /**

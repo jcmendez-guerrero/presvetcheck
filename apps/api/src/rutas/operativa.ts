@@ -367,6 +367,19 @@ export async function rutasOperativa(app: App, d: AppDeps) {
     },
   );
   app.post(
+    '/api/recepciones/:id/lineas/:lineaId/anular',
+    {
+      preHandler: pre,
+      schema: {
+        tags: ['recepciones'],
+        summary: 'Anula una línea de una recepción finalizada que no movió stock (con motivo; no se borra)',
+        params: z.object({ id: z.uuid(), lineaId: z.uuid() }),
+        body: z.object({ motivo: z.string().max(500) }),
+      },
+    },
+    async (req) => rec.anularLinea(req.params.id, req.params.lineaId, req.body.motivo, ctx(req)),
+  );
+  app.post(
     '/api/recepciones/:id/finalizar',
     { preHandler: pre, schema: { tags: ['recepciones'], params: IdParam } },
     async (req) => rec.finalizar(req.params.id, ctx(req)),
