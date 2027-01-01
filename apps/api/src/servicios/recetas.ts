@@ -43,6 +43,7 @@ import {
   ocultarDnis,
   taparDnis,
   resolverDni,
+  type CatalogoEspecies,
 } from '@mmx/domain';
 import { borradorDesdeExtraccion } from '@mmx/extraction';
 import { identificarMedicamentos } from './identificacion';
@@ -235,6 +236,24 @@ export interface EvaluacionReceta {
   evaluadaAt: string;
 }
 
+/**
+ * Con texto y sin código, propone la especie que corresponde al texto y si es productora de alimentos. Nunca quita una
+ * marca de producción ya puesta.
+ */
+function conEspeciePropuesta<T extends Pick<RecetaConfirmadaInput, 'especie' | 'especieProduccion'>>(
+  r: T,
+  especies: CatalogoEspecies,
+): T {
+  if (!r.especie?.texto || (r.especie.especieId ?? null) !== null) return r;
+  const especieId = especies.resolver(r.especie.texto);
+  if (especieId === null) return r;
+  return {
+    ...r,
+    especie: { ...r.especie, especieId },
+    especieProduccion: r.especieProduccion || especies.produccion(especieId) === true,
+  };
+}
+
 export class RecetasService {
   readonly med: MedicamentosService;
   private readonly contactos: ContactosApp;
@@ -280,10 +299,13 @@ export class RecetasService {
         hints,
       });
       const b = borradorDesdeExtraccion(ext, this.d.config.EXTRACTION_CONFIDENCE_THRESHOLD);
+      const especies = await this.med.especies();
+      const leida = conEspeciePropuesta(b.receta, especies);
       // Medicamento: por código nacional si lo trae la receta; si no, por nombre o en el texto (propuesta).
-      const especieId = b.receta.especie?.especieId ?? null;
-      const ident = await identificarMedicamentos(b.receta, ext.ocrTexto, (q) =>
-        this.d.cimavet.buscar(q, { limite: 5, especieId }),
+      const especieId = leida.especie?.especieId ?? null;
+      const especieIds = especieId === null ? null : especies.equivalentes(especieId);
+      const ident = await identificarMedicamentos(leida, ext.ocrTexto, (q) =>
+        this.d.cimavet.buscar(q, { limite: 5, especieIds }),
       );
       const completa = await this.completarDesdeCimavet(ident.receta);
       const dudosos = [...new Set([...b.dudosos, ...ident.dudosos, ...completa.dudosos])];
@@ -388,8 +410,7 @@ export class RecetasService {
   ): Promise<RecetaConfirmada> {
     const estricto = input.comprobadoConOriginal;
     const especieId = input.especie.especieId;
-    if (estricto && (especieId === null || (await this.med.nombresEspecies([especieId])).length === 0))
-      throw new DomainError('ESPECIE_NO_SELECCIONADA');
+    if (estricto && especieId === null) throw new DomainError('ESPECIE_NO_SELECCIONADA');
     // Fecha de entrega: entre la emisión y hoy (la validez se calcula en esa fecha).
     const f = input.fechaOriginal;
     if (estricto && !fechaOriginalValida(f, input.fechaEmision, hoyDe(this.d)))
@@ -664,6 +685,25 @@ export class RecetasService {
     }
   }
 
+  /**
+   * Especie de CIMAVet de la receta (specs/037). Al confirmar tiene que ser una de las que se ofrecen, salvo que la
+   * receta ya se confirmara con ella, y constar si es productora de alimentos. Un borrador se guarda como está.
+   */
+  private async completarEspecie(entrada: RecetaConfirmada, anterior: RecetaConfirmada | null) {
+    const especies = await this.med.especies();
+    const input = conEspeciePropuesta(entrada, especies);
+    const elegida = input.especie.especieId;
+    if (elegida === null) return input;
+    const especieId = especies.canonica(elegida);
+    if (input.comprobadoConOriginal) {
+      const conservada = anterior?.comprobadoConOriginal && anterior.especie.especieId === elegida;
+      if (!conservada && !especies.seOfrece(especieId)) throw new DomainError('ESPECIE_NO_SELECCIONADA');
+      if (especies.produccion(especieId) === null && !input.especieProduccionRespondida)
+        throw new DomainError('ESPECIE_PRODUCCION_SIN_RESPONDER');
+    }
+    return { ...input, especie: { ...input.especie, especieId } };
+  }
+
   /** Si la receta es de alta manual, exige el permiso de alta manual. Devuelve si es manual. */
   async exigirAccesoManual(id: string, u: Usuario): Promise<boolean> {
     const [r] = await this.d.db.select({ origen: receta.origen }).from(receta).where(eq(receta.id, id));
@@ -699,6 +739,11 @@ export class RecetasService {
       ).map((x) => [x.entraOid, x.nombre]),
     );
     const ext = this.extraccion(r.extraccion);
+    const confirmacion = this.descifrarConfirmacion(r.confirmacion);
+    // Un borrador anterior a specs/037 puede tener el texto de la especie y no su código: se propone sin guardarlo.
+    const especies = await this.med.especies();
+    const propuesta = <T extends RecetaConfirmada | null>(x: T) =>
+      x && !x.comprobadoConOriginal ? conEspeciePropuesta(x, especies) : x;
     return {
       id: r.id,
       estado: r.estado,
@@ -719,8 +764,8 @@ export class RecetasService {
       })),
       extraccion: ext?.extraccion ?? null,
       dudosos: ext?.dudosos ?? [],
-      extraido: ext?.borrador ?? null,
-      confirmacion: this.descifrarConfirmacion(r.confirmacion),
+      extraido: propuesta(ext?.borrador ?? null),
+      confirmacion: propuesta(confirmacion),
       correcciones: correcciones.map((x) => ({ ...x, porNombre: nombres.get(x.por) ?? x.por })),
       evaluacion: r.evaluacion,
       lineas: lineas.map((l) => ({ ...l, entregada: entregado.has(l.id) })),
@@ -748,7 +793,10 @@ export class RecetasService {
     if (r.estado === 'DISPENSADA') throw new DomainError('CONFLICTO', 'La receta ya está dispensada');
     const anterior = this.descifrarConfirmacion(r.confirmacion);
     const recibida = conservarDni(entrada, anterior, r.primeraDispensacionAt);
-    let input = r.origen === 'manual' ? await this.datosManuales(r, recibida) : recibida;
+    let input = await this.completarEspecie(
+      r.origen === 'manual' ? await this.datosManuales(r, recibida) : recibida,
+      anterior,
+    );
     // Ya se ha entregado algo, aunque se anulara: un borrador no da por hecho el registro que quedó para después, y un
     // registro cerrado no se reabre, porque volvería a enseñar el DNI (specs/038).
     if (r.primeraDispensacionAt)
@@ -954,7 +1002,9 @@ export class RecetasService {
     if (pasada && r.origen !== 'manual')
       this.exigirFechaOriginal(fechaReferencia ?? conf.fechaOriginal, conf.fechaEmision);
     const pol = politica(this.d);
-    const especieId = conf.especie.especieId ?? (await this.med.especiePorTexto(conf.especie.texto));
+    const especies = await this.med.especies();
+    const elegida = conf.especie.especieId ?? especies.resolver(conf.especie.texto);
+    const especieId = elegida === null ? null : especies.canonica(elegida);
     const receta2 = { ...conf, especie: { ...conf.especie, especieId } };
 
     const presentaciones = await Promise.all(

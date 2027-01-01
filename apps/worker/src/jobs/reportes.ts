@@ -21,6 +21,7 @@ export async function weeklyReports(ctx: Contexto, args: Record<string, string>)
     {
       db: ctx.db,
       cipher: ctx.cipher,
+      rules: ctx.rules,
       lotesProximos: ctx.siweb ? (hasta) => lotesProximos(ctx, hasta) : null,
       producto_no_valido: ctx.rules.recetaCampos.producto_no_valido,
       movimientosSinJustificar: ctx.config.ENTRY_CUTOVER_DATE

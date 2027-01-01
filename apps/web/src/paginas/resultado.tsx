@@ -16,6 +16,7 @@ import { ModalForzado } from '../componentes/forzado';
 import { EstadoBusqueda, ListaResultados } from '../componentes/estado-busqueda';
 import { Pagina } from '../componentes/layout';
 import { RelacionarSiweb } from '../componentes/relacionar-siweb';
+import { SelectorEspecie } from '../componentes/selector-especie';
 import { AvisosContacto } from '../componentes/avisos-contacto';
 import { ConReceta } from '../componentes/visor-receta';
 import { ACCIONES_FIJAS, Boton, Cargando, Dialogo, Mensaje, Tarjeta } from '../componentes/ui';
@@ -42,7 +43,7 @@ export function Resultado() {
         estado: string;
         tipo: string;
         confirmacion?: {
-          especie?: { texto?: string | null };
+          especie?: { especieId?: number | null };
           indicacion?: string | null;
           lineas?: { orden: number; medicamentoTexto: string | null }[];
         };
@@ -88,7 +89,7 @@ export function Resultado() {
               qReceta.data?.confirmacion?.lineas?.find((x) => x.orden === l.orden)?.medicamentoTexto ??
               undefined
             }
-            especieTexto={qReceta.data?.confirmacion?.especie?.texto ?? undefined}
+            especieId={qReceta.data?.confirmacion?.especie?.especieId}
             indicacionTexto={qReceta.data?.confirmacion?.indicacion ?? undefined}
           />
         ))}
@@ -105,7 +106,7 @@ export function TarjetaLinea({
   sinFraccion,
   onSinFraccion,
   medicamento,
-  especieTexto,
+  especieId,
   indicacionTexto,
 }: {
   l: LineaEvaluada;
@@ -116,7 +117,7 @@ export function TarjetaLinea({
   /** true = vuelve a ofrecer la fracción; false = el propietario no la quiere. */
   onSinFraccion: (quiere: boolean) => void;
   medicamento?: string | undefined;
-  especieTexto?: string | undefined;
+  especieId?: number | null | undefined;
   indicacionTexto?: string | undefined;
 }) {
   const nav = useNavigate();
@@ -393,7 +394,7 @@ export function TarjetaLinea({
         recetaId={recetaId}
         linea={l}
         prescritoNregistro={ev.cn ?? ev.pedido?.cn ?? null}
-        especieTexto={especieTexto}
+        especieId={especieId}
         indicacionTexto={indicacionTexto}
         onSustituido={async (sustitucionId) => {
           setMsg({
@@ -563,14 +564,14 @@ export function BuscadorSustitutoLinea({
   recetaId,
   linea,
   prescritoNregistro,
-  especieTexto,
+  especieId: especieReceta,
   indicacionTexto,
   onSustituido,
 }: {
   recetaId: string;
   linea: LineaEvaluada;
   prescritoNregistro?: string | null | undefined;
-  especieTexto?: string | undefined;
+  especieId?: number | null | undefined;
   indicacionTexto?: string | undefined;
   onSustituido: (sustitucionId: string) => void;
 }) {
@@ -581,6 +582,8 @@ export function BuscadorSustitutoLinea({
   const [comparacion, setComparacion] = useState<RespuestaCompararMedicamentos | null>(null);
   const [mostrarModal, setMostrarModal] = useState(false);
   const [errorComp, setErrorComp] = useState<string | null>(null);
+  const [especieElegida, setEspecieElegida] = useState<number | null>(null);
+  const especieId = especieReceta ?? especieElegida;
 
   const cand = useBusquedaMedicamentos<ResultadoBusquedaItem>(busqueda, {
     activo: abierto && !candidatoElegido,
@@ -595,7 +598,7 @@ export function BuscadorSustitutoLinea({
       const res = await post<RespuestaCompararMedicamentos>('/api/medicamentos/comparar', {
         prescritoNregistro: prescrito,
         candidatoNregistro: c.nregistro,
-        especie: especieTexto || 'Perro',
+        especieId,
         indicacion: indicacionTexto || undefined,
       });
       setComparacion(res);
@@ -655,6 +658,17 @@ export function BuscadorSustitutoLinea({
               Cerrar
             </button>
           </div>
+          {!especieReceta && (
+            <SelectorEspecie
+              etiqueta="La receta no tiene una especie de CIMAVet. Elígela para comparar:"
+              valor={especieElegida}
+              onElegir={(e) => {
+                setEspecieElegida(e?.id ?? null);
+                setCandidatoElegido(null);
+                setComparacion(null);
+              }}
+            />
+          )}
           <div>
             <label htmlFor={`busqueda-sust-${linea.orden}`} className="sr-only">
               Buscar medicamento sustituto
@@ -692,6 +706,7 @@ export function BuscadorSustitutoLinea({
                     <Boton
                       variante="secundario"
                       tamano="sm"
+                      disabled={especieId === null}
                       onClick={() => void seleccionarCandidato(c)}
                       data-testid={`btn-seleccionar-${c.cn}`}
                     >

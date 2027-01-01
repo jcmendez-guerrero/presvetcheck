@@ -18,7 +18,8 @@ describe('Vademecum (US7, FR-018)', () => {
     expect(html).toContain('Especie animal');
     expect(html).toContain('Indicación o patología clínica (opcional)');
     expect(html).toContain('Comparar medicamentos');
-    expect(html).toContain('Perro');
-    expect(html).toContain('Gato');
+    // Ninguna especie elegida de inicio (specs/037).
+    expect(html).toContain('data-testid="especie"');
+    expect(html).not.toContain('Perro');
   });
 });

@@ -1,5 +1,6 @@
 import { and, asc, eq, gt, gte, inArray, lt, lte, or, sql } from 'drizzle-orm';
 import {
+  cargarCatalogoEspecies,
   cimavetMedicamento,
   entradaImportada,
   envasesImportados,
@@ -30,7 +31,7 @@ import {
   veterinario,
 } from '@mmx/db';
 import type { ColumnCipher, Db } from '@mmx/db';
-import { ocultarConocidos, taparDnis, type MovimientoInforme } from '@mmx/domain';
+import { ocultarConocidos, taparDnis, type CatalogoEspecies, type MovimientoInforme } from '@mmx/domain';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import {
   fechaEntrada,
@@ -50,6 +51,7 @@ import {
   rangoMadrid,
   type MotivoJustificacion,
   type MotivoRetirada,
+  type RulesBundle,
 } from '@mmx/shared';
 
 /**
@@ -236,7 +238,13 @@ const recetaIdImportada = (
 
 /** Consultas de los registros de entradas y salidas (API y reportes semanales). */
 export class RegistrosService {
-  constructor(private readonly d: { db: Db; cipher: ColumnCipher }) {}
+  constructor(
+    private readonly d: {
+      db: Db;
+      cipher: ColumnCipher;
+      rules: Pick<RulesBundle, 'especies' | 'equivalencia'>;
+    },
+  ) {}
 
   /**
    * Lotes con algún movimiento que coincide con el texto, el más reciente primero (specs/022). Las fechas limitan el
@@ -343,6 +351,7 @@ export class RegistrosService {
         .filter(Boolean),
     );
     const lee = lector(this.d.cipher, opts.dniCompleto);
+    const especies = await cargarCatalogoEspecies(this.d.db, this.d.rules);
     const propias: Salida[] = filas.map(({ d, r, v, p, pl, s, cc }) => {
       const datosVet = veterinarioDeReceta(r?.confirmacion, v);
       const firma = (s?.autorizacion as { firma?: { garante?: string } } | null)?.firma?.garante ?? null;
@@ -353,7 +362,8 @@ export class RegistrosService {
         nombreFarmaco: d.nombreFarmaco,
         principioActivo: d.principioActivoTxt,
         forma: d.formaTxt,
-        especie: d.especieTxt,
+        especie: especies.deSalida(d.especieIds, d.especieTxt).nombre,
+        especieOriginal: d.especieTxt,
         // Entregas pasadas (alta manual, modo retrospectivo): cuentan en su fecha original.
         fechaVenta: d.fechaOriginal ?? d.fechaVenta,
         caducidad: d.caducidad,
@@ -406,7 +416,7 @@ export class RegistrosService {
         conciliacion: cc ? 'conciliada' : conDiscrepancia.has(d.id) ? 'discrepancia' : 'pendiente',
       };
     });
-    return [...propias, ...(await this.salidasImportadas(desde, hasta, opts))].sort(
+    return [...propias, ...(await this.salidasImportadas(desde, hasta, opts, especies))].sort(
       (a, b) => new Date(a.fechaVenta).getTime() - new Date(b.fechaVenta).getTime(),
     );
   }
@@ -455,6 +465,7 @@ export class RegistrosService {
     desde: string,
     hasta: string,
     opts: { incluirPropietario: boolean; dniCompleto: boolean } & FiltroRegistros,
+    especies: CatalogoEspecies,
   ): Promise<Salida[]> {
     const filas = await this.d.db
       .select({ s: salidaImportada, i: importacion })
@@ -478,7 +489,8 @@ export class RegistrosService {
         nombreFarmaco: s.nombreFarmaco,
         principioActivo: s.principioActivo,
         forma: s.forma,
-        especie: s.especie,
+        especie: especies.deSalida(null, s.especie).nombre,
+        especieOriginal: s.especie,
         fechaVenta: s.fecha,
         caducidad: s.caducidad,
         lote: s.lote ?? '',
@@ -773,7 +785,8 @@ export class RegistrosService {
     filtro: FiltroRegistros & { incluirOpuestas?: boolean } = {},
   ): Promise<SalidaAnalisis[]> {
     const [ini, fin] = rangoMadrid(desde, hasta);
-    const [propias, importadas, catalogo] = await Promise.all([
+    const [especies, propias, importadas, catalogo] = await Promise.all([
+      cargarCatalogoEspecies(this.d.db, this.d.rules),
       this.d.db
         .select({
           id: dispensacion.id,
@@ -792,6 +805,7 @@ export class RegistrosService {
           unidadesForma: dispensacion.unidadesForma,
           sustitucion: dispensacion.esSustitucion,
           especie: dispensacion.especieTxt,
+          especieIds: dispensacion.especieIds,
         })
         .from(dispensacion)
         .where(
@@ -862,7 +876,7 @@ export class RegistrosService {
           cantidadTexto: null,
           fraccion,
           sustitucion: d.sustitucion,
-          especie: d.especie,
+          especie: especies.deSalida(d.especieIds, d.especie).unica,
         };
       }),
       ...importadas.map((s): SalidaAnalisis => {
@@ -882,7 +896,7 @@ export class RegistrosService {
           cantidadTexto: s.envases === null ? s.unidadesTexto : null,
           fraccion: false,
           sustitucion: null,
-          especie: s.especie,
+          especie: especies.deSalida(null, s.especie).unica,
         };
       }),
     ];

@@ -1,3 +1,4 @@
+import { loadRules } from '@mmx/shared/node';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomBytes } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
@@ -69,7 +70,7 @@ beforeAll(async () => {
   h = await createDb(container.getConnectionUri(), { max: 2 });
   await runMigrations(h);
   const cipher = new ColumnCipher(randomBytes(32).toString('base64'));
-  reg = new RegistrosService({ db: h.db, cipher });
+  reg = new RegistrosService({ db: h.db, cipher, rules: loadRules().bundle });
 
   await recibir('FINALIZADA', 'Distribución Ñandú', 'ALB-REC-77', [
     { cn: '600001', lote: 'Rec-Aa1', nombreFarmaco: 'JARABE ANTITÓXICO', seriales: ['SN-REC-1'] },
@@ -305,7 +306,7 @@ describe('rendimiento con 5 años de registros', () => {
     g = await createDb(c.getConnectionUri(), { max: 5 });
     await runMigrations(g);
     const cipher = new ColumnCipher(randomBytes(32).toString('base64'));
-    r = new RegistrosService({ db: g.db, cipher });
+    r = new RegistrosService({ db: g.db, cipher, rules: loadRules().bundle });
     const cn = (i: string) => sql.raw(`(600000 + ${i} % 500)::text`);
     const lote = (i: string) => sql.raw(`'L-' || (${i} % 500) || '-' || (${i} / 500 % 10)`);
     const dia = (i: string) => sql.raw(`date '2021-01-01' + ${i} % 1800`);

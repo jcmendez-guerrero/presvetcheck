@@ -2,9 +2,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { resolve } from 'node:path';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import {
   cimavetMaestra,
+  cimavetMedEspecie,
   cimavetMedicamento,
   cimavetNota,
   cimavetPresentacion,
@@ -14,6 +15,7 @@ import {
   type DbHandle,
 } from '@mmx/db';
 import { createTestDb } from '@mmx/db/testing';
+import { loadRules } from '@mmx/shared/node';
 import { CimavetClient } from '../src/client';
 import { jobCimavetDelta, jobCimavetFull, jobNomenclatorImport, verificarEnVivo } from '../src/jobs';
 import { diasEspera } from '../src/normalizar';
@@ -140,11 +142,11 @@ describe('importador del Nomenclátor (muestra real, streaming)', () => {
     expect(r[0]!.puntuacion).toBeGreaterThan(0.3);
     expect((await repo.buscar('570016'))[0]?.cn).toBe('570016');
     // La especie no filtra (cascada): solo ordena y marca si está autorizado.
-    expect((await repo.buscar('clavubay', { especieId: 1 }))[0]).toMatchObject({
+    expect((await repo.buscar('clavubay', { especieIds: [1] }))[0]).toMatchObject({
       cn: '570016',
       autorizadoEspecie: false,
     });
-    expect((await repo.buscar('clavubay', { especieId: 14 }))[0]).toMatchObject({
+    expect((await repo.buscar('clavubay', { especieIds: [324, 14] }))[0]).toMatchObject({
       cn: '570016',
       autorizadoEspecie: true,
     });
@@ -418,7 +420,7 @@ describe('jobs de sincronización', () => {
     expect(notas).toMatchObject([{ num: '7', asunto: 'Nota' }]);
   });
 
-  it('especiePorTexto descarta IDs sintéticos o negativos (id <= 0) ante duplicados y devuelve el canónico positivo (FR-013)', async () => {
+  it('las especies descartan IDs sintéticos o negativos (id <= 0) ante duplicados y devuelve el canónico positivo (FR-013)', async () => {
     await h.db
       .insert(cimavetMaestra)
       .values([
@@ -432,10 +434,30 @@ describe('jobs de sincronización', () => {
       ])
       .onConflictDoNothing();
 
-    const idSingular = await repo.especiePorTexto('perro');
-    expect(idSingular).toBe(14);
+    const especies = await repo.especies(loadRules(resolve(ROOT, 'config/rules')).bundle);
+    expect(especies.resolver('perro')).toBe(14);
+    expect(especies.resolver('perros')).toBe(14);
+  });
 
-    const idPlural = await repo.especiePorTexto('perros');
-    expect(idPlural).toBe(14);
+  it('un código repetido del diccionario se lee como el principal (specs/037)', async () => {
+    const m = (await repo.medicamento('1868 ESP'))!;
+    await h.db.insert(cimavetMedEspecie).values({ nregistro: m.nregistro, especieId: 84 });
+    try {
+      // «Pavos» es 9 y 84.
+      const especies = await repo.especies(loadRules(resolve(ROOT, 'config/rules')).bundle);
+      const principal = especies.canonica(84);
+      expect(especies.canonica(9)).toBe(principal);
+      const leido = (await repo.medicamento('1868 ESP'))!;
+      expect(leido.especieIds).toContain(principal);
+      expect(leido.especieIds).not.toContain(principal === 9 ? 84 : 9);
+      expect((await repo.buscar('clavubay', { especieIds: especies.equivalentes(9) }))[0]).toMatchObject({
+        cn: '570016',
+        autorizadoEspecie: true,
+      });
+    } finally {
+      await h.db
+        .delete(cimavetMedEspecie)
+        .where(and(eq(cimavetMedEspecie.nregistro, m.nregistro), eq(cimavetMedEspecie.especieId, 84)));
+    }
   });
 });

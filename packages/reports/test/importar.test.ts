@@ -292,3 +292,13 @@ describe('importar retiradas anteriores (specs/018)', () => {
     expect(g.map((x) => x.map((f) => f.p))).toEqual([['Distribución', 'DISTRIBUCION'], [null], ['Uno']]);
   });
 });
+
+describe('texto original de la especie (specs/037)', () => {
+  it('al volver a importar una exportación se lee ESPECIE, no el texto original', async () => {
+    const t = tablaTodasSalidas([salida({ especie: 'Perros', especieOriginal: 'CANINA' })]);
+    const h = await leerHoja(new Uint8Array(await aXlsx([t])), 'x.xlsx');
+    const r = analizarSalidas(h.cabecera, h.filas, null);
+    expect(r.filas[0]!.especie).toBe('Perros');
+    expect(r.ignoradas).toContain('especie texto original');
+  });
+});

@@ -26,8 +26,11 @@ import {
   salidaImportada,
   siwebMovimiento,
   veterinario,
+  cimavetMaestra,
+  MAESTRA,
   type DbHandle,
 } from '@mmx/db';
+import { loadRules } from '@mmx/shared/node';
 import {
   RegistrosService,
   actividadDeLocalidad,
@@ -51,6 +54,7 @@ let container: StartedPostgreSqlContainer;
 let h: DbHandle;
 let reg: RegistrosService;
 const cipher = new ColumnCipher(randomBytes(32).toString('base64'));
+const rules = loadRules().bundle;
 
 const OPCS = { incluirPropietario: false, dniCompleto: false };
 
@@ -76,7 +80,7 @@ beforeAll(async () => {
   container = await new PostgreSqlContainer('postgres:16-alpine').start();
   h = await createDb(container.getConnectionUri(), { max: 2 });
   await runMigrations(h);
-  reg = new RegistrosService({ db: h.db, cipher });
+  reg = new RegistrosService({ db: h.db, cipher, rules });
 
   // Salidas normales y de alta manual (fecha_original en el pasado).
   await salida({ lote: 'NORMAL', venta: '2026-11-05T10:00:00Z' });
@@ -1052,12 +1056,95 @@ describe('Reporte semanal: fracciones para revisar (specs/031)', () => {
       .returning({ id: dispensacion.id });
     await salida({ lote: 'ANULADA', venta: '2031-03-05T11:00:00Z', anula: filas[3]!.id });
     const tablas = await generarReporteSemanal(
-      { db: h.db, cipher, lotesProximos: null, producto_no_valido: [] },
+      { db: h.db, cipher, rules, lotesProximos: null, producto_no_valido: [] },
       { desde: '2031-03-03', hasta: '2031-03-09' },
       '2031-03-10',
     );
     const hoja = tablas.find((t) => t.nombre === '4d Fracciones para revisar')!;
     expect(hoja.filas.map((f) => f[4])).toEqual(['REVISAR']);
     expect(hoja.columnas.join()).not.toMatch(/PROPIETARIO|DNI|TITULAR/);
+  });
+});
+
+describe('especie según CIMAVet (specs/037)', () => {
+  it('concilia al leer salidas propias e importadas, sin tocar lo guardado (SC-006)', async () => {
+    await h.db.insert(cimavetMaestra).values(
+      [
+        [14, 'Perros'],
+        [15, 'Gatos'],
+      ].map(([id, nombre]) => ({
+        tipo: MAESTRA.ESPECIES,
+        clave: String(id),
+        id: Number(id),
+        nombre: String(nombre),
+        nombreNorm: String(nombre).toLowerCase(),
+      })),
+    );
+    const casos = [
+      { lote: 'E1', ids: [14], texto: 'CANINA', nombre: 'Perros', unica: 'Perros' },
+      { lote: 'E2', ids: null, texto: 'perro', nombre: 'Perros', unica: 'Perros' },
+      { lote: 'E3', ids: null, texto: 'Perros, Gatos', nombre: 'Perros, Gatos', unica: null },
+      { lote: 'E4', ids: null, texto: 'conejillo', nombre: 'conejillo', unica: null },
+      { lote: 'E5', ids: null, texto: null, nombre: null, unica: null },
+    ];
+    await h.db.insert(dispensacion).values(
+      casos.map((c) => ({
+        canal: 'presencial' as const,
+        conReceta: false,
+        cn: '570016',
+        nombreFarmaco: 'X',
+        lote: c.lote,
+        unidades: 1,
+        metodoCaptura: 'manual' as const,
+        empleado: 'e',
+        fechaVenta: new Date('2032-03-05T10:00:00Z'),
+        especieTxt: c.texto,
+        especieIds: c.ids,
+      })),
+    );
+    const [imp] = await h.db
+      .insert(importacion)
+      .values({ tipo: 'salidas', fichero: 'especies.csv', sha256: 'especies', filas: 4, creadaPor: 'e' })
+      .returning();
+    const importadas = casos.slice(1);
+    await h.db.insert(salidaImportada).values(
+      importadas.map((c, i) => ({
+        importacionId: imp!.id,
+        fila: i + 1,
+        plantilla: 'B',
+        fecha: '2032-03-06',
+        nombreFarmaco: 'X',
+        cn: '570016',
+        lote: `I-${c.lote}`,
+        unidades: 1,
+        especie: c.texto,
+      })),
+    );
+    const guardado = async () =>
+      JSON.stringify([
+        await h.db.select().from(dispensacion).orderBy(dispensacion.id),
+        await h.db.select().from(salidaImportada).orderBy(salidaImportada.id),
+      ]);
+    const antes = await guardado();
+
+    const salidas = await reg.salidas('2032-03-01', '2032-03-31', OPCS);
+    const analisis = await reg.salidasAnalisis('2032-03-01', '2032-03-31');
+    expect(salidas).toHaveLength(9);
+    for (const [prefijo, lista] of [
+      ['', casos],
+      ['I-', importadas],
+    ] as const)
+      for (const c of lista) {
+        const lote = `${prefijo}${c.lote}`;
+        expect(
+          salidas.find((s) => s.lote === lote),
+          lote,
+        ).toMatchObject({
+          especie: c.nombre,
+          especieOriginal: c.texto,
+        });
+        expect(analisis.find((s) => s.lote === lote)!.especie, lote).toBe(c.unica);
+      }
+    expect(await guardado()).toBe(antes);
   });
 });

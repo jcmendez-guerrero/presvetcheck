@@ -408,7 +408,13 @@ describe('retiradas: pendientes en Siweb360', () => {
       status: 'pending',
     });
     const hojas = await generarReporteSemanal(
-      { db: h.db, cipher: deps.cipher, lotesProximos: null, producto_no_valido: [] },
+      {
+        db: h.db,
+        cipher: deps.cipher,
+        rules: deps.rules.bundle,
+        lotesProximos: null,
+        producto_no_valido: [],
+      },
       { desde: '2026-11-02', hasta: '2026-11-08' },
       '2026-11-10',
     );
@@ -428,7 +434,7 @@ describe('retiradas en los registros (bajas y psicótropos)', () => {
     await api(app, 'dev-empleado', 'POST', `/api/retiradas/${r.json.id}/anular`, {
       motivo: 'Me equivoqué de lote',
     });
-    const reg = new RegistrosService(deps);
+    const reg = new RegistrosService({ ...deps, rules: deps.rules.bundle });
     const bajas = (await reg.bajas('2026-10-01', '2026-10-31')).filter((b) => b.referencia === r.json.numero);
     expect(bajas.map((b) => [b.tipo, b.lote, b.unidades, b.motivo, b.origen])).toEqual([
       ['BAJA', 'PSI-1', 2, 'Rotura', 'app'],
@@ -630,7 +636,13 @@ describe('retiradas: salidas fallidas y anuladas (specs/018, Phase 11)', () => {
     expect(await incidencias()).toBe((await revision()).length);
     // El informe semanal cuenta los mismos envíos.
     const hojas = await generarReporteSemanal(
-      { db: h.db, cipher: deps.cipher, lotesProximos: null, producto_no_valido: [] },
+      {
+        db: h.db,
+        cipher: deps.cipher,
+        rules: deps.rules.bundle,
+        lotesProximos: null,
+        producto_no_valido: [],
+      },
       { desde: '2026-10-12', hasta: '2026-10-18' },
       '2026-10-19',
     );
@@ -691,9 +703,12 @@ describe('retiradas: salidas fallidas y anuladas (specs/018, Phase 11)', () => {
       ahora: new Date('2026-10-15T20:00:00Z'),
     });
     expect(res).toMatchObject({ vinculados: 2, sinJustificar: 0 });
-    const psico = (await new RegistrosService(deps).psicotropos('2026-10-01', '2026-10-31')).filter(
-      (m) => m.lote === 'PSI-9',
-    );
+    const psico = (
+      await new RegistrosService({ ...deps, rules: deps.rules.bundle }).psicotropos(
+        '2026-10-01',
+        '2026-10-31',
+      )
+    ).filter((m) => m.lote === 'PSI-9');
     const entrada = {
       fecha: '2026-10-01',
       tipo: 'ENTRADA' as const,
@@ -805,9 +820,9 @@ describe('retiradas: salida dada a mano que no casa sola (specs/018, Phase 14)',
       ['AUTO_RETIRADA', 'dev-empleado'],
       ['AUTO_RETIRADA', 'dev-empleado'],
     ]);
-    const bajas = (await new RegistrosService(deps).bajas('2026-10-01', '2026-10-31')).filter(
-      (b) => b.lote === 'DOS-UNO' || b.lote === '',
-    );
+    const bajas = (
+      await new RegistrosService({ ...deps, rules: deps.rules.bundle }).bajas('2026-10-01', '2026-10-31')
+    ).filter((b) => b.lote === 'DOS-UNO' || b.lote === '');
     expect(bajas.map((b) => [b.tipo, b.unidades])).toEqual([['BAJA', 3]]);
 
     // Al anular: se recuerda la que consta en Siweb360 aunque la app no la diera, y no la que nunca salió.
@@ -878,7 +893,7 @@ describe('retiradas: un movimiento para varias líneas y vuelta al stock en part
     expect(await vincular(93001, ids)).toBe(200);
     expect(await pendientes(ids)).toEqual([]);
     const bajas = async () =>
-      (await new RegistrosService(deps).bajas('2026-10-01', '2026-10-31'))
+      (await new RegistrosService({ ...deps, rules: deps.rules.bundle }).bajas('2026-10-01', '2026-10-31'))
         .filter((b) => b.lote.startsWith('VAR-') || b.lote === '')
         .map((b) => [b.tipo, b.unidades]);
     expect(await bajas()).toEqual([
@@ -930,9 +945,12 @@ describe('retiradas: un movimiento para varias líneas y vuelta al stock en part
     expect(await vincular(93013, ids)).toBe(409); // quedan menos unidades
     expect(await vincular(93012, ids)).toBe(200);
     expect(await ofrecidas(93013)).toEqual([]);
-    const psico = (await new RegistrosService(deps).psicotropos('2026-10-01', '2026-10-31')).filter(
-      (m) => m.cn === PSI && (m.lote === 'PSI-VUELTA' || m.lote === ''),
-    );
+    const psico = (
+      await new RegistrosService({ ...deps, rules: deps.rules.bundle }).psicotropos(
+        '2026-10-01',
+        '2026-10-31',
+      )
+    ).filter((m) => m.cn === PSI && (m.lote === 'PSI-VUELTA' || m.lote === ''));
     expect(psico.map((m) => [m.tipo, m.unidades])).toEqual([
       ['BAJA', 3],
       ['ANULACIÓN BAJA', 3],

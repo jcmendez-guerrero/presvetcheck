@@ -54,18 +54,6 @@ export function plazo(s: string | null): { cantidad: number; unidad: 'dias' | 'm
 }
 
 /**
- * Propuesta de especie a partir del texto leído (solo las inequívocas de compañía: perro y gato; ids del
- * diccionario de CIMAVet 14 y 15). La persona la confirma en la revisión.
- */
-export function especieId(s: string | null): number | null {
-  if (!s) return null;
-  const t = normalizeText(s);
-  if (/^(perr[oa]s?|can(ina|ino|inos|inas|idos?)|canis)\b/.test(t)) return 14;
-  if (/^(gat[oa]s?|fel(ina|ino|inos|inas|idos?)|felis)\b/.test(t)) return 15;
-  return null;
-}
-
-/**
  * La receta indica prescripción excepcional (uso en cascada, arts. 112-114 del Reglamento (UE) 2019/6). La
  * etiqueta «Prescripción excepcional:» va impresa en muchos formularios, así que solo cuenta si va seguida de
  * una marca (X, Sí, 1, casilla marcada) o si la receta habla de cascada / uso excepcional.
@@ -118,7 +106,7 @@ export function borradorDesdeExtraccion(ext: ExtractionResult, umbral: number): 
         dni: v(r.titularDni),
       },
       rega: v(r.rega),
-      especie: { texto: v(r.especie), especieId: especieId(v(r.especie)) },
+      especie: { texto: v(r.especie), especieId: null },
       especieProduccion: false,
       animalIdentificacion: v(r.animalIdentificacion),
       numAnimales: n(r.numAnimales),

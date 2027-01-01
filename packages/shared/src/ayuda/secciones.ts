@@ -113,6 +113,10 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
             ': nº de colegiado, nombre, colegio, teléfono, correo, clínica y dirección (la dirección va en el registro de salidas). Si la app ya lo conoce, ofrece rellenar lo que falte; también puedes buscarlo en Siweb360. Lo rellenado así lleva la marca «No consta en la receta»: sigue contando como dato que falta y sale vacío en el registro de salidas. Si lo ves en la receta, pulsa «Consta en la receta».',
           ],
           [
+            { b: 'Especie' },
+            ': se elige de la lista de CIMAVet; escribe parte del nombre en «Buscar especie» para encontrarla. Si la app reconoce lo que pone la receta, la deja propuesta, y lo leído se ve al lado. Con algunas especies hay que indicar si el animal es productor de alimentos.',
+          ],
+          [
             { b: 'Especies productoras' },
             ' (bovino, porcino, aves…): los datos del registro (REGA, identificación, nº de animales, tiempo de espera, posología) se piden antes de dispensar.',
           ],
@@ -255,6 +259,10 @@ export const SECCIONES_AYUDA: SeccionAyuda[] = [
           [
             { b: 'Veterinarios y clínicas' },
             ': cuántos hay por revisar. Se resuelven en su propia pantalla.',
+          ],
+          [
+            { b: 'Especies sin identificar' },
+            ' (solo la veterinaria responsable): especies escritas en salidas ya registradas que no coinciden con ninguna de CIMAVet. Al asignar una, cambia en los registros, en las exportaciones y en Análisis. El texto original no se modifica: sigue en la columna «ESPECIE (TEXTO ORIGINAL)». La asignación se puede cambiar o quitar.',
           ],
         ],
       },
