@@ -151,7 +151,7 @@ export function AsistenteHistorico() {
       {lista.data && lista.data.items.length > 0 && (
         <ul className="flex flex-col gap-2" data-testid="asistente-lista">
           {lista.data.items.map((i) => (
-            <li key={i.id} className="rounded-xl bg-superficie p-3.5 border border-borde text-texto">
+            <li key={i.id} className="rounded-xl bg-superficie p-4 border border-borde text-texto">
               <button
                 type="button"
                 className="flex min-h-11 w-full flex-wrap items-center gap-x-4 gap-y-1 text-left text-texto cursor-pointer"
@@ -160,7 +160,7 @@ export function AsistenteHistorico() {
               >
                 <span className="font-semibold text-texto">{fechaHora(i.createdAt)}</span>
                 <span className="text-texto">{i.usuario.nombre}</span>
-                <span className="rounded-full bg-fondo-secundario px-2.5 py-0.5 text-xs font-medium text-texto-atenuado">
+                <span className="rounded-full bg-fondo-secundario px-2 py-0.5 text-xs font-medium text-texto-atenuado">
                   {CONTEXTO[i.contexto.tipo]}
                 </span>
                 <span className="flex-1 truncate text-texto">{i.primeraPregunta ?? '(sin preguntas)'}</span>
@@ -176,7 +176,7 @@ export function AsistenteHistorico() {
                   {detalle.isLoading && <Cargando />}
                   {detalle.data?.intercambios.map((x) => (
                     <div key={x.id} className="space-y-2">
-                      <p className="rounded-xl bg-secundario px-3.5 py-2 text-texto font-medium">
+                      <p className="rounded-xl bg-secundario px-4 py-2 text-texto font-medium">
                         {x.pregunta}
                       </p>
                       {x.estado === 'respondida' ? (

@@ -136,7 +136,7 @@ function ControlColumnas({
   const ocultas = columnas.filter((_, i) => !visibles.includes(i));
   return (
     <details className="mb-3 rounded-xl border border-borde">
-      <summary className="min-h-11 cursor-pointer px-3 py-2.5 font-semibold text-marca">Columnas</summary>
+      <summary className="min-h-11 cursor-pointer px-3 py-2 font-semibold text-marca">Columnas</summary>
       <div className="border-t border-borde p-3">
         <div className="mb-2 flex flex-wrap gap-2">
           <Boton variante="contorno" tamano="sm" onClick={() => onOcultas(noEsenciales(columnas))}>
@@ -394,7 +394,7 @@ export function TablaRegistro({
             </tr>
             <tr>
               {visibles.map((i, k) => (
-                <td key={i} className={k === 0 ? 'sticky left-0 z-10 bg-superficie p-0' : 'px-1.5 py-1'}>
+                <td key={i} className={k === 0 ? 'sticky left-0 z-10 bg-superficie p-0' : 'px-2 py-1'}>
                   <div className={k === 0 ? `p-1 ${ANCHO_FIJA}` : undefined}>
                     <input
                       type="search"
@@ -448,7 +448,10 @@ export function TablaRegistro({
           <IrAPagina paginas={paginas} error={errorPagina} onError={() => setErrorPagina(true)} onIr={irA} />
         </div>
       )}
-      <div role="status" className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center">
+      <div
+        role="status"
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--altura-barra)+24px)] z-50 flex justify-center"
+      >
         {copiada && (
           <span className="rounded-xl bg-texto px-5 py-3 font-semibold text-superficie shadow-lg">
             Fila copiada

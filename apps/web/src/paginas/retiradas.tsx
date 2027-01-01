@@ -19,6 +19,7 @@ import {
   Campo,
   Cargando,
   Etiqueta,
+  FiltrosPlegables,
   FILA_TABLA,
   Mensaje,
   Tarjeta,
@@ -500,26 +501,28 @@ export function Retiradas() {
     >
       <Tarjeta titulo="Filtros">
         <div className="grid gap-3 sm:grid-cols-3">
-          {campo('desde', 'Desde', 'date')}
-          {campo('hasta', 'Hasta', 'date')}
-          <label className="flex flex-col gap-1 text-sm">
-            <Etiqueta texto="Motivo" />
-            <select
-              className={SELECT}
-              value={f.motivo}
-              onChange={(e) => setF({ ...f, motivo: e.target.value })}
-            >
-              <option value="">Todos</option>
-              {MOTIVOS_RETIRADA.map((m) => (
-                <option key={m} value={m}>
-                  {TEXTO_MOTIVO_RETIRADA[m]}
-                </option>
-              ))}
-            </select>
-          </label>
-          {campo('proveedor', 'Proveedor')}
-          {campo('cn', CN)}
-          {campo('lote', 'Lote')}
+          <FiltrosPlegables activos={Object.values(f).filter((v) => v.trim()).length}>
+            {campo('desde', 'Desde', 'date')}
+            {campo('hasta', 'Hasta', 'date')}
+            <label className="flex flex-col gap-1 text-sm">
+              <Etiqueta texto="Motivo" />
+              <select
+                className={SELECT}
+                value={f.motivo}
+                onChange={(e) => setF({ ...f, motivo: e.target.value })}
+              >
+                <option value="">Todos</option>
+                {MOTIVOS_RETIRADA.map((m) => (
+                  <option key={m} value={m}>
+                    {TEXTO_MOTIVO_RETIRADA[m]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {campo('proveedor', 'Proveedor')}
+            {campo('cn', CN)}
+            {campo('lote', 'Lote')}
+          </FiltrosPlegables>
         </div>
       </Tarjeta>
       <div className="flex flex-wrap items-center gap-3">

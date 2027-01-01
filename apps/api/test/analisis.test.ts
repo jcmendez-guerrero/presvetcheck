@@ -52,8 +52,11 @@ const PRIVADO = {
   colegiado: '28/777',
   centro: 'Clínica Inventada',
 };
+/** Huellas e identificadores: son aleatorios y pueden contener por azar las cifras del código postal. */
+const ALEATORIOS = /\b(?:[0-9a-f]{64}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\b/g;
 const sinPrivados = (texto: string) => {
-  for (const v of Object.values(PRIVADO)) expect(texto.toLowerCase()).not.toContain(v.toLowerCase());
+  const legible = texto.toLowerCase().replace(ALEATORIOS, '');
+  for (const v of Object.values(PRIVADO)) expect(legible).not.toContain(v.toLowerCase());
 };
 
 async function hoja(res: { rawPayload: Buffer }): Promise<(string | number)[][]> {

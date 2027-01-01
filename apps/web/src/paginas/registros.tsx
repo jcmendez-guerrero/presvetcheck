@@ -102,7 +102,7 @@ export function Registros() {
             Solo recetas de alta manual (sin imagen)
           </label>
         </div>
-        <div className="mt-4 flex flex-wrap gap-3">
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
           <Boton onClick={() => void ver('salidas')}>Ver salidas</Boton>
           <Boton
             variante="secundario"
@@ -144,7 +144,7 @@ export function Registros() {
           Para el periodo elegido arriba. Llevan los datos del propietario si marcas «Incluir datos del
           propietario».
         </p>
-        <div className="flex flex-wrap gap-3">
+        <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
           <Boton variante="secundario" onClick={() => void ver('todas-salidas')}>
             Todas las salidas
           </Boton>

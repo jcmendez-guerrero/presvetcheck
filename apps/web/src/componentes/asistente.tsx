@@ -99,10 +99,10 @@ export function ProveedorAsistente({ children }: { children: ReactNode }) {
           type="button"
           data-testid="asistente-abrir"
           onClick={() => abrir({ tipo: 'general' })}
-          className="fixed bottom-4 right-4 z-40 flex min-h-12 items-center gap-2 rounded-full border border-marca/40 bg-secundario px-5 text-sm font-semibold text-marca shadow-lg hover:border-marca print:hidden"
+          className="fixed right-4 bottom-[calc(var(--altura-barra)+16px)] z-30 flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-full border border-marca/40 bg-secundario text-sm sm:px-5 font-semibold text-marca shadow-lg hover:border-marca print:hidden"
         >
           <MessageCircleQuestion aria-hidden className="h-5 w-5" />
-          Preguntar
+          <span className="max-sm:sr-only">Preguntar</span>
         </button>
       )}
       {activo && abierto && (
@@ -686,14 +686,14 @@ function Fuentes({ fuentes }: { fuentes: FuenteCitada[] }) {
   return (
     <div>
       <p className="text-sm font-bold text-marca">Fuentes oficiales citadas</p>
-      <ul className="mt-1.5 flex flex-wrap gap-2">
+      <ul className="mt-2 flex flex-wrap gap-2">
         {fuentes.map((f) => (
           <li key={f.fuenteId}>
             <button
               type="button"
               data-testid="asistente-fuente"
               aria-expanded={abierta === f.fuenteId}
-              className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 py-1 text-sm font-medium transition-all cursor-pointer ${
+              className={`inline-flex min-h-11 items-center gap-2 rounded-full px-4 py-1 text-sm font-medium transition-all cursor-pointer ${
                 abierta === f.fuenteId
                   ? 'bg-accion text-sobre-accion shadow-xs ring-2 ring-marca'
                   : 'bg-superficie text-marca ring-1 ring-marca/30 hover:bg-pedir-bg'
@@ -708,7 +708,7 @@ function Fuentes({ fuentes }: { fuentes: FuenteCitada[] }) {
         ))}
       </ul>
       {abierta && (
-        <div className="mt-2.5 rounded-xl bg-superficie p-3.5 text-sm ring-1 ring-borde shadow-xs">
+        <div className="mt-2 rounded-xl bg-superficie p-4 text-sm ring-1 ring-borde shadow-xs">
           {fallo && <p className="text-noconforme">No se ha podido abrir la fuente.</p>}
           {!fallo && !fragmento && <Cargando texto="Abriendo la fuente…" />}
           {fragmento && (
@@ -718,7 +718,7 @@ function Fuentes({ fuentes }: { fuentes: FuenteCitada[] }) {
                   Esta fuente ha cambiado desde que se dio la respuesta: se muestra la versión actual.
                 </p>
               )}
-              <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-fondo p-2.5 font-mono text-sm text-texto select-text">
+              <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-fondo p-2 font-mono text-sm text-texto select-text">
                 {fragmento.contenido}
               </pre>
             </>

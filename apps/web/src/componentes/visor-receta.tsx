@@ -55,7 +55,7 @@ export function VisorReceta({
       <div className={ocrTexto && dividido ? 'grid gap-4 xl:grid-cols-2' : 'flex flex-col gap-4'}>
         <Tarjeta className="overflow-hidden">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-borde pb-3">
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-2">
               {imagenes.map((im, i) => (
                 <Boton
                   key={im.pagina}
@@ -158,7 +158,7 @@ export function TextoReconocido({ texto }: { texto: string }) {
   return (
     <Tarjeta titulo="Texto reconocido (OCR)">
       <div className="flex flex-col gap-2">
-        <pre className="max-h-[68vh] overflow-auto whitespace-pre-wrap rounded-xl border border-borde bg-fondo p-3.5 font-mono text-sm text-texto select-text">
+        <pre className="max-h-[68vh] overflow-auto whitespace-pre-wrap rounded-xl border border-borde bg-fondo p-4 font-mono text-sm text-texto select-text">
           {texto.replaceAll('--- página ---', '— página siguiente —')}
         </pre>
         <div className="flex items-center justify-between pt-1">

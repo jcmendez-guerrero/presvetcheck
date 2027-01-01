@@ -72,7 +72,7 @@ export function Vademecum() {
               <input
                 id="input-med-a"
                 type="search"
-                className="min-h-11 w-full rounded-lg border border-borde-campo p-2 text-sm"
+                className="min-h-11 w-full rounded-lg border border-borde-campo px-3 py-2"
                 placeholder="Nombre, principio activo o Código nacional..."
                 value={qA}
                 onChange={(e) => setQA(e.target.value)}
@@ -141,7 +141,7 @@ export function Vademecum() {
               <input
                 id="input-med-b"
                 type="search"
-                className="min-h-11 w-full rounded-lg border border-borde-campo p-2 text-sm"
+                className="min-h-11 w-full rounded-lg border border-borde-campo px-3 py-2"
                 placeholder="Nombre, principio activo o Código nacional..."
                 value={qB}
                 onChange={(e) => setQB(e.target.value)}
@@ -217,7 +217,7 @@ export function Vademecum() {
               <input
                 id="input-indicacion"
                 type="text"
-                className="min-h-11 w-full rounded-lg border border-borde-campo p-2 text-sm"
+                className="min-h-11 w-full rounded-lg border border-borde-campo px-3 py-2"
                 placeholder="Ej. Infección cutánea, dermatitis..."
                 value={indicacion}
                 onChange={(e) => setIndicacion(e.target.value)}

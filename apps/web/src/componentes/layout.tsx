@@ -7,7 +7,7 @@ import { AvisosMovil } from './movil-pc';
 import { PaginaAcceso } from './pagina-acceso';
 import { SesionCaducada } from './sesion-caducada';
 import { ProveedorAsistente } from './asistente';
-import { Sidebar } from './sidebar';
+import { BarraMovil, Sidebar } from './sidebar';
 import { Topbar, type ModoTema } from './topbar';
 
 export type { ModoTema };
@@ -84,7 +84,7 @@ export function Layout() {
           </div>
 
           <main
-            className={`flex-1 px-4 py-6 ${anchoCompleto ? 'w-full max-w-none xl:px-6' : 'mx-auto w-full max-w-7xl'}`}
+            className={`flex-1 px-4 pt-4 pb-[calc(var(--altura-barra)+24px)] sm:pt-6 ${anchoCompleto ? 'w-full max-w-none xl:px-6' : 'mx-auto w-full max-w-7xl'}`}
           >
             <ProveedorAsistente>
               <Outlet />
@@ -98,6 +98,8 @@ export function Layout() {
           <Sidebar
             abiertoMovil={menuMovilAbierto}
             alCerrarMovil={() => setMenuMovilAbierto(false)}
+            tema={tema}
+            alCambiarTema={setTema}
             plegado={menuPlegado}
             alCambiarPlegado={(plegado) => {
               setMenuPlegado(plegado);
@@ -105,6 +107,7 @@ export function Layout() {
             }}
           />
         </div>
+        <BarraMovil />
       </div>
     </ProveedorMovil>
   );

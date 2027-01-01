@@ -578,7 +578,7 @@ export function Dispensacion() {
                       {objetivo.lote}
                     </p>
                     {objetivo.caducidad && (
-                      <span className="inline-flex items-center rounded-lg bg-dispensar-bg px-2.5 py-1 text-sm font-bold text-dispensar">
+                      <span className="inline-flex items-center rounded-lg bg-dispensar-bg px-2 py-1 text-sm font-bold text-dispensar">
                         Caduca: {fecha(objetivo.caducidad)}
                       </span>
                     )}

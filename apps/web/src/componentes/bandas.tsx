@@ -35,11 +35,11 @@ export function BandaSustitucion({ prescrito, sustituto }: { prescrito: string; 
         <span>SUSTITUCIÓN — avisar al tutor y al veterinario prescriptor</span>
       </p>
       <div className="mt-1 grid gap-1 text-sm amplia:mt-2 sm:grid-cols-2 amplia:gap-3">
-        <div className="rounded-lg bg-superficie px-2 py-1 amplia:p-2.5">
+        <div className="rounded-lg bg-superficie px-2 py-1 amplia:p-2">
           <strong className="text-xs uppercase tracking-wide amplia:block">Prescrito:</strong>{' '}
           <span className="font-semibold amplia:text-base">{prescrito}</span>
         </div>
-        <div className="rounded-lg bg-superficie px-2 py-1 amplia:p-2.5">
+        <div className="rounded-lg bg-superficie px-2 py-1 amplia:p-2">
           <strong className="text-xs uppercase tracking-wide amplia:block">Se dispensa:</strong>{' '}
           <span className="font-semibold text-marca amplia:text-base">{sustituto}</span>
         </div>
@@ -103,7 +103,7 @@ export function RecordatorioTpv({ items }: { items: Cobro[] }) {
           return (
             <div
               key={`${i.cn}-${i.lote}-${i.formato ?? ''}`}
-              className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-superficie p-3.5 shadow-xs ring-1 ring-borde"
+              className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-superficie p-4 shadow-xs ring-1 ring-borde"
             >
               <div className="flex flex-wrap items-baseline gap-3">
                 <span className="font-mono text-3xl font-extrabold text-marca">{i.lote}</span>

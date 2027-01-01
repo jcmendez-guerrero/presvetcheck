@@ -23,7 +23,7 @@ export function BotonMovil() {
       <button
         type="button"
         data-testid="boton-movil"
-        className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-sm font-semibold hover:bg-fondo"
+        className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm font-semibold hover:bg-fondo"
         onClick={() => setAbierto(true)}
         title={m.conectado ? 'Móvil conectado' : 'Usar el móvil para fotos y códigos'}
       >

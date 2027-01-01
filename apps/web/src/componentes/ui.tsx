@@ -71,9 +71,9 @@ export function claseBoton(variante: VarianteBoton, tamano: TamanoBoton = 'md') 
   };
 
   const t: Record<TamanoBoton, string> = {
-    sm: 'min-h-11 px-3 py-1.5 text-sm',
+    sm: 'min-h-11 px-3 py-2 text-sm',
     md: 'min-h-11 px-4 py-2 text-sm',
-    lg: 'min-h-12 px-5 py-2.5 text-base',
+    lg: 'min-h-12 px-5 py-2 text-base',
   };
 
   return `inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${v[variante]} ${t[tamano]}`;
@@ -186,7 +186,7 @@ export function Campo({
 }) {
   const id = useId();
   return (
-    <label className="flex flex-col gap-1 text-sm">
+    <label className="flex min-w-0 flex-col gap-1 text-sm">
       <Etiqueta texto={etiqueta} info={info} dudoso={dudoso} />
       <input
         aria-invalid={error ? true : undefined}
@@ -227,14 +227,14 @@ export function Tarjeta({
 }) {
   return (
     <section
-      className={`rounded-xl border bg-superficie p-5 text-texto ${
+      className={`rounded-xl border bg-superficie p-4 text-texto sm:p-5 ${
         destacada ? 'border-2 border-marca/40 shadow-md' : 'border-borde shadow-xs'
       } ${className}`}
     >
       {(titulo || subtitulo) && (
         <div className="mb-3">
           {titulo && <h2 className="text-lg font-bold text-marca">{titulo}</h2>}
-          {subtitulo && <p className="text-sm text-texto-atenuado">{subtitulo}</p>}
+          {subtitulo && <p className="mt-1 text-sm text-texto-atenuado">{subtitulo}</p>}
         </div>
       )}
       {children}
@@ -259,7 +259,7 @@ export function Mensaje({
   return (
     <div
       role={tipo === 'error' ? 'alert' : 'status'}
-      className={`flex items-start gap-2.5 rounded-xl px-4 py-3 font-medium ring-1 ring-borde print:ring-black/5 ${c}`}
+      className={`flex items-start gap-2 rounded-xl px-4 py-3 font-medium ring-1 ring-borde print:ring-black/5 ${c}`}
     >
       <Icono aria-hidden className="mt-0.5 h-5 w-5 shrink-0 print:hidden" />
       <div className="min-w-0 flex-1">{children}</div>
@@ -278,7 +278,30 @@ export function Cargando({ texto = 'Cargando…' }: { texto?: string }) {
 
 /** Barra de acciones de un formulario largo: queda a la vista al pie mientras se rellena. */
 export const ACCIONES_FIJAS =
-  'sticky bottom-0 z-10 mt-3 flex flex-wrap gap-3 border-t border-borde bg-superficie py-3';
+  'sticky bottom-(--altura-barra) z-10 mt-3 flex flex-wrap gap-3 border-t border-borde bg-superficie py-3';
+
+/** Filtros que en el teléfono se pliegan tras un botón, para que se vean antes los resultados. Va dentro de un `.grid`. */
+export function FiltrosPlegables({ activos, children }: { activos: number; children: ReactNode }) {
+  const [abierto, setAbierto] = useState(false);
+  const id = useId();
+  return (
+    <>
+      <Boton
+        variante="contorno"
+        className="sm:hidden"
+        aria-expanded={abierto}
+        aria-controls={id}
+        onClick={() => setAbierto(!abierto)}
+      >
+        {abierto ? 'Ocultar filtros' : 'Mostrar filtros'}
+        {activos > 0 && ` (${activos})`}
+      </Boton>
+      <div id={id} className={`gap-3 sm:contents ${abierto ? 'grid' : 'hidden'}`}>
+        {children}
+      </div>
+    </>
+  );
+}
 
 const TONOS = {
   dispensar: 'bg-dispensar-bg text-dispensar',
@@ -301,7 +324,7 @@ export function Pildora({
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:shrink-0 ${TONOS[tono]}`}
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-bold [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:shrink-0 ${TONOS[tono]}`}
     >
       {icono}
       {children}
@@ -375,7 +398,7 @@ export function Dialogo({
         </div>
         {/* El cuerpo se desplaza y el pie queda fijo; el margen deja sitio al anillo de foco.
             Con poca altura (o mucho zoom) se desplaza el panel entero: si no, el cuerpo quedaría en una rendija. */}
-        <div className="-mx-1.5 flex min-h-0 flex-col gap-4 overflow-auto overscroll-contain p-1.5 baja:shrink-0 baja:overflow-visible">
+        <div className="-mx-2 flex min-h-0 flex-col gap-4 overflow-auto overscroll-contain p-2 baja:shrink-0 baja:overflow-visible">
           {children}
         </div>
         <div className="flex flex-wrap justify-end gap-3">{pie}</div>

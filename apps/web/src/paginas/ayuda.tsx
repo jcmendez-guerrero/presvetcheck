@@ -17,7 +17,7 @@ const bloque = (b: Bloque, i: number): ReactNode =>
       {inline(b.p)}
     </p>
   ) : (
-    <ul key={i} className="mt-2 list-disc space-y-1.5 pl-6 text-texto leading-relaxed">
+    <ul key={i} className="mt-2 list-disc space-y-2 pl-6 text-texto leading-relaxed">
       {b.lista.map((item, j) => (
         <li key={j}>{inline(item)}</li>
       ))}
@@ -44,7 +44,7 @@ export function Ayuda() {
       titulo="Ayuda"
       descripcion="Cómo funciona cada parte de la app. Pulsa una sección o busca una palabra."
     >
-      <label className="flex max-w-md items-center gap-2 rounded-xl border border-borde bg-superficie px-3.5 text-texto shadow-xs focus-within:ring-2 focus-within:ring-dorado">
+      <label className="flex max-w-md items-center gap-2 rounded-xl border border-borde bg-superficie px-4 text-texto shadow-xs focus-within:ring-2 focus-within:ring-dorado">
         <Search aria-hidden className="h-5 w-5 text-marca shrink-0" />
         <input
           aria-label="Buscar en la ayuda"
@@ -59,7 +59,7 @@ export function Ayuda() {
           <a
             key={s.id}
             href={`#${s.id}`}
-            className="inline-flex min-h-11 items-center rounded-full bg-superficie px-3.5 py-1.5 text-sm font-medium text-marca border border-marca/30 hover:bg-fondo transition-colors"
+            className="inline-flex min-h-11 items-center rounded-full bg-superficie px-4 py-2 text-sm font-medium text-marca border border-marca/30 hover:bg-fondo transition-colors"
           >
             {s.titulo}
           </a>

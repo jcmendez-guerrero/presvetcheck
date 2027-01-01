@@ -394,7 +394,7 @@ export function Revision() {
                 <span>
                   Receta de antimicrobianos <Info texto={AYUDA.antimicrobianos} />{' '}
                   {dud('receta.antimicrobianos') && (
-                    <span className="rounded bg-dorado/30 px-1.5 text-xs">Revisar</span>
+                    <span className="rounded bg-dorado/30 px-1 text-xs">Revisar</span>
                   )}
                   <span className="block text-sm text-texto-atenuado">
                     Validez de 5 días y declaración del art. 107.3 y 4 en cada medicamento
@@ -1171,7 +1171,7 @@ function LineaForm({
             <div className="mt-2 flex gap-2">
               <input
                 aria-label="Buscar medicamento"
-                className="min-h-11 flex-1 rounded-lg border px-3"
+                className="min-h-11 min-w-0 flex-1 rounded-lg border px-3"
                 value={busqueda}
                 placeholder="Escribe el nombre o el principio activo"
                 onChange={(e) => cambiarBusqueda(e.target.value)}
@@ -1192,7 +1192,7 @@ function LineaForm({
                 {cand.resultados.map((c, j) => (
                   <li
                     key={c.cn}
-                    className={`flex flex-wrap items-center justify-between gap-2 rounded-lg bg-superficie p-2.5 ring-1 text-texto ${j === 0 ? 'ring-marca' : 'ring-borde'}`}
+                    className={`flex flex-wrap items-center justify-between gap-2 rounded-lg bg-superficie p-2 ring-1 text-texto ${j === 0 ? 'ring-marca' : 'ring-borde'}`}
                   >
                     <span className="text-sm">
                       {c.nombre}

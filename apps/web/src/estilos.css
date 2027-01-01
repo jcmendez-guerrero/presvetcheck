@@ -5,6 +5,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 @custom-variant baja (@media (max-height: 575px));
 @custom-variant amplia (@media (min-width: 640px) and (min-height: 576px));
+/* Teléfono en vertical: lleva la barra de navegación al pie. */
+@custom-variant telefono (@media (max-width: 639.98px) and (min-height: 576px));
 
 /*
  * Sistema de Diseño Oficial Mundo Mascotix (SPEC §2.1 y Manual de Identidad Visual)
@@ -65,6 +67,13 @@
 :root {
   color-scheme: light;
   --altura-cabecera: 56px;
+  --altura-barra: 0px; /* Barra de navegación al pie, solo en el teléfono */
+}
+
+@media (max-width: 639.98px) and (min-height: 576px) {
+  :root {
+    --altura-barra: calc(56px + env(safe-area-inset-bottom));
+  }
 }
 
 /* ── Modo Oscuro Calibrado (Inspirado en la referencia interna) ── */
@@ -122,7 +131,7 @@ body {
  */
 html {
   scroll-padding-top: calc(var(--altura-cabecera) + var(--altura-banda, 0px) + 16px);
-  scroll-padding-bottom: 80px; /* Barra de acciones de los formularios largos */
+  scroll-padding-bottom: calc(80px + var(--altura-barra)); /* Barra de acciones de los formularios largos */
 }
 
 h1,
@@ -153,6 +162,27 @@ button {
     background-color: var(--color-superficie);
     border-color: var(--color-borde-campo);
     accent-color: var(--color-marca);
+    font-size: 1rem; /* Por debajo de 16 px, el iPhone amplía la página al tocar el campo */
+  }
+
+  input[type='checkbox'],
+  input[type='radio'] {
+    width: 1.25rem;
+    height: 1.25rem;
+    flex-shrink: 0;
+  }
+
+  /*
+   * Un texto largo no ensancha los formularios (specs/036): una rejilla sin columnas indicadas crecería hasta el texto
+   * más largo, y un desplegable, hasta su opción más larga. Las clases grid-cols-* ganan a esta regla.
+   */
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  select {
+    min-width: 0;
+    max-width: 100%;
   }
 
   input[type='file']::file-selector-button {
@@ -177,7 +207,7 @@ button {
   }
 
   .tabla th {
-    padding: 0.625rem 0.75rem;
+    padding: 0.5rem 0.75rem;
     color: var(--color-texto-atenuado);
     font-size: 0.75rem;
     font-weight: 700;
@@ -186,7 +216,7 @@ button {
   }
 
   .tabla td {
-    padding: 0.625rem 0.75rem;
+    padding: 0.5rem 0.75rem;
   }
 
   .tabla tbody tr {
