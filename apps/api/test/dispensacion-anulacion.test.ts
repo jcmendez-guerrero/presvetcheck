@@ -93,10 +93,14 @@ describe('dispensación concurrente y anulación', () => {
       );
     const registro = async () =>
       (
-        await new RegistrosService(E.deps).salidas('2020-01-01', '2030-12-31', {
-          incluirPropietario: false,
-          dniCompleto: false,
-        })
+        await new RegistrosService({ ...E.deps, rules: E.deps.rules.bundle }).salidas(
+          '2020-01-01',
+          '2030-12-31',
+          {
+            incluirPropietario: false,
+            dniCompleto: false,
+          },
+        )
       ).find((s) => s.recetaId === id)?.registro;
     expect((await guardar(false)).status).toBe(200);
     expect(await pendientes()).toContain(id);

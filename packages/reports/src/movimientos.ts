@@ -32,6 +32,7 @@ export const COLUMNAS_TODAS_SALIDAS = [
   'EMPLEADO',
   'REGISTRO',
   'CONCILIACIÓN CON TICKET',
+  'ESPECIE (TEXTO ORIGINAL)',
 ] as const;
 
 const ordenFecha = (a: Date | string, b: Date | string) => new Date(a).getTime() - new Date(b).getTime();
@@ -78,6 +79,7 @@ export function tablaTodasSalidas(
       s.empleado,
       s.registro ?? '',
       s.conciliacion ?? '',
+      s.especieOriginal ?? '',
       ...prop(s),
       ...(o.dniRetira ? [s.dniRetira ?? ''] : []),
     ]),

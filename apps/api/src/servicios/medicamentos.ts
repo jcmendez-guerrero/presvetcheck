@@ -1,6 +1,7 @@
 import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
 import { cimavetMaestra, filas, MAESTRA } from '@mmx/db';
 import {
+  autorizadoParaEspecie,
   concentracionDelNombre,
   type Candidato,
   type MedicamentoInfo,
@@ -66,22 +67,14 @@ export class MedicamentosService {
     return [...new Set([...exactos, ...parecidos].map((f) => f.id as number))].slice(0, limite);
   }
 
-  /** Especie de la receta: id de la maestra de especies (texto libre "Perro" → Perros). */
-  async especiePorTexto(texto: string | null): Promise<number | null> {
-    if (!texto) return null;
-    const t = normalizeText(texto);
-    const filas = await this.d.db
-      .select({ id: cimavetMaestra.id, nombre: cimavetMaestra.nombre })
-      .from(cimavetMaestra)
-      .where(and(eq(cimavetMaestra.tipo, MAESTRA.ESPECIES), gt(cimavetMaestra.id, 0)))
-      .orderBy(asc(cimavetMaestra.id));
-    const exacto = filas.find((f) => normalizeText(f.nombre) === t);
-    if (exacto) return exacto.id;
-    // Singular/plural: "perro" → "perros", "gato" → "gatos", "bovino".
-    const plural = filas.find(
-      (f) => normalizeText(f.nombre) === `${t}s` || normalizeText(f.nombre) === `${t}es`,
-    );
-    return plural?.id ?? null;
+  /** Especies de destino de CIMAVet, con las reglas y las asignaciones vigentes (specs/037). */
+  especies() {
+    return this.d.cimavet.especies(this.d.rules.bundle);
+  }
+
+  /** ¿Autorizado para la especie (código principal) o para su especie base? Lo mismo que decide el motor. */
+  private autorizado(m: MedicamentoInfo, especieId: number) {
+    return autorizadoParaEspecie(m, especieId, this.d.rules.bundle.equivalencia.especie_padre);
   }
 
   async nombresEspecies(ids: number[]): Promise<string[]> {
@@ -122,7 +115,8 @@ export class MedicamentosService {
       concentracion: concentracionDelNombre(m.nombre) ?? concentracion(m),
       antibiotico: m.antibiotico,
       psum: m.psum,
-      autorizadoEspecie: especieId === null ? null : m.especieIds.includes(especieId),
+      autorizadoEspecie:
+        especieId === null ? null : this.autorizado(m, (await this.especies()).canonica(especieId)),
     };
   }
 
@@ -145,7 +139,7 @@ export class MedicamentosService {
     const validas = pres.flatMap((p) => {
       const m = meds.get(p.nregistro);
       if (!m || m.estado !== 'autorizado') return [];
-      if (especieId !== null && !m.especieIds.includes(especieId)) return [];
+      if (especieId !== null && !this.autorizado(m, especieId)) return [];
       return [{ p, m }];
     });
     const out = await enParalelo(validas, 4, async ({ p, m }) => {

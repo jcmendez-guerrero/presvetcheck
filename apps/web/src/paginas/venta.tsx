@@ -9,6 +9,7 @@ import { RecordatorioTpv } from '../componentes/bandas';
 import { CampoDocumento } from '../componentes/campo-documento';
 import { CampoEscaneo } from '../componentes/escaner';
 import { ModalForzado } from '../componentes/forzado';
+import { SelectorEspecie } from '../componentes/selector-especie';
 import { Pagina } from '../componentes/layout';
 import { Boton, Campo, Mensaje, Tarjeta } from '../componentes/ui';
 import { ListaEnvases, useEnvases } from './dispensacion';
@@ -30,7 +31,7 @@ export function Venta() {
   const [comp, setComp] = useState<Comprobacion | null>(null);
   const [prop, setProp] = useState({ nombre: '', movil: '', direccion: '', dni: '' });
   const [tipoDoc, setTipoDoc] = useState<TipoDocumento>('DNI');
-  const [especie, setEspecie] = useState('');
+  const [especieId, setEspecieId] = useState<number | null>(null);
   const [ref, setRef] = useState('');
   const [motivoLote, setMotivoLote] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
@@ -62,7 +63,7 @@ export function Venta() {
         envases,
         motivoLoteDistinto: loteDistinto ? motivoLote : null,
         forzado,
-        especie: especie || null,
+        especieId,
         propietario: online ? { ...prop, tipoDocumento: tipoDoc } : { nombre: prop.nombre, movil: prop.movil },
         referenciaPedido: ref || null,
       });
@@ -126,7 +127,12 @@ export function Venta() {
             </Boton>
             <ListaEnvases envases={envases} setEnvases={setEnvases} recomendado={recomendado} />
             {loteDistinto && <Campo etiqueta="Motivo para no dispensar el lote recomendado" value={motivoLote} onChange={(e) => setMotivoLote(e.target.value)} />}
-            <Campo etiqueta={`Especie (si no se indica: ${comp.medicamento.especies.join(', ')})`} value={especie} onChange={(e) => setEspecie(e.target.value)} />
+            <SelectorEspecie
+              etiqueta={`Especie (si no se indica: ${comp.medicamento.especies.join(', ')})`}
+              vacio="(Sin indicar)"
+              valor={especieId}
+              onElegir={(e) => setEspecieId(e?.id ?? null)}
+            />
           </Tarjeta>
           <Tarjeta titulo={online ? '3. Datos del propietario (obligatorios)' : '3. Contacto del cliente (voluntario)'}>
             {!online && <p className="mb-3">Solo si el cliente quiere. Sirve para avisarle si se retira el lote.</p>}

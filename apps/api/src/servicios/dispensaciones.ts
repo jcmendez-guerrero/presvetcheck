@@ -25,7 +25,6 @@ import {
   transicionSustitucion,
   exigirMotivoLote,
   esAvisoDeLaPropuesta,
-  especieVentaSinReceta,
   planificarDispensacion,
   proponerLotes,
   documentoValido,
@@ -143,7 +142,7 @@ export interface SolicitudSinReceta {
   envases: EnvaseDispensado[];
   motivoLoteDistinto: string | null;
   forzado: SolicitudForzado | null;
-  especie: string | null;
+  especieId: number | null;
   propietario: PropietarioDatos | null;
   referenciaPedido: string | null;
   modo?: 'en_vivo' | 'retrospectivo' | null | undefined;
@@ -678,11 +677,11 @@ export class DispensacionesService {
     }
 
     const forma = await this.recetas.med.nombreMaestra(MAESTRA.FORMAS, med.formaId);
-    const especie =
-      conf.especie.texto ??
-      (await this.recetas.med.nombresEspecies(conf.especie.especieId ? [conf.especie.especieId] : [])).join(
-        ', ',
-      );
+    // Código y nombre oficial de la especie; sin identificar, lo que se escribió (specs/037).
+    const especies = await this.recetas.med.especies();
+    const elegida = conf.especie.especieId ?? especies.resolver(conf.especie.texto);
+    const especieIds = elegida === null ? null : [especies.canonica(elegida)];
+    const especie = elegida === null ? conf.especie.texto : especies.nombre(elegida);
     const ahora = ahoraDe(this.d);
     const avisos = [...avisosLinea, ...escaneo.filter((i) => i.severidad === 'AVISO').map((i) => i.code)];
     const prescrito = sust || cambioFormato || cambioConcentracion ? presPrescrita : null;
@@ -719,6 +718,7 @@ export class DispensacionesService {
             principioActivoTxt: this.recetas.med.textoPrincipiosActivos(med),
             formaTxt: forma,
             especieTxt: especie || null,
+            especieIds,
             lote: e.lote,
             caducidad: e.caducidad,
             // En fraccionada no se entrega ningún envase completo: cuentan las unidades de dosificación.
@@ -1009,7 +1009,15 @@ export class DispensacionesService {
     if (!retro) this.comprobarLotesDeVentas(s.envases, []);
     const forzados = this.comprobarBloqueos(productoIncs, escaneo, s.forzado);
     const forma = await this.recetas.med.nombreMaestra(MAESTRA.FORMAS, med.formaId);
-    const especie = especieVentaSinReceta(s.especie, await this.recetas.med.nombresEspecies(med.especieIds));
+    // Sin especie indicada, las de destino autorizadas del medicamento (§4.8).
+    const especies = await this.recetas.med.especies();
+    if (s.especieId !== null && !especies.seOfrece(s.especieId))
+      throw new DomainError('VALIDACION', 'La especie no está en la lista de CIMAVet');
+    const especieIds = s.especieId === null ? med.especieIds : [s.especieId];
+    const especie = especieIds
+      .map(especies.nombre)
+      .filter((x) => x !== null)
+      .join(', ');
     const ahora = ahoraDe(this.d);
     const ids = await this.d.db.transaction(async (tx) => {
       const propietarioId =
@@ -1029,6 +1037,7 @@ export class DispensacionesService {
             principioActivoTxt: this.recetas.med.textoPrincipiosActivos(med),
             formaTxt: forma,
             especieTxt: especie,
+            especieIds: especieIds.length ? especieIds : null,
             lote: e.lote,
             caducidad: e.caducidad,
             unidades: e.unidades,

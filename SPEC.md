@@ -180,7 +180,7 @@ Las severidades viven en `config/rules/receta-campos.v1.yaml` y las aprueba el f
 | Titular: nombre completo                                                           | BLOQUEANTE                                                                                                               | BLOQUEANTE                     |                                                                                                                          |
 | Titular: teléfono                                                                  | AVISO                                                                                                                    | BLOQUEANTE                     |                                                                                                                          |
 | Código REGA                                                                        | N/A                                                                                                                      | BLOQUEANTE                     |                                                                                                                          |
-| Especie                                                                            | BLOQUEANTE                                                                                                               | BLOQUEANTE                     | Se normaliza contra la maestra de especies de CIMAVet                                                                    |
+| Especie                                                                            | BLOQUEANTE                                                                                                               | BLOQUEANTE                     | Se elige de la maestra de especies de CIMAVet (specs/037)                                                                |
 | Identificación del animal                                                          | BLOQUEANTE si la especie tiene identificación individual obligatoria (perro, gato, hurón → microchip); AVISO en el resto | BLOQUEANTE (individual o lote) | Lista de especies con ID individual configurable                                                                         |
 | Nº de animales                                                                     | AVISO                                                                                                                    | BLOQUEANTE                     |                                                                                                                          |
 | Fecha de emisión                                                                   | BLOQUEANTE                                                                                                               | BLOQUEANTE                     | Base del cálculo de validez                                                                                              |
@@ -469,7 +469,8 @@ Tres plantillas de exportación, mismo orden de columnas que el requisito:
 
 Columnas internas añadidas **al final** (o en hoja aparte `trazabilidad`, configurable): `ID DISPENSACIÓN | CANAL | TIPO RECETA | PLATAFORMA | SUSTITUCIÓN (S/N) | FORZADO (S/N) | DEFECTOS FORZADOS | MEDICAMENTO PRESCRITO (si sustitución) | AUTORIZADO POR | EMPLEADO | MÉTODO CAPTURA | ANULADA (S/N)`.
 
-Notas: `PRINCIPIO ACTIVO` concatena todos con cantidad (`amoxicilina 200 mg; ácido clavulánico 50 mg`). `ESPECIE` en ventas sin receta: la que indica el cliente o, si no la indica, las especies de destino autorizadas del medicamento. Fechas `dd/mm/aaaa`.
+Notas: `PRINCIPIO ACTIVO` concatena todos con cantidad (`amoxicilina 200 mg; ácido clavulánico 50 mg`). `ESPECIE` en ventas sin receta: la que indica el cliente o, si no la indica, las especies de destino autorizadas del medicamento.
+Es el nombre oficial de CIMAVet; el texto guardado va en la última columna interna, `ESPECIE (TEXTO ORIGINAL)`, y si no se identifica la especie, también en `ESPECIE` (specs/037). Fechas `dd/mm/aaaa`.
 
 ### 4.9 Módulo de entradas (recepción de mercancía)
 
@@ -710,6 +711,8 @@ Convenciones: `snake_case`, PK `uuid` (v7), `created_at/updated_at timestamptz`,
 - `cimavet_presentacion` (cn PK, nregistro FK, nombre, nombre_norm, comerc, estado jsonb, raw, fetched_at)
 - `cimavet_med_principio_activo` (nregistro, pa_id, nombre, cantidad_raw, cantidad_valor numeric, unidad_raw, unidad_canonica, normalizable bool, orden)
 - `cimavet_med_especie`, `cimavet_med_via`, `cimavet_med_atc`
+- `cimavet_maestra` (tipo, clave, id, nombre, nombre_norm, vigente bool: `false` si CIMAVet retira la especie)
+- `especie_conciliacion` (id, seq, texto_norm, especie_id null, creado_por, created_at): especie asignada a un texto; solo inserción, vale la última (specs/037)
 - `cimavet_med_indicacion` (nregistro, indicacion_id, nombre, especie_id)
 - `cimavet_med_tiempo_espera` (nregistro, especie_id, tejido, cantidad, unidad, forma_via_admin, no_aplica_tejido)
 - `cimavet_nota` (nregistro, num, ref, asunto, fecha, url)
@@ -741,7 +744,7 @@ Convenciones: `snake_case`, PK `uuid` (v7), `created_at/updated_at timestamptz`,
 - `receta_imagen` (receta_id, pagina, blob_path, mime, sha256)
 - `receta_linea` (id, receta_id, orden, texto_medicamento, texto_principio_activo, forma_texto, concentracion_texto, cantidad_envases, formato_texto, unidades_max, posologia jsonb, duracion_dias, tiempo_espera_texto, nregistro null, cn_prescrito null, decision, motivos jsonb,
   estado PENDIENTE|DISPENSADA|PENDIENTE_ENTREGA|NO_CONFORME|PEDIDA|NO_EN_RECETA|NO_QUERIDA, espera_desde null, espera_descartada_at null)
-- `dispensacion` (id, receta_linea_id null, canal presencial|online, con_receta bool, cn, nregistro, nombre_farmaco, principio_activo_txt, forma_txt, especie_txt, lote, caducidad, unidades, gtin, serial, metodo_captura scanner|camara|manual, lote_fefo_recomendado, motivo_lote_distinto,
+- `dispensacion` (id, receta_linea_id null, canal presencial|online, con_receta bool, cn, nregistro, nombre_farmaco, principio_activo_txt, forma_txt, especie_txt, especie_ids int[] null, lote, caducidad, unidades, gtin, serial, metodo_captura scanner|camara|manual, lote_fefo_recomendado, motivo_lote_distinto,
   es_sustitucion bool, cn_prescrito, sustitucion_id null, cambio_formato bool, forzado bool, defectos_forzados text[], motivo_forzado, revisado_garante jsonb null, propietario_id null, referencia_pedido null, empleado, fecha_venta timestamptz, anulada_por null, unidades_forma null, unidades_texto null, fraccion jsonb null: producto, motivo, acuerdo y fracción autorizada) — **append-only**
 - `sustitucion` (id, receta_linea_id, cn_propuesto, equivalencia jsonb, consentimiento_tutor jsonb, aviso_veterinario jsonb, urgencia jsonb null, autorizacion jsonb, anotacion jsonb, estado, modo PRE|POST)
 - `pedido_pendiente` (id, cn, nregistro, unidades, motivo, receta_linea_id null, contacto_tutor cifrado null, estado pendiente|recibido|entregado|cancelado)
@@ -787,6 +790,8 @@ Todas bajo `/api`, JSON, autenticación Entra, autorización por rol (sección 9
 | `GET /medicamentos/buscar?q=&especie=&forma=`                                                       | empleado                      | Candidatos desde la caché                                |
 | `GET /medicamentos/:nregistro`                                                                      | empleado                      | Detalle (con verificación en vivo opcional)              |
 | `GET /medicamentos/:nregistro/equivalentes?especie=&indicacion=`                                    | empleado                      | Equivalentes con estado de equivalencia y stock          |
+| `GET /especies`                                                                                     | empleado / admin              | Especies de CIMAVet que se ofrecen (specs/037)           |
+| `GET /especies/conciliacion`, `POST /especies/conciliacion`                                         | veterinaria responsable       | Textos de especie sin identificar (specs/037)            |
 | `GET /stock/:cn/fefo?unidades=&duracionDias=`                                                       | empleado                      | Propuesta de lote(s)                                     |
 | `POST /scan/parse`                                                                                  | empleado                      | Parsea un código GS1 → GTIN, CN, lote, caducidad, serie  |
 | `POST /dispensaciones`                                                                              | empleado                      | Confirma una dispensación (con o sin receta)             |
@@ -827,13 +832,13 @@ Todas bajo `/api`, JSON, autenticación Entra, autorización por rol (sección 9
 
 1. **Inicio:** botones grandes "Receta", "Venta sin receta", "Pedido online", "Recepción de mercancía"; contador de pendientes (sustituciones, no conformes, outbox).
 2. **Nueva receta:** cámara multipágina o subida; guía de encuadre; indicador de calidad (desenfoque/brillo) antes de enviar.
-3. **Revisión de datos:** imagen ampliable + formulario por bloques (receta, veterinario, titular/animal, líneas). Campos dudosos resaltados; casilla de comprobación final.
+3. **Revisión de datos:** imagen ampliable + formulario por bloques (receta, veterinario, titular/animal, líneas). Campos dudosos resaltados; casilla de comprobación final. La especie se elige de la lista de CIMAVet, con buscador; si las reglas no dicen si es productora de alimentos, hay que responderlo (specs/037).
 4. **Resultado:** tarjeta por línea con estado (color + icono + texto), motivos legibles ("La receta caducó el 12/10/2026"), y la acción principal según el estado.
 5. **Dispensación:** lote recomendado grande (lote, caducidad, ubicación), campo de escaneo con foco permanente, validación inmediata, botón "Confirmar dispensación". En sustitución, banda ámbar fija (4.4.3).
 6. **Asistente de sustitución:** pasos con registro de consentimiento, aviso al veterinario (con texto generado para copiar), estado de la autorización del garante en tiempo real, etiqueta de anotación imprimible.
 7. **Venta sin receta / Online:** escaneo → comprobación de no sujeto a prescripción → lote FEFO → datos de propietario si es online → confirmar.
 8. **Recepción:** cabecera (distribuidor, albarán, fecha) + lista de líneas; buscador con autocompletado; escaneo; panel de datos faltantes; resumen y "Finalizar". Las recepciones se consultan en una tabla filtrable (nº de albarán o factura, proveedor, estado, fechas de recepción, compra y registro), ordenable y paginada (specs/014).
-9. **Pendientes / bandeja del garante:** recetas a la espera de pedido, con buscador y acceso a su resultado (specs/024); pendientes por tipo, con aprobación/rechazo y comentario; MFA obligatorio.
+9. **Pendientes / bandeja del garante:** recetas a la espera de pedido, con buscador y acceso a su resultado (specs/024); especies sin identificar, solo para la veterinaria responsable (specs/037); pendientes por tipo, con aprobación/rechazo y comentario; MFA obligatorio.
 10. **Registros y reportes:** filtros por fechas, plantilla, exportación.
 10a. **Retiradas** (specs/018): albarán de retirada con varias líneas (código nacional con escaneo, lote y caducidad propuestos del registro de entradas, unidades, motivo, proveedor y casilla «Actualizar stock en Siweb360»), listado filtrable y vista imprimible (original al confirmar, «COPIA» después; anulación con motivo). El registro de bajas añade las columnas CADUCIDAD y PROVEEDOR.
 10b. **Alta manual de receta** (solo veterinaria responsable, `specs/011`): motivo y dónde está el papel → revisión sin imagen con medicamento y especie de CIMAVet y «Fecha en que se entregó» → resultado (validez en esa fecha) → entrega retrospectiva con lote y caducidad, sin stock. En Registros, columna interna `ALTA MANUAL (S/N)` y filtro; hoja «8 Altas manuales» en el reporte semanal.
@@ -1028,6 +1033,7 @@ Script `apps/worker/src/spikes/siweb-write-check.ts`. Como solo existe el almac�
 | D-16  | ~~Base jurídica del panel de análisis~~ **RESUELTA (2026-12-25):** interés legítimo, con alta en el RAT, aviso a los clientes y derecho de oposición (specs/026, FR-033). `ANALYTICS_DASHBOARD` se activa en cada entorno                            | `disabled`                        | Protección de datos                   |
 | D-19a | Cambiar el IVA de un producto por la API de Siweb360 (hoy solo se puede leer), por el outbox cuando exista (specs/019)                                                                                                                               | Tarea manual                      | JC                                    |
 | D-20  | Fracciones (specs/031): ¿vale una fracción distinta de la que nombra CIMAVet? ¿Y si la receta solo indica cajas? Severidades en `receta-campos.v1.yaml`                                                                                              | Permitir con aviso y revisión     | Veterinaria responsable               |
+| D-21  | Especies (specs/037): sinónimos, especies que no se ofrecen, grupos que no se asignan solos y especies productoras de alimentos                                                                                                                      | Listas de `especies.v1.yaml`      | Veterinaria responsable               |
 
 ---
 

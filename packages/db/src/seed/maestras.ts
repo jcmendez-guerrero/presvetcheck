@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { existsSync } from 'node:fs';
-import { sql } from 'drizzle-orm';
+import { and, eq, notInArray, sql } from 'drizzle-orm';
 import { streamXmlRecords, xmlText } from '@mmx/shared/node';
 import type { DbOrTx } from '../client';
 import { cimavetMaestra, MAESTRA } from '../schema';
@@ -133,6 +133,7 @@ export async function importarMaestras(
     let leidos = 0;
     let descartados = 0;
     let batch: Row[] = [];
+    const vistas = new Set<string>();
     const flush = async () => {
       if (!batch.length) return;
       // Deduplica dentro del lote (clave repetida en el diccionario → gana la última).
@@ -142,7 +143,12 @@ export async function importarMaestras(
         .values(unique)
         .onConflictDoUpdate({
           target: [cimavetMaestra.tipo, cimavetMaestra.clave],
-          set: { id: sql`excluded.id`, codigo: sql`excluded.codigo`, nombre: sql`excluded.nombre` },
+          set: {
+            id: sql`excluded.id`,
+            codigo: sql`excluded.codigo`,
+            nombre: sql`excluded.nombre`,
+            vigente: true,
+          },
         });
       batch = [];
     };
@@ -157,10 +163,17 @@ export async function importarMaestras(
         descartados++;
         continue;
       }
+      vistas.add(clave);
       batch.push({ tipo: d.tipo, clave, id, codigo: codigo?.trim() ?? null, nombre });
       if (batch.length >= 500) await flush();
     }
     await flush();
+    // Una especie que ya no viene en el diccionario deja de ofrecerse, pero conserva su nombre para el histórico.
+    if (d.tipo === MAESTRA.ESPECIES && vistas.size)
+      await db
+        .update(cimavetMaestra)
+        .set({ vigente: false })
+        .where(and(eq(cimavetMaestra.tipo, d.tipo), notInArray(cimavetMaestra.clave, [...vistas])));
     informe[d.fichero] = { leidos, descartados };
   }
   return informe;

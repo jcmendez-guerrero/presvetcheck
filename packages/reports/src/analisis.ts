@@ -44,6 +44,7 @@ export interface SalidaAnalisis {
   fraccion: boolean;
   /** Nulo en las importadas: no lo indican. */
   sustitucion: boolean | null;
+  /** Nombre oficial; nulo si no se identifica o la salida lleva varias especies (specs/037). */
   especie: string | null;
 }
 /** Entrada o retirada vigente; `grupo` es el proveedor o el motivo. */

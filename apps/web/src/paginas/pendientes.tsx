@@ -5,6 +5,7 @@ import { ApiError, get, post } from '../lib/api';
 import { CN, fecha } from '../lib/textos';
 import { Pagina } from '../componentes/layout';
 import { Boton, Cargando, Campo, Mensaje, Tarjeta } from '../componentes/ui';
+import { EspeciesSinIdentificar } from '../componentes/especies-sin-identificar';
 import { MovimientosSinJustificar } from '../componentes/movimientos-siweb';
 import { RecetasEnEspera, type RecetaEnEspera } from '../componentes/recetas-en-espera';
 import { TicketMultiRxModal } from '../componentes/ticket-multi-rx';
@@ -436,6 +437,7 @@ export function PaginaPendientes() {
           ))}
         </ul>
       </Tarjeta>
+      <EspeciesSinIdentificar />
       <EnviosSiwebEnRevision />
       <MovimientosSinJustificar />
       {verTicketId && (

@@ -32,7 +32,7 @@ export async function rutasMedicamentos(app: App, d: AppDeps) {
     },
     async (req) =>
       d.cimavet.buscar(req.query.q, {
-        especieId: req.query.especie ?? null,
+        especieIds: req.query.especie ? (await med.especies()).equivalentes(req.query.especie) : null,
         formaId: req.query.forma ?? null,
       }),
   );
@@ -96,13 +96,14 @@ export async function rutasMedicamentos(app: App, d: AppDeps) {
       const p = await med.info(req.params.nregistro);
       if (!p) throw new DomainError('NO_ENCONTRADO');
       const cands = await med.candidatos(p.nregistro, '');
+      const especieId = req.query.especie ? (await med.especies()).canonica(req.query.especie) : null;
       const out = [];
       for (const c of cands.filter((x) => x.medicamento.nregistro !== p.nregistro)) {
         const e = evaluarEquivalencia(
           p,
           c.medicamento,
           {
-            especieId: req.query.especie ?? null,
+            especieId,
             especieProduccion: req.query.produccion === '1',
             clase: 'ordinaria',
             indicacion: req.query.indicacion ?? null,
@@ -241,7 +242,7 @@ export async function rutasMedicamentos(app: App, d: AppDeps) {
       },
     },
     async (req) => {
-      const { prescritoNregistro, candidatoNregistro, especie, indicacion } = req.body;
+      const { prescritoNregistro, candidatoNregistro, indicacion } = req.body;
       let p = await med.info(prescritoNregistro);
       if (!p) {
         const pres = await med.presentacion(prescritoNregistro);
@@ -259,10 +260,10 @@ export async function rutasMedicamentos(app: App, d: AppDeps) {
         );
       }
 
-      const especieId = await med.especiePorTexto(especie);
-      if (especieId === null) {
-        throw new DomainError('VALIDACION', `Especie "${especie}" no encontrada`);
-      }
+      const especies = await med.especies();
+      const especieId = especies.canonica(req.body.especieId);
+      if (!especies.seOfrece(especieId))
+        throw new DomainError('VALIDACION', 'La especie no está en la lista de CIMAVet');
 
       const esBloqueanteDuro =
         p.biologico ||
@@ -284,7 +285,7 @@ export async function rutasMedicamentos(app: App, d: AppDeps) {
         try {
           const formasIds = [p.formaId, c.formaId].filter((x): x is number => typeof x === 'number');
           const viasIds = [...viasPrescritoIds, ...viasCandidatoIds];
-          const especiesIds = [...p.especieIds, ...c.especieIds, ...(especieId ? [especieId] : [])];
+          const especiesIds = [...p.especieIds, ...c.especieIds, especieId];
           const mapaNombres = await d.cimavet.nombresFicha({
             formas: formasIds,
             vias: viasIds,
@@ -310,7 +311,7 @@ export async function rutasMedicamentos(app: App, d: AppDeps) {
             especiesCandidato: c.especieIds
               .map((e) => mapaNombres.especies.get(e))
               .filter((x): x is string => typeof x === 'string'),
-            especieContexto: especieId !== null ? (mapaNombres.especies.get(especieId) ?? null) : null,
+            especieContexto: mapaNombres.especies.get(especieId) ?? null,
           };
         } catch {
           // Degradación suave si no están disponibles las maestras

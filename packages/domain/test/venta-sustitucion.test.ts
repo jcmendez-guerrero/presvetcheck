@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DomainError, Rol } from '@mmx/shared';
 import { dniNieValido, normalizarDni } from '../src/dni';
-import {
-  especieVentaSinReceta,
-  validarContactoVoluntario,
-  validarPropietario,
-  validarVentaSinReceta,
-} from '../src/venta';
+import { validarContactoVoluntario, validarPropietario, validarVentaSinReceta } from '../src/venta';
 import {
   modoEfectivo,
   nuevaSustitucion,
@@ -94,10 +89,6 @@ describe('venta sin receta y online (SPEC §4.7)', () => {
     ${'con documento'} | ${{ ...contacto, dni: '12345678Z' }}     | ${'VALIDACION'}
   `('contacto voluntario en la tienda: $descripcion → $error', ({ p, error }) => {
     expect(err(() => validarContactoVoluntario(p))).toBe(error);
-  });
-  it('especie en venta sin receta', () => {
-    expect(especieVentaSinReceta('Gato', ['Perros'])).toBe('Gato');
-    expect(especieVentaSinReceta(null, ['Perros', 'Gatos'])).toBe('Perros, Gatos');
   });
 });
 
