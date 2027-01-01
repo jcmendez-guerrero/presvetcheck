@@ -63,6 +63,7 @@ export const REDACCION = [
   '*.retira',
   '*.referencia',
   '*.destinatario',
+  '*.destinatarios',
   '*.explicacion',
 ];
 

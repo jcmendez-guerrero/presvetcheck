@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { eq, sql } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 import ExcelJS from 'exceljs';
 import {
+  accesoApi,
+  auditEvent,
   distribuidor,
   entradaImportada,
   filas,
@@ -14,10 +16,18 @@ import {
   retirada,
   retiradaAnulacion,
   retiradaLinea,
+  salidaImportada,
   siwebMovimiento,
+  usuario,
 } from '@mmx/db';
-import { BuscarTrazabilidadResponse, Recorrido } from '@mmx/shared';
-import { api, entorno, type Entorno } from './entorno';
+import {
+  ACCION_DESTINATARIOS,
+  BuscarTrazabilidadResponse,
+  DestinatariosResponse,
+  Recorrido,
+} from '@mmx/shared';
+import { buildApp } from '../src/app';
+import { api, entorno, sinAuditoria, type Entorno } from './entorno';
 
 /** Trazabilidad por lote (specs/022). Todos los datos son inventados. */
 const CN = '570016';
@@ -357,5 +367,289 @@ describe('GET /api/trazabilidad/recorrido?formato=xlsx', () => {
     const { res } = await ver('123458', lote, 'dev-empleado', '&formato=xlsx');
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-disposition']).toBe('attachment; filename="trazabilidad-123458-X____Y.xlsx"');
+  });
+});
+
+describe('persona destinataria (specs/036)', () => {
+  const CN_DEST = '123461';
+  const LOTE = 'DEST-1';
+  const DATOS = [
+    'Titular Receta',
+    '600000001',
+    'Compradora Online',
+    '600000002',
+    'Persona Importada',
+    'Calle Importada 3',
+    'Clienta Tienda',
+    '600000004',
+  ];
+  const DNI = ['12345678Z', '5678Z'];
+  let ids: Record<'receta' | 'online' | 'importada' | 'tienda' | 'anonima' | 'anulada', string>;
+
+  const pedir = (o: object = {}, u: Parameters<typeof api>[1] = 'dev-empleado', app = E.app) =>
+    api(app, u, 'POST', '/api/trazabilidad/destinatarios', { cn: CN_DEST, lote: LOTE, ...o });
+  const consultas = (u: Parameters<typeof api>[1] = 'dev-admin', q = 'desde=2026-10-14&hasta=2026-10-14') =>
+    api(E.app, u, 'GET', `/api/trazabilidad/destinatarios/consultas?${q}`);
+  const apuntes = () =>
+    E.h.db
+      .select()
+      .from(auditEvent)
+      .where(eq(auditEvent.accion, ACCION_DESTINATARIOS))
+      .orderBy(desc(auditEvent.seq));
+  const celdas = async (r: Awaited<ReturnType<typeof api>>) => {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(r.res.rawPayload as unknown as ExcelJS.Buffer);
+    return JSON.stringify(wb.worksheets.map((w) => w.getSheetValues()));
+  };
+
+  beforeAll(async () => {
+    const { db, cipher: c } = E.deps;
+    const persona = async (nombre: string, movil: string) =>
+      (
+        await db
+          .insert(propietario)
+          .values({
+            nombreEnc: c.encrypt(nombre),
+            movilEnc: c.encrypt(movil),
+            dniEnc: c.encrypt('12345678Z'),
+          })
+          .returning()
+      )[0]!.id;
+    const [rx] = await db
+      .insert(receta)
+      .values({
+        tipo: 'papel',
+        numero: 'DEST-RX',
+        estado: 'CONFIRMADA',
+        creadaPor: 'e',
+        rega: 'ES123456789012',
+        confirmacion: {
+          _cifrado: true,
+          titular: {
+            nombre: c.encrypt('Titular Receta'),
+            telefono: c.encrypt('600000001'),
+            dni: c.encrypt('12345678Z'),
+            direccion: c.encrypt('Calle Receta 1'),
+          },
+        } as never,
+      })
+      .returning();
+    const vender = (o: { unidades?: number; propietarioId?: string; anula?: string } = {}) =>
+      venta({ cn: CN_DEST, lote: LOTE, unidades: 1, ...o });
+    const conReceta = await vender({ unidades: 2 });
+    const online = await vender({ propietarioId: await persona('Compradora Online', '600000002') });
+    // `dispensacion` no admite cambios: se ajusta con los disparadores apagados.
+    await db.execute(sql`alter table dispensacion disable trigger user`);
+    await db.execute(
+      sql`update dispensacion set con_receta = true, receta_id = ${rx!.id}::uuid where id = ${conReceta}::uuid`,
+    );
+    await db.execute(sql`update dispensacion set canal = 'online' where id = ${online}::uuid`);
+    await db.execute(sql`alter table dispensacion enable trigger user`);
+    const tienda = await vender({ propietarioId: await persona('Clienta Tienda', '600000004') });
+    const anonima = await vender();
+    const anulada = await vender({ propietarioId: await persona('Clienta Anulada', '600000005') });
+    await vender({ propietarioId: await persona('Clienta Anulada', '600000005'), anula: anulada });
+    const [imp] = await db
+      .insert(importacion)
+      .values({ tipo: 'salidas', fichero: 's.csv', sha256: 'dest', filas: 1, creadaPor: 'e' })
+      .returning();
+    const [importada] = await db
+      .insert(salidaImportada)
+      .values({
+        importacionId: imp!.id,
+        fila: 1,
+        fecha: '2025-01-10',
+        plantilla: 'A',
+        nombreFarmaco: 'Med',
+        cn: CN_DEST,
+        lote: LOTE,
+        unidades: 1,
+        propietarioNombreEnc: c.encrypt('Persona Importada'),
+        propietarioDireccionEnc: c.encrypt('Calle Importada 3'),
+      })
+      .returning();
+    ids = { receta: conReceta, online, importada: importada!.id, tienda, anonima, anulada };
+  });
+
+  it.each(['pantalla', 'lista', 'informe'])(
+    'uso %s: queda en el rastro de acceso (specs/028)',
+    async (uso) => {
+      const rastro = () => E.h.db.select().from(accesoApi).where(eq(accesoApi.datosTitular, true));
+      const antes = (await rastro()).length;
+      expect((await pedir({ uso })).status).toBe(200);
+      expect(await rastro()).toHaveLength(antes + 1);
+    },
+  );
+
+  it('cada entrega con su persona, sin DNI, y un apunte sin datos personales', async () => {
+    const antes = (await apuntes()).length;
+    const r = await pedir({ lote: ' dest-1' });
+    expect(r.status).toBe(200);
+    expect(r.res.headers['cache-control']).toBe('no-store');
+    const b = DestinatariosResponse.parse(r.json);
+    expect(b.destinatarios).toEqual({
+      [ids.receta]: {
+        nombre: 'Titular Receta',
+        telefono: '600000001',
+        direccion: null,
+        rega: 'ES123456789012',
+        borrable: false,
+      },
+      [ids.online]: {
+        nombre: 'Compradora Online',
+        telefono: '600000002',
+        direccion: null,
+        rega: null,
+        borrable: false,
+      },
+      [ids.importada]: {
+        nombre: 'Persona Importada',
+        telefono: null,
+        direccion: 'Calle Importada 3',
+        rega: null,
+        borrable: false,
+      },
+      [ids.tienda]: {
+        nombre: 'Clienta Tienda',
+        telefono: '600000004',
+        direccion: null,
+        rega: null,
+        borrable: true,
+      },
+      [ids.anulada]: expect.objectContaining({ nombre: 'Clienta Anulada' }),
+    });
+    expect(b.localizables).toEqual({ entregas: 4, unidades: 5, conFracciones: false });
+    expect(b.sinLocalizar).toEqual({ entregas: 1, unidades: 1, conFracciones: false });
+    for (const x of DNI) expect(sinIds(r.res.body)).not.toContain(x);
+
+    const [a, ...resto] = await apuntes();
+    expect(resto).toHaveLength(antes);
+    expect(a).toMatchObject({
+      actor: 'dev-empleado',
+      entidad: 'lote',
+      entidadId: null,
+      despues: { cn: CN_DEST, lote: LOTE, uso: 'pantalla', entregas: 5 },
+    });
+    for (const x of DATOS) expect(JSON.stringify(a)).not.toContain(x);
+  });
+
+  it.each([
+    [null, 401],
+    ['dev-empleado', 200],
+    ['dev-veterinaria', 200],
+    ['dev-admin', 200],
+  ] as const)('%s → %i', async (u, status) => {
+    expect((await pedir({}, u)).status).toBe(status);
+  });
+
+  it('un usuario sin ningún rol no entra', async () => {
+    const app = await buildApp({
+      deps: {
+        ...E.deps,
+        config: { ...E.deps.config, AUTH_MODE: 'entra', ENTRA_CLIENT_ID: 'c' } as typeof E.deps.config,
+      },
+      auth: {
+        verificar: async () => ({ oid: 'sin-rol', name: 'Sin Rol', azp: 'c', scp: 'acceso', roles: [] }),
+      },
+    });
+    const r = await app.inject({
+      method: 'POST',
+      url: '/api/trazabilidad/destinatarios',
+      headers: { authorization: 'Bearer x' },
+      payload: { cn: CN_DEST, lote: LOTE },
+    });
+    expect(r.statusCode).toBe(403);
+    await app.close();
+  });
+
+  it.each([
+    ['sin lote', { lote: undefined }, 400],
+    ['lote en blanco', { lote: ' ' }, 400],
+    ['uso desconocido', { uso: 'otro' }, 400],
+    ['lote sin movimientos', { lote: 'NO-EXISTE' }, 404],
+  ])('%s → sin apunte', async (_n, o, status) => {
+    const antes = (await apuntes()).length;
+    expect((await pedir(o)).status).toBe(status);
+    expect(await apuntes()).toHaveLength(antes);
+  });
+
+  it('el recorrido, la búsqueda y el Excel normal siguen sin datos personales', async () => {
+    const xlsx = await ver(CN_DEST, LOTE, 'dev-empleado', '&formato=xlsx');
+    const textos = [
+      (await ver(CN_DEST, LOTE)).res.body,
+      (await buscar({ q: LOTE })).res.body,
+      await celdas(xlsx),
+    ];
+    for (const t of textos) for (const x of DATOS) expect(t).not.toContain(x);
+    expect((await buscar({ q: 'Clienta Tienda' })).json.resultados).toEqual([]);
+  });
+
+  it('lista de personas a avisar: las vigentes, sin DNI', async () => {
+    const r = await pedir({ uso: 'lista' });
+    expect(r.res.headers['content-disposition']).toBe(
+      `attachment; filename="avisar-${CN_DEST}-${LOTE}.xlsx"`,
+    );
+    expect(r.res.headers['cache-control']).toBe('no-store');
+    const t = await celdas(r);
+    for (const x of [...DATOS, 'Persona no identificada']) expect(t).toContain(x);
+    for (const x of ['Clienta Anulada', ...DNI]) expect(sinIds(t)).not.toContain(x);
+    expect((await apuntes())[0]!.despues).toMatchObject({ uso: 'lista', entregas: 5 });
+  });
+
+  it('informe con destinatarios e impresión: con su apunte y sin DNI', async () => {
+    const r = await pedir({ uso: 'informe' });
+    expect(r.res.headers['content-disposition']).toBe(
+      `attachment; filename="trazabilidad-${CN_DEST}-${LOTE}-destinatarios.xlsx"`,
+    );
+    const t = await celdas(r);
+    for (const x of [...DATOS, 'Contiene datos personales']) expect(t).toContain(x);
+    for (const x of DNI) expect(sinIds(t)).not.toContain(x);
+    expect((await apuntes())[0]!.despues).toMatchObject({ uso: 'informe' });
+    expect((await pedir({ uso: 'impreso' })).status).toBe(200);
+    expect((await apuntes())[0]!.despues).toMatchObject({ uso: 'impreso' });
+  });
+
+  it('si el apunte falla, ningún uso entrega datos, ni en la respuesta ni en los registros técnicos', async () => {
+    const lineas: string[] = [];
+    const app = await buildApp({ deps: E.deps, logger: { write: (l) => void lineas.push(l) } });
+    await sinAuditoria(E, async () => {
+      for (const uso of ['pantalla', 'lista', 'informe', 'impreso']) {
+        const r = await pedir({ uso }, 'dev-empleado', app);
+        expect(r.status).toBe(500);
+        for (const x of DATOS) expect(r.res.body).not.toContain(x);
+      }
+    });
+    await app.close();
+    const log = lineas.join('');
+    expect(log).toContain('error no controlado');
+    for (const x of DATOS) expect(log).not.toContain(x);
+  });
+
+  it('consultas: quién, qué y cuándo, de la más reciente a la más antigua', async () => {
+    await pedir({}, 'dev-veterinaria');
+    await pedir({ uso: 'lista' });
+    const r = await consultas();
+    expect(r.status).toBe(200);
+    expect(r.res.headers['cache-control']).toBe('no-store');
+    expect(r.json.consultas.slice(0, 2)).toEqual([
+      {
+        at: '2026-10-14T10:00:00.000Z',
+        nombre: 'Empleada de prueba',
+        accion: 'lista',
+        cn: CN_DEST,
+        lote: LOTE,
+        entregas: 5,
+      },
+      expect.objectContaining({ nombre: 'Veterinaria responsable de prueba', accion: 'pantalla' }),
+    ]);
+    for (const x of DATOS) expect(r.res.body).not.toContain(x);
+    // Sin nombre guardado (la purga lo elimina a los 5 años), el identificador.
+    await E.h.db.delete(usuario).where(eq(usuario.entraOid, 'dev-empleado'));
+    expect((await consultas()).json.consultas[0].nombre).toBe('dev-empleado');
+    expect((await consultas('dev-veterinaria')).status).toBe(200);
+    expect((await consultas('dev-empleado')).status).toBe(403);
+    expect((await consultas(null)).status).toBe(401);
+    expect((await consultas('dev-admin', 'desde=2026-10-13&hasta=2026-10-13')).json.consultas).toEqual([]);
+    expect((await consultas('dev-admin', '')).status).toBe(400);
   });
 });

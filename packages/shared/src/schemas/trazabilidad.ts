@@ -3,7 +3,10 @@ import { formatFechaEs } from '../text';
 import { IsoDate } from './receta';
 import { MovimientoFicha, TotalesFicha } from './registros';
 
-/** Trazabilidad de un medicamento por lote (specs/022). Sin datos del propietario ni notas libres. */
+/**
+ * Trazabilidad de un medicamento por lote (specs/022). Sin notas libres. Los datos de la persona destinataria solo van
+ * en `DestinatariosResponse` (specs/036).
+ */
 export const GRUPOS_TRAZA = [
   'entrada',
   'alta',
@@ -183,3 +186,56 @@ export const RecorridoQuery = z.object({
   lote: z.string().trim().min(1).max(100).optional(),
   formato: z.enum(['json', 'xlsx']).default('json'),
 });
+
+/** Persona a la que avisar si se retira el lote (specs/036). Nunca lleva el documento de identidad. */
+export const Destinatario = z.object({
+  nombre: z.string().meta({ personal: 'titular' }).nullable(),
+  telefono: z.string().meta({ personal: 'titular' }).nullable(),
+  /** Solo si no consta un teléfono que se pueda leer. */
+  direccion: z.string().meta({ personal: 'titular' }).nullable(),
+  rega: z.string().meta({ personal: 'titular' }).nullable(),
+  /** Contacto voluntario de una venta sin receta en la tienda: se borra si el cliente lo pide. */
+  borrable: z.boolean(),
+});
+export type Destinatario = z.infer<typeof Destinatario>;
+
+export const PERSONA_NO_IDENTIFICADA = 'Persona no identificada';
+export const SIN_CONTACTO = 'Sin datos de contacto';
+
+const Entregas = z.object({
+  entregas: z.number().int(),
+  unidades: z.number().int(),
+  conFracciones: z.boolean(),
+});
+export const DestinatariosResponse = z.object({
+  /** Por identificador de movimiento. Las entregas sin ningún dato no están. */
+  destinatarios: z.record(z.string().meta({ personal: false }), Destinatario),
+  localizables: Entregas,
+  sinLocalizar: Entregas,
+});
+export type DestinatariosResponse = z.infer<typeof DestinatariosResponse>;
+
+export const USOS_DESTINATARIOS = ['pantalla', 'lista', 'informe', 'impreso'] as const;
+export const DestinatariosBody = z.object({
+  cn: RecorridoQuery.shape.cn,
+  lote: RecorridoQuery.shape.lote.unwrap(),
+  uso: z.enum(USOS_DESTINATARIOS).default('pantalla'),
+});
+export type DestinatariosBody = z.infer<typeof DestinatariosBody>;
+
+export const ACCION_DESTINATARIOS = 'trazabilidad_destinatarios';
+export const ACCION_BORRAR_CONTACTO = 'contacto_voluntario_borrar';
+
+export const ConsultasDestinatariosResponse = z.object({
+  consultas: z.array(
+    z.object({
+      at: z.string().meta({ personal: false }),
+      nombre: z.string().meta({ personal: 'profesional' }),
+      accion: z.enum([...USOS_DESTINATARIOS, 'borrado']),
+      cn: z.string().meta({ personal: false }),
+      lote: z.string().meta({ personal: false }).nullable(),
+      entregas: z.number().int(),
+    }),
+  ),
+});
+export type ConsultasDestinatariosResponse = z.infer<typeof ConsultasDestinatariosResponse>;

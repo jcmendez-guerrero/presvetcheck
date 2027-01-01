@@ -123,6 +123,22 @@ export async function rutasOperativa(app: App, d: AppDeps) {
     },
     async (req) => disp.anular(req.params.id, req.body.motivo, ctx(req)),
   );
+  app.delete(
+    '/api/dispensaciones/:id/contacto',
+    {
+      preHandler: requiereRol('admin', 'veterinaria_responsable'),
+      schema: {
+        tags: ['dispensaciones'],
+        summary: 'Borra el contacto voluntario de una venta sin receta en la tienda; la venta no cambia',
+        params: IdParam,
+        response: { 204: SinContenido },
+      },
+    },
+    async (req, reply) => {
+      await disp.borrarContacto(req.params.id, ctx(req));
+      return reply.status(204).send(null);
+    },
+  );
   app.post(
     '/api/inventario/movimientos/retrospectivo',
     {
@@ -431,6 +447,21 @@ export async function rutasOperativa(app: App, d: AppDeps) {
       await rec.eliminarLinea(req.params.id, req.params.lineaId);
       return reply.status(204).send(null);
     },
+  );
+  app.post(
+    '/api/recepciones/:id/lineas/:lineaId/anular',
+    {
+      preHandler: pre,
+      schema: {
+        tags: ['recepciones'],
+        summary: 'Anula una línea de una recepción finalizada que no movió stock (con motivo; no se borra)',
+        params: z.object({ id: z.uuid(), lineaId: z.uuid() }),
+        body: z.object({ motivo: z.string().max(500) }),
+        response: { 200: RecepcionDetalle },
+        'x-errores': ['RECEPCION_NO_EDITABLE', 'CONFLICTO'],
+      },
+    },
+    async (req) => rec.anularLinea(req.params.id, req.params.lineaId, req.body.motivo, ctx(req)),
   );
   app.post(
     '/api/recepciones/:id/finalizar',

@@ -12805,6 +12805,51 @@
         }
       }
     },
+    "/api/dispensaciones/{id}/contacto": {
+      "delete": {
+        "operationId": "deleteDispensacionesIdContacto",
+        "summary": "Borra el contacto voluntario de una venta sin receta en la tienda; la venta no cambia",
+        "tags": [
+          "dispensaciones"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "x-roles": [
+          "admin",
+          "veterinaria_responsable"
+        ],
+        "responses": {
+          "204": {
+            "description": "Hecho. No devuelve nada."
+          },
+          "400": {
+            "$ref": "#/components/responses/Validacion"
+          },
+          "401": {
+            "$ref": "#/components/responses/SinIdentificar"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoEncontrado"
+          },
+          "default": {
+            "$ref": "#/components/responses/OtroError"
+          }
+        }
+      }
+    },
     "/api/inventario/movimientos/retrospectivo": {
       "post": {
         "operationId": "postInventarioMovimientosRetrospectivo",
@@ -16994,6 +17039,29 @@
                           "esperaSku": {
                             "type": "boolean"
                           },
+                          "anulacion": {
+                            "type": "object",
+                            "properties": {
+                              "motivo": {
+                                "type": "string",
+                                "x-personal": "libre"
+                              },
+                              "empleado": {
+                                "type": "string",
+                                "x-personal": "profesional"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                              }
+                            },
+                            "required": [
+                              "at"
+                            ],
+                            "additionalProperties": false,
+                            "nullable": true
+                          },
                           "faltan": {
                             "type": "array",
                             "items": {
@@ -17172,6 +17240,7 @@
                           "createdAt",
                           "updatedAt",
                           "esperaSku",
+                          "anulacion",
                           "faltan",
                           "avisos"
                         ],
@@ -17772,6 +17841,29 @@
                           "esperaSku": {
                             "type": "boolean"
                           },
+                          "anulacion": {
+                            "type": "object",
+                            "properties": {
+                              "motivo": {
+                                "type": "string",
+                                "x-personal": "libre"
+                              },
+                              "empleado": {
+                                "type": "string",
+                                "x-personal": "profesional"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                              }
+                            },
+                            "required": [
+                              "at"
+                            ],
+                            "additionalProperties": false,
+                            "nullable": true
+                          },
                           "faltan": {
                             "type": "array",
                             "items": {
@@ -17950,6 +18042,7 @@
                           "createdAt",
                           "updatedAt",
                           "esperaSku",
+                          "anulacion",
                           "faltan",
                           "avisos"
                         ],
@@ -18573,6 +18666,31 @@
                           "esperaSku": {
                             "type": "boolean"
                           },
+                          "anulacion": {
+                            "type": "object",
+                            "properties": {
+                              "motivo": {
+                                "type": "string",
+                                "x-personal": "libre"
+                              },
+                              "empleado": {
+                                "type": "string",
+                                "x-personal": "profesional"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                              }
+                            },
+                            "required": [
+                              "motivo",
+                              "empleado",
+                              "at"
+                            ],
+                            "additionalProperties": false,
+                            "nullable": true
+                          },
                           "faltan": {
                             "type": "array",
                             "items": {
@@ -18752,6 +18870,7 @@
                           "createdAt",
                           "updatedAt",
                           "esperaSku",
+                          "anulacion",
                           "faltan",
                           "avisos"
                         ],
@@ -19995,6 +20114,825 @@
           },
           "503": {
             "description": "Códigos: `SIWEB_NO_DISPONIBLE`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/OtroError"
+          }
+        }
+      }
+    },
+    "/api/recepciones/{id}/lineas/{lineaId}/anular": {
+      "post": {
+        "operationId": "postRecepcionesIdLineasLineaIdAnular",
+        "summary": "Anula una línea de una recepción finalizada que no movió stock (con motivo; no se borra)",
+        "tags": [
+          "recepciones"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "motivo": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "motivo"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "lineaId",
+            "required": true
+          }
+        ],
+        "x-errores": [
+          "RECEPCION_NO_EDITABLE",
+          "CONFLICTO"
+        ],
+        "x-roles": [
+          "empleado",
+          "veterinaria_responsable"
+        ],
+        "responses": {
+          "200": {
+            "description": "Correcto.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "distribuidorId": {
+                      "type": "string"
+                    },
+                    "albaran": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "fechaCompra": {
+                      "type": "string"
+                    },
+                    "fechaRecepcion": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "regimen": {
+                      "type": "string",
+                      "enum": [
+                        "recargo_equivalencia",
+                        "nacional"
+                      ]
+                    },
+                    "estado": {
+                      "type": "string",
+                      "enum": [
+                        "ABIERTA",
+                        "DESCARTADA",
+                        "SINCRONIZADA",
+                        "ERROR_SINCRONIZACION",
+                        "FINALIZADA"
+                      ]
+                    },
+                    "descartadaAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                      "nullable": true
+                    },
+                    "descartadaPor": {
+                      "type": "string",
+                      "x-personal": "profesional",
+                      "nullable": true
+                    },
+                    "motivoDescarte": {
+                      "type": "string",
+                      "x-personal": "libre",
+                      "nullable": true
+                    },
+                    "empleado": {
+                      "type": "string",
+                      "x-personal": "profesional"
+                    },
+                    "finalizadaAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                      "nullable": true
+                    },
+                    "syncEstado": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "costeProveedor": {
+                      "type": "boolean"
+                    },
+                    "productosSiweb": {
+                      "type": "boolean"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                    },
+                    "distribuidor": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "totales": {
+                      "type": "object",
+                      "properties": {
+                        "base": {
+                          "type": "string"
+                        },
+                        "iva": {
+                          "type": "string"
+                        },
+                        "recargo": {
+                          "type": "string"
+                        },
+                        "total": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "base",
+                        "iva",
+                        "recargo",
+                        "total"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "costeProveedorPendiente": {
+                      "type": "number"
+                    },
+                    "costeProveedorSinConsulta": {
+                      "type": "number"
+                    },
+                    "correcciones": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                          },
+                          "actor": {
+                            "type": "string",
+                            "x-personal": "profesional"
+                          },
+                          "motivo": {
+                            "type": "string",
+                            "x-personal": "libre",
+                            "nullable": true
+                          },
+                          "antes": {
+                            "type": "object",
+                            "properties": {
+                              "distribuidor": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "albaran": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "fechaCompra": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "fechaRecepcion": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "despues": {
+                            "type": "object",
+                            "properties": {
+                              "distribuidor": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "albaran": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "fechaCompra": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "fechaRecepcion": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "at",
+                          "actor",
+                          "motivo",
+                          "antes",
+                          "despues"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "lectura": {
+                      "type": "object",
+                      "properties": {
+                        "proveedor": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "numero": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "fecha": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "totales": {
+                          "type": "object",
+                          "properties": {
+                            "base": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "impuestos": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "total": {
+                              "type": "string",
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "base",
+                            "impuestos",
+                            "total"
+                          ],
+                          "additionalProperties": false,
+                          "nullable": true
+                        },
+                        "modelo": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "simulada": {
+                          "type": "boolean",
+                          "nullable": true
+                        },
+                        "lineas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "descripcion": {
+                                "type": "string",
+                                "x-personal": "libre",
+                                "nullable": true
+                              },
+                              "cantidad": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "precioUnitario": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "descuentoPct": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "ivaPct": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "cn": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "lote": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "caducidad": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "candidato": {
+                                "type": "object",
+                                "properties": {
+                                  "cn": {
+                                    "type": "string"
+                                  },
+                                  "nombre": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "cn",
+                                  "nombre"
+                                ],
+                                "additionalProperties": false,
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "descripcion",
+                              "cantidad",
+                              "precioUnitario",
+                              "cn",
+                              "lote",
+                              "caducidad",
+                              "candidato"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "proveedor",
+                        "numero",
+                        "fecha",
+                        "lineas"
+                      ],
+                      "additionalProperties": false,
+                      "nullable": true
+                    },
+                    "documento": {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "type": "string"
+                        },
+                        "pdf": {
+                          "type": "boolean"
+                        },
+                        "paginas": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "url",
+                        "pdf",
+                        "paginas"
+                      ],
+                      "additionalProperties": false,
+                      "nullable": true
+                    },
+                    "fechaCorte": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "escrituraStock": {
+                      "type": "string"
+                    },
+                    "lineas": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "recepcionId": {
+                            "type": "string"
+                          },
+                          "numero": {
+                            "type": "number"
+                          },
+                          "tipo": {
+                            "type": "string",
+                            "enum": [
+                              "medicamento",
+                              "producto"
+                            ]
+                          },
+                          "cn": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "nregistro": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "nombreFarmaco": {
+                            "type": "string"
+                          },
+                          "principioActivoTxt": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "formaTxt": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "lote": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "caducidad": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "unidades": {
+                            "type": "number"
+                          },
+                          "seriales": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "nullable": true
+                          },
+                          "gtin": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "precioBruto": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "descuentoPct": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "precioNetoCompra": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "ivaPct": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "ivaOrigen": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "ivaRevisar": {
+                            "type": "boolean"
+                          },
+                          "rePct": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "precioCoste": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "origenDatos": {
+                            "type": "string"
+                          },
+                          "siwebVariantId": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "siwebSku": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "actualizarStock": {
+                            "type": "boolean"
+                          },
+                          "actualizarPrecio": {
+                            "type": "boolean"
+                          },
+                          "estado": {
+                            "type": "string"
+                          },
+                          "empleado": {
+                            "type": "string",
+                            "x-personal": "profesional"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                          },
+                          "esperaSku": {
+                            "type": "boolean"
+                          },
+                          "anulacion": {
+                            "type": "object",
+                            "properties": {
+                              "motivo": {
+                                "type": "string",
+                                "x-personal": "libre"
+                              },
+                              "empleado": {
+                                "type": "string",
+                                "x-personal": "profesional"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                              }
+                            },
+                            "required": [
+                              "motivo",
+                              "empleado",
+                              "at"
+                            ],
+                            "additionalProperties": false,
+                            "nullable": true
+                          },
+                          "faltan": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "avisos": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "code": {
+                                  "type": "string",
+                                  "enum": [
+                                    "RECETA_NUMERO_FALTA",
+                                    "TIPO_DISPENSACION_FALTA",
+                                    "TIPO_DISPENSACION_NO_DISPENSABLE",
+                                    "TITULAR_NOMBRE_FALTA",
+                                    "TITULAR_TELEFONO_FALTA",
+                                    "REGA_FALTA",
+                                    "ESPECIE_FALTA",
+                                    "ANIMAL_ID_FALTA",
+                                    "NUM_ANIMALES_FALTA",
+                                    "FECHA_EMISION_FALTA",
+                                    "FECHA_EMISION_FUTURA",
+                                    "VETERINARIO_NOMBRE_FALTA",
+                                    "VETERINARIO_TELEFONO_FALTA",
+                                    "VETERINARIO_EMAIL_FALTA",
+                                    "VETERINARIO_COLEGIADO_FALTA",
+                                    "FIRMA_FALTA",
+                                    "MEDICAMENTO_NOMBRE_FALTA",
+                                    "PRESCRIPCION_SOLO_PA",
+                                    "PRINCIPIO_ACTIVO_FALTA",
+                                    "CLASE_PRESCRIPCION_FALTA",
+                                    "INDICACION_FALTA",
+                                    "DECLARACION_ANTIMICROBIANO_FALTA",
+                                    "FORMA_CONCENTRACION_FALTA",
+                                    "CANTIDAD_FALTA",
+                                    "POSOLOGIA_FALTA",
+                                    "TIEMPO_ESPERA_FALTA",
+                                    "DATOS_NO_COMPROBADOS",
+                                    "RECETA_CADUCADA",
+                                    "PLAZO_DECLARADO_SUPERIOR",
+                                    "RECETA_YA_DISPENSADA",
+                                    "RECETA_POSIBLE_DUPLICADO",
+                                    "PLATAFORMA_NO_RECONOCIDA",
+                                    "PLATAFORMA_PENDIENTE_VERIFICAR",
+                                    "PLATAFORMA_DESCONOCIDA",
+                                    "ESTUPEFACIENTE_NO_DISPENSABLE",
+                                    "PSICOTROPO_MAS_DE_UN_ENVASE",
+                                    "MEDICAMENTO_USO_HUMANO",
+                                    "ONLINE_CON_RECETA",
+                                    "RECETA_REQUERIDA",
+                                    "MEDICAMENTO_NO_EN_SISTEMA",
+                                    "MEDICAMENTO_SUSPENDIDO",
+                                    "MEDICAMENTO_REVOCADO",
+                                    "MEDICAMENTO_NO_COMERCIALIZADO",
+                                    "PROBLEMA_SUMINISTRO",
+                                    "SUMINISTRO_NO_COMPROBADO",
+                                    "NOTAS_SEGURIDAD",
+                                    "CIMAVET_NO_DISPONIBLE",
+                                    "MEDICAMENTO_ESPECIE_NO_AUTORIZADA",
+                                    "ENVASE_CADUCADO",
+                                    "CN_ESCANEADO_DISTINTO",
+                                    "LOTE_NO_FEFO",
+                                    "UNIDADES_SUPERAN_PRESCRITAS",
+                                    "SERIE_YA_DISPENSADA",
+                                    "LOTE_CADUCA_ANTES_FIN_TRATAMIENTO",
+                                    "LOTE_SIN_CADUCIDAD",
+                                    "STOCK_ILIMITADO_CONFIGURACION",
+                                    "STOCK_NO_DISPONIBLE",
+                                    "STOCK_INSUFICIENTE",
+                                    "CAMBIO_FORMATO",
+                                    "CAMBIO_CONCENTRACION",
+                                    "DOSIS_NO_AJUSTABLE",
+                                    "CONCENTRACION_SUPERIOR",
+                                    "CANTIDAD_SUPERIOR",
+                                    "SUSTITUCION_PROHIBIDA_EXCEPCIONAL",
+                                    "SUSTITUCION_PROHIBIDA_CLASE_NO_INDICADA",
+                                    "SUSTITUCION_PROHIBIDA_INMUNOLOGICO",
+                                    "SUSTITUCION_PROHIBIDA_BIOLOGICO",
+                                    "SUSTITUCION_PROHIBIDA_EXCLUSION",
+                                    "SUSTITUCION_PROHIBIDA_USO_HUMANO",
+                                    "SUSTITUCION",
+                                    "SUSTITUTO_NO_EQUIVALENTE",
+                                    "CADUCIDAD_PROXIMA_ENTRADA",
+                                    "REGISTRO_PENDIENTE",
+                                    "SIN_MOVIMIENTO_STOCK_RETROSPECTIVO",
+                                    "AVISO_FECHA_RETROSPECTIVA_ANTIGUA",
+                                    "LOTE_NO_RECIBIDO",
+                                    "DNI_RETIRA_NO_INDICADO",
+                                    "FRACCION_SIN_ENVASE_COMPLETO",
+                                    "FRACCION_NO_AUTORIZADA",
+                                    "FRACCION_AUTORIZACION_NO_CONSTA",
+                                    "FRACCIONES_NO_COMPROBADAS",
+                                    "FRACCION_DISTINTA_AUTORIZADA",
+                                    "FRACCION_RECETA_SIN_UNIDADES"
+                                  ]
+                                },
+                                "severidad": {
+                                  "type": "string",
+                                  "enum": [
+                                    "AVISO",
+                                    "BLOQUEANTE_FORMA",
+                                    "BLOQUEANTE_DURO"
+                                  ]
+                                },
+                                "ambito": {
+                                  "type": "string",
+                                  "enum": [
+                                    "receta",
+                                    "linea"
+                                  ]
+                                },
+                                "linea": {
+                                  "type": "number"
+                                },
+                                "campo": {
+                                  "type": "string"
+                                },
+                                "params": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "number"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "porPsicotropo": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "code",
+                                "severidad",
+                                "ambito"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "recepcionId",
+                          "numero",
+                          "tipo",
+                          "cn",
+                          "nregistro",
+                          "nombreFarmaco",
+                          "principioActivoTxt",
+                          "formaTxt",
+                          "lote",
+                          "caducidad",
+                          "unidades",
+                          "seriales",
+                          "gtin",
+                          "precioBruto",
+                          "descuentoPct",
+                          "precioNetoCompra",
+                          "ivaPct",
+                          "ivaOrigen",
+                          "ivaRevisar",
+                          "rePct",
+                          "precioCoste",
+                          "origenDatos",
+                          "siwebVariantId",
+                          "siwebSku",
+                          "actualizarStock",
+                          "actualizarPrecio",
+                          "estado",
+                          "empleado",
+                          "createdAt",
+                          "updatedAt",
+                          "esperaSku",
+                          "anulacion",
+                          "faltan",
+                          "avisos"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "distribuidorId",
+                    "albaran",
+                    "fechaCompra",
+                    "fechaRecepcion",
+                    "regimen",
+                    "estado",
+                    "descartadaAt",
+                    "descartadaPor",
+                    "motivoDescarte",
+                    "empleado",
+                    "finalizadaAt",
+                    "syncEstado",
+                    "costeProveedor",
+                    "productosSiweb",
+                    "createdAt",
+                    "updatedAt",
+                    "distribuidor",
+                    "totales",
+                    "costeProveedorPendiente",
+                    "costeProveedorSinConsulta",
+                    "correcciones",
+                    "lectura",
+                    "documento",
+                    "fechaCorte",
+                    "escrituraStock",
+                    "lineas"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Validacion"
+          },
+          "401": {
+            "$ref": "#/components/responses/SinIdentificar"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoEncontrado"
+          },
+          "409": {
+            "description": "Códigos: `CONFLICTO`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Códigos: `RECEPCION_NO_EDITABLE`",
             "content": {
               "application/json": {
                 "schema": {
@@ -27184,6 +28122,292 @@
                 "schema": {
                   "type": "string",
                   "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Validacion"
+          },
+          "401": {
+            "$ref": "#/components/responses/SinIdentificar"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
+          },
+          "default": {
+            "$ref": "#/components/responses/OtroError"
+          }
+        }
+      }
+    },
+    "/api/trazabilidad/destinatarios": {
+      "post": {
+        "operationId": "postTrazabilidadDestinatarios",
+        "summary": "Personas a las que se entregó un lote, sin documento de identidad: en pantalla, en lista o en informe. Cada acceso se audita",
+        "tags": [
+          "trazabilidad"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "cn": {
+                    "type": "string",
+                    "pattern": "^\\d{6,7}$"
+                  },
+                  "lote": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "uso": {
+                    "default": "pantalla",
+                    "type": "string",
+                    "enum": [
+                      "pantalla",
+                      "lista",
+                      "informe",
+                      "impreso"
+                    ]
+                  }
+                },
+                "required": [
+                  "cn",
+                  "lote"
+                ]
+              }
+            }
+          }
+        },
+        "x-ficheros": [
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        ],
+        "x-roles": [
+          "empleado",
+          "veterinaria_responsable",
+          "admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "Correcto.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "destinatarios": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "nombre": {
+                            "type": "string",
+                            "x-personal": "titular",
+                            "nullable": true
+                          },
+                          "telefono": {
+                            "type": "string",
+                            "x-personal": "titular",
+                            "nullable": true
+                          },
+                          "direccion": {
+                            "type": "string",
+                            "x-personal": "titular",
+                            "nullable": true
+                          },
+                          "rega": {
+                            "type": "string",
+                            "x-personal": "titular",
+                            "nullable": true
+                          },
+                          "borrable": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "nombre",
+                          "telefono",
+                          "direccion",
+                          "rega",
+                          "borrable"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "localizables": {
+                      "type": "object",
+                      "properties": {
+                        "entregas": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "unidades": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "conFracciones": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "entregas",
+                        "unidades",
+                        "conFracciones"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "sinLocalizar": {
+                      "type": "object",
+                      "properties": {
+                        "entregas": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "unidades": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "conFracciones": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "entregas",
+                        "unidades",
+                        "conFracciones"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "destinatarios",
+                    "localizables",
+                    "sinLocalizar"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Validacion"
+          },
+          "401": {
+            "$ref": "#/components/responses/SinIdentificar"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
+          },
+          "default": {
+            "$ref": "#/components/responses/OtroError"
+          }
+        }
+      }
+    },
+    "/api/trazabilidad/destinatarios/consultas": {
+      "get": {
+        "operationId": "getTrazabilidadDestinatariosConsultas",
+        "summary": "Quién ha visto personas destinatarias o ha borrado un contacto, y cuándo",
+        "tags": [
+          "trazabilidad"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "in": "query",
+            "name": "desde",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "in": "query",
+            "name": "hasta",
+            "required": true
+          }
+        ],
+        "x-roles": [
+          "admin",
+          "veterinaria_responsable"
+        ],
+        "responses": {
+          "200": {
+            "description": "Correcto.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "consultas": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "at": {
+                            "type": "string"
+                          },
+                          "nombre": {
+                            "type": "string",
+                            "x-personal": "profesional"
+                          },
+                          "accion": {
+                            "type": "string",
+                            "enum": [
+                              "pantalla",
+                              "lista",
+                              "informe",
+                              "impreso",
+                              "borrado"
+                            ]
+                          },
+                          "cn": {
+                            "type": "string"
+                          },
+                          "lote": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "entregas": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "at",
+                          "nombre",
+                          "accion",
+                          "cn",
+                          "lote",
+                          "entregas"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "consultas"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }

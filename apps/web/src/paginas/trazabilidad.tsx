@@ -1,20 +1,26 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  PERSONA_NO_IDENTIFICADA,
+  SIN_CONTACTO,
   TEXTO_GRUPO_TRAZA,
   textoAvisoTraza,
   textoMovimientoTraza,
   textoOrigenTraza,
   type BuscarTrazabilidadBody,
   type BuscarTrazabilidadResponse,
+  type Destinatario,
+  type DestinatariosBody,
+  type DestinatariosResponse,
   type MovimientoTraza,
   type Recorrido,
   type ResultadoBusqueda,
 } from '@mmx/shared';
 import { CampoEscaneo } from '../componentes/escaner';
 import { Boton, Campo, Cargando, Mensaje } from '../componentes/ui';
-import { ApiError, descargar, get, post } from '../lib/api';
+import { ApiError, api, descargar, get, post } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { CN, fecha } from '../lib/textos';
 
@@ -157,8 +163,59 @@ function VerRecorrido({ cn, lote }: { cn: string; lote: string | undefined }) {
     queryKey: ['trazabilidad', cn, lote ?? null],
     queryFn: ({ signal }) => get<Recorrido>(url, signal),
   });
+  // Personas destinatarias (specs/036): solo de un lote. Cada petición deja un apunte, así que no se repite sola, y los
+  // datos no se quedan en memoria al salir.
+  const claveP = ['trazabilidad-destinatarios', cn, lote];
+  const pedir = (uso: DestinatariosBody['uso']) =>
+    post<DestinatariosResponse>('/api/trazabilidad/destinatarios', { cn, lote, uso });
+  const p = useQuery({
+    queryKey: claveP,
+    queryFn: () => pedir('pantalla'),
+    enabled: !!lote && q.isSuccess,
+    gcTime: 0,
+    staleTime: Infinity,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  const qc = useQueryClient();
+  const [incluir, setIncluir] = useState(false);
+  const [imprimiendo, setImprimiendo] = useState(false);
+  const conPersonas = incluir && p.isSuccess;
+  /** Las personas destinatarias solo salen en papel con su apunte guardado. */
+  const enPapel = imprimiendo ? '' : 'print:hidden';
   const excel = useMutation({
-    mutationFn: () => descargar(`${url}&formato=xlsx`, `trazabilidad-${cn}${lote ? `-${lote}` : ''}.xlsx`),
+    mutationFn: () =>
+      conPersonas
+        ? descargar('/api/trazabilidad/destinatarios', `trazabilidad-${cn}-${lote}-destinatarios.xlsx`, {
+            cn,
+            lote,
+            uso: 'informe',
+          })
+        : descargar(`${url}&formato=xlsx`, `trazabilidad-${cn}${lote ? `-${lote}` : ''}.xlsx`),
+    onSuccess: () => setIncluir(false),
+  });
+  const lista = useMutation({
+    mutationFn: () =>
+      descargar('/api/trazabilidad/destinatarios', `avisar-${cn}-${lote}.xlsx`, { cn, lote, uso: 'lista' }),
+  });
+  const imprimir = useMutation({
+    mutationFn: () => pedir('impreso'),
+    onSuccess: (r) => {
+      flushSync(() => {
+        qc.setQueryData(claveP, r);
+        setImprimiendo(true);
+      });
+      window.addEventListener(
+        'afterprint',
+        () => {
+          setImprimiendo(false);
+          setIncluir(false);
+        },
+        { once: true },
+      );
+      window.print();
+    },
   });
   const volver = (
     <Link to="/trazabilidad" search={{}}>
@@ -192,11 +249,33 @@ function VerRecorrido({ cn, lote }: { cn: string; lote: string | undefined }) {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap gap-3 print:hidden">
         {volver}
-        <Boton onClick={() => window.print()}>Imprimir</Boton>
+        <Boton
+          cargando={imprimir.isPending}
+          onClick={() => (conPersonas ? imprimir.mutate() : window.print())}
+        >
+          Imprimir
+        </Boton>
         <Boton variante="secundario" cargando={excel.isPending} onClick={() => excel.mutate()}>
           Descargar Excel
         </Boton>
+        {lote && (
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              className="h-6 w-6"
+              checked={conPersonas}
+              disabled={!p.isSuccess}
+              onChange={(e) => setIncluir(e.target.checked)}
+            />
+            Incluir destinatarios en el informe
+          </label>
+        )}
       </div>
+      {imprimir.isError && (
+        <div className="print:hidden">
+          <Mensaje tipo="error">No se ha podido preparar la impresión. Vuelve a intentarlo.</Mensaje>
+        </div>
+      )}
       {excel.isError && (
         <div className="print:hidden">
           <Mensaje tipo="error">No se ha podido descargar el Excel. Vuelve a intentarlo.</Mensaje>
@@ -224,6 +303,7 @@ function VerRecorrido({ cn, lote }: { cn: string; lote: string | undefined }) {
             {t.registrosDesde && `Registros conservados desde el ${fecha(t.registrosDesde)}. `}
             Generado por {t.generado.por} el {fecha(t.generado.at)}.
           </p>
+          {imprimiendo && <p className="hidden font-bold print:block">Contiene datos personales</p>}
         </header>
 
         {t.avisos.map((a) => (
@@ -271,6 +351,47 @@ function VerRecorrido({ cn, lote }: { cn: string; lote: string | undefined }) {
 
         {!t.lote && <Lotes t={t} />}
 
+        {lote && (
+          <section aria-label="Personas a avisar" className={`flex flex-col gap-2 ${enPapel}`}>
+            <h2 className="text-lg font-bold">Personas a avisar</h2>
+            {p.isPending && <Cargando />}
+            {p.isError && (
+              <Mensaje tipo="error">
+                No se han podido cargar las personas destinatarias.{' '}
+                <Boton variante="texto" cargando={p.isFetching} onClick={() => void p.refetch()}>
+                  Reintentar
+                </Boton>
+              </Mensaje>
+            )}
+            {p.isSuccess && (
+              <ul className="list-disc pl-5">
+                <li>
+                  {p.data.localizables.entregas}{' '}
+                  {p.data.localizables.entregas === 1 ? 'entrega localizable' : 'entregas localizables'} (
+                  {cuantos(p.data.localizables)})
+                </li>
+                <li>
+                  {p.data.sinLocalizar.entregas} sin localizar ({cuantos(p.data.sinLocalizar)})
+                </li>
+              </ul>
+            )}
+            <div className="flex flex-wrap items-center gap-3 print:hidden">
+              <Boton
+                variante="secundario"
+                disabled={!p.isSuccess}
+                cargando={lista.isPending}
+                onClick={() => lista.mutate()}
+              >
+                Descargar lista de personas a avisar
+              </Boton>
+              <p className="text-sm text-texto-atenuado">Cada consulta queda registrada.</p>
+            </div>
+            {lista.isError && (
+              <Mensaje tipo="error">No se ha podido descargar la lista. Vuelve a intentarlo.</Mensaje>
+            )}
+          </section>
+        )}
+
         <section aria-label="Movimientos" className="flex flex-col gap-2">
           <h2 className="text-lg font-bold">Movimientos</h2>
           <div className="overflow-x-auto print:overflow-visible">
@@ -294,11 +415,35 @@ function VerRecorrido({ cn, lote }: { cn: string; lote: string | undefined }) {
                       {c}
                     </th>
                   ))}
+                  {lote && (
+                    <th
+                      scope="col"
+                      className={`p-2 not-print:text-xs not-print:tracking-wide not-print:text-texto-atenuado not-print:uppercase ${enPapel}`}
+                    >
+                      Persona destinataria
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
                 {t.movimientos.map((m) => (
-                  <Fila key={m.id} m={m} origenes={t.origenes} conLote={!t.lote} />
+                  <Fila key={m.id} m={m} origenes={t.origenes} conLote={!t.lote}>
+                    {lote && (
+                      <td className={`p-2 ${enPapel}`}>
+                        {!/receta/.test(m.grupo) ? (
+                          '—'
+                        ) : p.isSuccess ? (
+                          <Persona
+                            id={m.id}
+                            d={p.data.destinatarios[m.id]}
+                            alBorrar={() => void p.refetch()}
+                          />
+                        ) : (
+                          p.isPending && 'Cargando…'
+                        )}
+                      </td>
+                    )}
+                  </Fila>
                 ))}
               </tbody>
             </table>
@@ -306,6 +451,58 @@ function VerRecorrido({ cn, lote }: { cn: string; lote: string | undefined }) {
         </section>
       </article>
     </div>
+  );
+}
+
+const cuantos = (x: DestinatariosResponse['localizables']) =>
+  `${envases(x.unidades)}${x.conFracciones ? ' y envases fraccionados' : ''}`;
+
+function Persona({ id, d, alBorrar }: { id: string; d: Destinatario | undefined; alBorrar: () => void }) {
+  const { tiene } = useAuth();
+  const borrar = useMutation({
+    mutationFn: () => api('DELETE', `/api/dispensaciones/${id}/contacto`),
+    onSuccess: alBorrar,
+  });
+  if (!d) return <>{PERSONA_NO_IDENTIFICADA}</>;
+  const { nombre, telefono, direccion, rega } = d;
+  return (
+    <>
+      <span className="block">{nombre ?? PERSONA_NO_IDENTIFICADA}</span>
+      {/* Un teléfono dañado llega como texto, sin cifras. */}
+      {telefono && (
+        <span className="block whitespace-nowrap">
+          {/\d/.test(telefono) ? (
+            <a href={`tel:${telefono.replace(/[^\d+]/g, '')}`} className={ENLACE}>
+              {telefono}
+            </a>
+          ) : (
+            `Teléfono: ${telefono}`
+          )}
+        </span>
+      )}
+      {direccion && <span className="block">{direccion}</span>}
+      {nombre && !telefono && !direccion && <span className="block">{SIN_CONTACTO}</span>}
+      {rega && <span className="block">Código REGA {rega}</span>}
+      {d.borrable && tiene('admin', 'veterinaria_responsable') && (
+        <span className="block print:hidden">
+          <Boton
+            variante="texto"
+            cargando={borrar.isPending}
+            onClick={() => {
+              if (
+                window.confirm(
+                  'Se borrará para siempre el contacto de esta venta, en todos sus envases. La venta no cambia.',
+                )
+              )
+                borrar.mutate();
+            }}
+          >
+            Borrar contacto
+          </Boton>
+          {borrar.isError && <span role="alert">No se ha podido borrar. Vuelve a intentarlo.</span>}
+        </span>
+      )}
+    </>
   );
 }
 
@@ -366,10 +563,12 @@ function Fila({
   m,
   origenes,
   conLote,
+  children,
 }: {
   m: MovimientoTraza;
   origenes: Recorrido['origenes'];
   conLote: boolean;
+  children: ReactNode;
 }) {
   const origen = origenes.find((o) => o.id === m.entradaId);
   return (
@@ -393,6 +592,7 @@ function Fila({
         <Documento m={m} />
       </td>
       <td className="p-2">{m.empleado ?? '—'}</td>
+      {children}
     </tr>
   );
 }

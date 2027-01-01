@@ -14,6 +14,7 @@ import {
   outbox,
   recepcion,
   recepcionLinea,
+  lineaVigente,
   retirada,
   retiradaAnulacion,
   retiradaLinea,
@@ -129,6 +130,7 @@ export class RetiradasService {
         and(
           eq(recepcionLinea.cn, cn),
           eq(recepcionLinea.tipo, 'medicamento'),
+          lineaVigente,
           inArray(recepcion.estado, ['FINALIZADA', 'SINCRONIZADA', 'ERROR_SINCRONIZACION']),
         ),
       )

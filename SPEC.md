@@ -448,6 +448,7 @@ Algoritmo (`packages/domain/fefo.ts`):
 ### 4.7 Venta sin receta y pedidos online
 
 - **Presencial sin receta:** escaneo → resolución CN → comprobación en CIMAVet de que **no** está sujeto a prescripción (`receta=false`; si es `true` → bloqueo y redirección al flujo de receta) → lote FEFO → registro de salida con las columnas de la sección 4.8 (bloque sin receta).
+  El cliente puede dejar, si quiere, **nombre y teléfono** (los dos o ninguno; nunca dirección ni documento), solo para avisarle si se retira el lote; no sale en los registros de salidas y se borra si lo pide (specs/036).
 - **Online:** solo medicamentos no sujetos a prescripción. Además de las columnas sin receta, **datos del propietario obligatorios**: nombre, móvil, dirección de entrega. **Documento de identidad obligatorio** (D-07, resuelta): DNI o NIE, validados con letra de control, u otro (pasaporte o documento de otro país; specs/023), y almacenado cifrado; en pantalla y
   exportaciones se muestra siempre enmascarado (`****1234X`); el completo solo se ve o exporta por la consulta justificada de §9.2. Campo `referencia_pedido` del canal (web).
 - **Presencial con receta:** datos del propietario opcionales (nombre, móvil, DNI, dirección). En la ficha de la receta el DNI se ve completo mientras se introducen los datos: hasta completar el registro o, si no quedó pendiente, hasta la primera dispensación; desde entonces, enmascarado (specs/023 y specs/038).
@@ -474,6 +475,8 @@ Es el nombre oficial de CIMAVet; el texto guardado va en la última columna inte
 ### 4.9 Módulo de entradas (recepción de mercancía)
 
 **Entidad `recepcion`** (agrupa un albarán/pedido): distribuidor (obligatorio, de maestro), nº de albarán (recomendado), fecha de compra (obligatoria, por defecto hoy), estado `ABIERTA → FINALIZADA → SINCRONIZADA | ERROR_SINCRONIZACION`.
+
+**Línea errónea tras finalizar:** se anula con motivo (contramovimiento en `recepcion_ajuste`, línea en `ANULADA`, auditoría). No se borra y deja de contar en totales, registros, trazabilidad, retiradas y conciliación. Solo si no movió stock en Siweb360; con una entrada enviada, en curso o vinculada se rechaza.
 
 **Línea de entrada — campos obligatorios:** unidades, nombre del fármaco, principio activo, forma farmacéutica, fecha de compra, caducidad, lote, código nacional, distribuidor. Opcionales: precio de compra unitario sin IVA, IVA aplicable, nº de serie (lista).
 
@@ -797,6 +800,7 @@ Todas bajo `/api`, JSON, autenticación Entra, autorización por rol (sección 9
 | `POST /dispensaciones/:id/anular`                                                                   | garante                       | Anulación con motivo (crea contramovimiento)             |
 | `POST /sustituciones/:id/{consentimiento,aviso-veterinario,autorizar,rechazar,anotacion,validar}`   | empleado / garante según paso | Transiciones de estado                                   |
 | `POST /recepciones`, `POST /recepciones/:id/lineas`, `POST /recepciones/:id/finalizar`              | empleado                      | Entradas                                                 |
+| `POST /recepciones/:id/lineas/:lineaId/anular`                                                      | empleado                      | Anula una línea finalizada que no movió stock            |
 | `GET /registros/salidas?desde=&hasta=&plantilla=A \| B \| C&formato=xlsx \| csv`                    | garante                       | Exportación                                              |
 | `GET /registros/entradas?...`                                                                       | garante                       | Exportación                                              |
 | `GET /registros/dni/motivos`                                                                        | admin                         | Motivos legales vigentes (specs/023)                     |
@@ -807,6 +811,9 @@ Todas bajo `/api`, JSON, autenticación Entra, autorización por rol (sección 9
 | `GET /retiradas/lotes?cn=`, `POST /retiradas`, `POST /retiradas/:id/anular`                         | empleado                      | Retiradas con albarán (specs/018)                        |
 | `GET /retiradas?desde=&hasta=&motivo=&proveedor=&cn=&lote=`, `GET /retiradas/:id`                   | empleado / admin              | Consulta de retiradas y albarán                          |
 | `POST /trazabilidad/buscar`, `GET /trazabilidad/recorrido?cn=&lote=&formato=`                       | empleado / admin              | Búsqueda y recorrido de un lote (specs/022)              |
+| `POST /trazabilidad/destinatarios`                                                                  | empleado / admin              | Destinatarios de un lote, con apunte (specs/036)         |
+| `GET /trazabilidad/destinatarios/consultas`                                                         | vet. responsable / admin      | Quién los ha consultado (specs/036)                      |
+| `DELETE /dispensaciones/:id/contacto`                                                               | vet. responsable / admin      | Borra un contacto voluntario (specs/036)                 |
 | `GET /analisis/{actividad,movimientos,localidades}`, `GET /analisis/descarga?bloque=`               | veterinaria resp. / admin     | Totales de entradas y salidas (specs/026)                |
 | `GET/PATCH /informe-anual/:anio`, `PUT /informe-anual/establecimiento`                              | veterinaria resp. / admin     | Informe anual: cifras y datos (specs/030)                |
 | `POST /informe-anual/:anio/{lista,lineas,terminar,reabrir}`, `GET /informe-anual/:anio/lineas`      | veterinaria resp. / admin     | Confirmación de existencias por lote (specs/030)         |
@@ -839,6 +846,7 @@ Todas bajo `/api`, JSON, autenticación Entra, autorización por rol (sección 9
 10a. **Retiradas** (specs/018): albarán de retirada con varias líneas (código nacional con escaneo, lote y caducidad propuestos del registro de entradas, unidades, motivo, proveedor y casilla «Actualizar stock en Siweb360»), listado filtrable y vista imprimible (original al confirmar, «COPIA» después; anulación con motivo). El registro de bajas añade las columnas CADUCIDAD y PROVEEDOR.
 10b. **Alta manual de receta** (solo veterinaria responsable, `specs/011`): motivo y dónde está el papel → revisión sin imagen con medicamento y especie de CIMAVet y «Fecha en que se entregó» → resultado (validez en esa fecha) → entrega retrospectiva con lote y caducidad, sin stock. En Registros, columna interna `ALTA MANUAL (S/N)` y filtro; hoja «8 Altas manuales» en el reporte semanal.
 10c. **Trazabilidad** (specs/022): buscador por escaneo o texto (lote, código nacional, medicamento, proveedor, albarán, receta, retirada o serie; nunca por datos del propietario) y recorrido de un lote, o de un medicamento completo si no se conoce el lote, con proveedores, destinos, saldo según los registros, avisos y movimientos; imprimible y en Excel.
+El recorrido de un lote muestra además a la **persona destinataria** de cada entrega (nombre y teléfono o, si no consta, dirección; código REGA; nunca el documento de identidad), el recuento de entregas localizables y sin localizar y la lista de personas a avisar; el informe solo las lleva si se pide cada vez (specs/036). «Consultas de destinatarios», en Registros, enseña quién las ha visto.
 10d. **Veterinarios y clínicas** (specs/027): por revisar (datos que faltan, contactos dudosos o rechazados), diferencias con su receta o con Siweb360 y conciliaciones. En la revisión de la receta y en el registro diferido se pueden rellenar los huecos con la ficha o con un contacto de Siweb360; esos campos llevan la marca «No consta en la receta».
 10e. **Análisis** (specs/026; solo con `ANALYTICS_DASHBOARD=enabled`): periodo y filtros en la dirección, cuatro cifras con su variación, evolución, más recetados y más dispensados, especies, localidades de los clientes y de los centros, y entradas, salidas y retiradas por medicamento. Cada bloque se descarga en Excel. Nunca muestra datos del propietario ni qué profesional o centro receta.
 10f. **Informe anual** (specs/030): existencias a 1 de enero, entradas, salidas y no conformes según los registros de la app; confirmación de existencias lote a lote, con la lista de Siweb360 solo como referencia; diferencias con su explicación, documento imprimible con el modelo del garante y versiones definitivas.
@@ -860,7 +868,7 @@ Requisitos transversales: textos en español y comprensibles para personal no t�
 - `farmaceutico_garante`: autorizaciones de sustitución, bandeja de no conformes, anulaciones, exportaciones, aprobación de versiones de reglas.
 - `veterinaria_responsable`: lo mismo que empleado + lectura de registros e informes + **alta manual de recetas sin imagen** ya dispensadas fuera de la app, con `MANUAL_PRESCRIPTION_ENTRY=enabled` (por defecto `disabled`; `specs/011-manual-prescription-entry`). Solo ella abre, confirma, dispensa o anula esas recetas.
 - `admin`: configuración técnica, mapeos, outbox y, con MFA, consulta justificada del DNI completo (§9.2). No puede autorizar sustituciones.
-- Trazabilidad por lote (specs/022): la consultan `empleado`, `veterinaria_responsable` y `admin`, sin datos del propietario; `admin` no tiene enlaces a recetas ni recepciones.
+- Trazabilidad por lote (specs/022 y 036): la consultan `empleado`, `veterinaria_responsable` y `admin`, con las personas destinatarias de cada lote y sin documento de identidad; los accesos los revisan, y los contactos voluntarios los borran, `veterinaria_responsable` y `admin`; `admin` no tiene enlaces a recetas ni recepciones.
 - Informe anual (specs/030): solo `veterinaria_responsable` y `admin`; los dos pueden confirmar existencias y darlo por definitivo.
   MFA obligatorio para `farmaceutico_garante` y `admin` (acceso condicional o, si no hay licencia, _security defaults_).
 
@@ -870,7 +878,9 @@ Requisitos transversales: textos en español y comprensibles para personal no t�
 - Base jurídica principal: cumplimiento de obligación legal (custodia de recetas y registros). Minimización: DNI opcional en venta presencial y obligatorio en pedidos online (D-07; documentar la finalidad en el RAT); las exportaciones por defecto **excluyen** los datos del propietario salvo que se pidan expresamente.
 - **DNI completo** (specs/023): solo `admin` con MFA, salida a salida o en una exportación acotada, con motivo legal (`config/rules/motivos-dni.v1.yaml`), referencia y destinatario. El apunte se guarda en `audit_event` antes de entregar el dato y nunca contiene un DNI; también quedan los intentos denegados.
   Los revisan `admin` y `veterinaria_responsable`, y el reporte semanal lleva el recuento. La finalidad debe constar en el RAT.
-- **Nombre del personal** (specs/023): el de quien consulta o exporta un DNI completo, o lo intenta sin permiso, se guarda en `usuario` para poder revisar quién accedió. El apunte solo lleva su id. `retention-sweep` lo elimina a los **5 años** de su última actividad de este tipo. Debe constar en el RAT.
+- **Personas destinatarias de un lote** (specs/036): finalidad, avisarles si se retira. Sin motivo previo, pero cada acceso, descarga o impresión se apunta en `audit_event` antes de entregar los datos (quién, cuándo, medicamento, lote, acción y número de entregas, sin datos de la persona). Si el apunte falla, no se entregan.
+  El contacto de la venta sin receta en la tienda es **voluntario**: se informa de su finalidad, no se usa para nada más y se borra de forma definitiva a petición del cliente, también con apunte. Las dos finalidades deben constar en el RAT antes de usarlo con datos reales.
+- **Nombre del personal** (specs/023 y 036): el de quien consulta o exporta un DNI completo, o lo intenta sin permiso, y el de quien ve personas destinatarias o borra un contacto, se guarda en `usuario` para poder revisar quién accedió. El apunte solo lleva su id. `retention-sweep` lo elimina a los **5 años** de su última actividad de este tipo. Debe constar en el RAT.
 - Cifrado en tránsito (TLS 1.2+) y en reposo (servicio) + cifrado de columnas del propietario a nivel de aplicación.
 - **Retención:** recetas (imagen y datos) y registros de entradas/salidas **5 años**; después, job de purga/anonimización (`retention-sweep`, mensual). Inmutabilidad de Blob con retención temporal acorde.
   Los informes anuales, con su confirmación por lote, se eliminan cuando pasan 5 años desde el final de su año; los datos del establecimiento se conservan.

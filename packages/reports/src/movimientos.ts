@@ -42,15 +42,13 @@ export function tablaTodasSalidas(
   salidas: Salida[],
   o: { incluirPropietario?: boolean; dniRetira?: boolean } = {},
 ): Tabla {
-  const prop = (x: Salida) =>
-    o.incluirPropietario
-      ? [
-          x.propietario?.nombre ?? '',
-          x.propietario?.movil ?? '',
-          x.propietario?.dni ?? '',
-          x.propietario?.direccion ?? '',
-        ]
-      : [];
+  const prop = (x: Salida) => {
+    if (!o.incluirPropietario) return [];
+    // El contacto de una venta sin receta en la tienda es voluntario y solo sirve para avisar de una retirada
+    // (specs/036); la exportación justificada (`dniRetira`) sí lo lleva.
+    const p = o.dniRetira || plantillaDe(x) !== 'B' ? x.propietario : null;
+    return [p?.nombre ?? '', p?.movil ?? '', p?.dni ?? '', p?.direccion ?? ''];
+  };
   const ordenadas = [...salidas].sort((a, b) => ordenFecha(a.fechaVenta, b.fechaVenta));
   return {
     nombre: 'Todas las salidas',

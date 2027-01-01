@@ -5,6 +5,7 @@ import { ApiError, descargar, get, post } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import type { Tabla } from '../lib/registros-tabla';
 import { hoyIso } from '../lib/textos';
+import { TarjetaDestinatarios } from '../componentes/consulta-destinatarios';
 import { TarjetaDni } from '../componentes/consulta-dni';
 import { Pagina } from '../componentes/layout';
 import { TablaRegistro } from '../componentes/tabla-registro';
@@ -181,6 +182,7 @@ export function Registros() {
         />
       )}
       <TarjetaDni desde={f.desde} hasta={f.hasta} />
+      <TarjetaDestinatarios desde={f.desde} hasta={f.hasta} />
       <ImportarAnteriores />
     </Pagina>
   );

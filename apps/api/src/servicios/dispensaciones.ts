@@ -1,13 +1,15 @@
-import { and, eq, inArray, notInArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull, notInArray } from 'drizzle-orm';
 import {
   appendAudit,
   dispensacion,
   dispensacionVigente,
   evidenciaStockRetrospectiva,
   gtinCn,
+  oposicionDato,
   propietario,
   receta,
   recepcionLinea,
+  lineaVigente,
   recetaLinea,
   siwebVarianteFormato,
   siwebVariantMap,
@@ -37,6 +39,7 @@ import {
   validarEnvase,
   validarForzado,
   comoAvisosAltaManual,
+  validarContactoVoluntario,
   validarPropietario,
   validarVentaSinReceta,
   fechaEs,
@@ -47,6 +50,7 @@ import {
   type SolicitudForzado,
 } from '@mmx/domain';
 import {
+  ACCION_BORRAR_CONTACTO,
   DomainError,
   type Canal,
   type FraccionDispensada,
@@ -60,6 +64,7 @@ import {
 import type { StockMovement } from '@mmx/siweb';
 import { marcarOpuestos } from '@mmx/reports';
 import { ahoraDe, hoyDe, politica, type AppDeps } from '../deps';
+import { apuntarAcceso } from './auditoria';
 import {
   RecetasService,
   estadoRecetaSegunLineas,
@@ -639,7 +644,7 @@ export class DispensacionesService {
           await this.d.db
             .select({ lote: recepcionLinea.lote })
             .from(recepcionLinea)
-            .where(eq(recepcionLinea.cn, cnPermitido))
+            .where(and(eq(recepcionLinea.cn, cnPermitido), lineaVigente))
         ).map((x) => x.lote),
       );
       if (s.envases.some((e) => !recibidos.has(e.lote)))
@@ -969,7 +974,8 @@ export class DispensacionesService {
       throw new DomainError('DISPENSACION_BLOQUEADA', 'Medicamento no dispensable sin receta', {
         codigos: duros,
       });
-    validarPropietario(s.canal, s.propietario);
+    if (s.canal === 'online') validarPropietario(s.canal, s.propietario);
+    else validarContactoVoluntario(s.propietario);
     // Modo formación (specs/017): la venta ya ocurrió; no se consulta el almacén de hoy ni hay lote recomendado.
     const formacion = s.modo === 'retrospectivo';
     const stock = formacion ? null : await this.d.stock.lotes(s.cn, med);
@@ -1095,6 +1101,44 @@ export class DispensacionesService {
       avisos: escaneo.filter((i) => i.severidad === 'AVISO').map((i) => i.code),
       forzado: forzados,
     };
+  }
+
+  /**
+   * Borra el contacto voluntario de una venta sin receta en la tienda, si el cliente lo pide (specs/036). La fila de
+   * `propietario` se vacía y se conserva: la venta la referencia y no se puede modificar.
+   */
+  async borrarContacto(id: string, c: ContextoPeticion): Promise<void> {
+    await this.d.db.transaction(async (tx) => {
+      const [v] = await tx
+        .select({ d: dispensacion, p: propietario })
+        .from(dispensacion)
+        .leftJoin(propietario, eq(propietario.id, dispensacion.propietarioId))
+        .where(and(eq(dispensacion.id, id), isNull(dispensacion.anulaDispensacionId)));
+      if (!v) throw new DomainError('NO_ENCONTRADO');
+      if (v.d.conReceta || v.d.canal === 'online')
+        throw new DomainError(
+          'VALIDACION',
+          'El registro exige los datos de esta salida: no se pueden borrar',
+        );
+      const { p } = v;
+      if (!p || !(p.nombreEnc ?? p.movilEnc ?? p.direccionEnc ?? p.dniEnc))
+        throw new DomainError('NO_ENCONTRADO', 'Esta venta no tiene contacto');
+      await tx
+        .update(propietario)
+        .set({ nombreEnc: null, movilEnc: null, direccionEnc: null, dniEnc: null, dniHash: null })
+        .where(eq(propietario.id, p.id));
+      await tx.delete(oposicionDato).where(eq(oposicionDato.datoId, p.id));
+      const ventas = await tx
+        .select({ id: dispensacion.id })
+        .from(dispensacion)
+        .where(and(eq(dispensacion.propietarioId, p.id), isNull(dispensacion.anulaDispensacionId)));
+      await apuntarAcceso(tx, this.d, c, {
+        accion: ACCION_BORRAR_CONTACTO,
+        entidad: 'dispensacion',
+        entidadId: id,
+        despues: { cn: v.d.cn, dispensaciones: ventas.map((x) => x.id) },
+      });
+    });
   }
 
   /** Anulación (garante): contramovimiento, nunca UPDATE (SPEC §0.2). */

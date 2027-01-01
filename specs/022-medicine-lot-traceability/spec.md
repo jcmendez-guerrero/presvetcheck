@@ -112,6 +112,9 @@ con la lista, y que al pulsar «Con receta» se ven sus movimientos.
 
 ### User Story 4 - Localizar a quién se entregó un lote afectado (Priority: P2)
 
+> **Sustituido por [specs/036](../036-traceability-recipient/spec.md)** (2026-12-29): el recorrido de un lote muestra a la
+> persona destinataria sin pedir un motivo, y cada acceso queda apuntado. También sustituye FR-019 a FR-021 y SC-006.
+
 Ante una alerta sanitaria, el personal necesita avisar a las personas que recibieron envases del lote.
 Desde el recorrido pide los datos de contacto, indica el motivo y obtiene la lista de entregas con contacto conocido y
 las que no lo tienen.
@@ -206,14 +209,14 @@ las dos con sus datos, que la tercera consta como «Sin datos de contacto» y qu
   de FR-007 a FR-012.
 - **FR-018**: El informe MUST indicar quién y cuándo lo generó, el medicamento y lote, y la fecha desde la que se
   conservan registros.
-- **FR-019**: El informe MUST NOT incluir datos del propietario. La lista de contactos (FR-020) es un documento aparte.
+- **FR-019** _(sustituido por specs/036)_: El informe MUST NOT incluir datos del propietario. La lista de contactos (FR-020) es un documento aparte.
 
 **Datos personales y permisos**
 
-- **FR-020**: El personal empleado, la veterinaria responsable y administración MUST poder consultar y descargar, para un lote, el nombre y
+- **FR-020** _(sustituido por specs/036)_: El personal empleado, la veterinaria responsable y administración MUST poder consultar y descargar, para un lote, el nombre y
   el teléfono de las personas propietarias que constan en sus entregas, indicando antes un motivo; las entregas sin datos
   MUST aparecer contadas como tales. El DNI y la dirección MUST NOT incluirse.
-- **FR-021**: El permiso y el motivo de FR-020 MUST comprobarse en el sistema y no solo en la pantalla, y cada consulta MUST quedar
+- **FR-021** _(sustituido por specs/036)_: El permiso y el motivo de FR-020 MUST comprobarse en el sistema y no solo en la pantalla, y cada consulta MUST quedar
   en la auditoría con autor, fecha, lote y motivo, sin datos personales.
 - **FR-022**: El resto de la funcionalidad MUST estar disponible para los perfiles que hoy pueden leer los registros.
 - **FR-023**: Los datos personales MUST NOT aparecer en trazas, errores, telemetría ni direcciones de página.
@@ -252,7 +255,7 @@ las dos con sus datos, que la tercera consta como «Sin datos de contacto» y qu
   con los registros de entradas, salidas y bajas del mismo intervalo.
 - **SC-005**: En el 100 % de los casos en que no consta la entrada, el recorrido y el informe lo dicen; en ninguno se
   muestra un proveedor supuesto.
-- **SC-006**: Ningún informe de trazabilidad contiene datos del propietario, y el 100 % de las consultas de contactos
+- **SC-006** _(sustituido por specs/036)_: Ningún informe de trazabilidad contiene datos del propietario, y el 100 % de las consultas de contactos
   queda en la auditoría.
 - **SC-007**: En una prueba con el personal, al menos 4 de cada 5 personas responden sin ayuda a «¿de qué proveedor vino
   este lote y cuántos envases se han entregado?» usando la vista gráfica.

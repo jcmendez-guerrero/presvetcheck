@@ -125,6 +125,8 @@ export const RecepcionDetalle = RecepcionCabecera.extend({
   lineas: z.array(
     RecepcionLineaDto.extend({
       esperaSku: z.boolean(),
+      /** Por qué se anuló la línea tras finalizar, y quién. */
+      anulacion: z.object({ motivo: TextoLibre, empleado: Autor, at: FechaHora }).nullable(),
       faltan: z.array(TextoPublico),
       avisos: z.array(IncidenciaDto),
     }),

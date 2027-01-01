@@ -24,6 +24,8 @@ import {
   receta,
   recepcion,
   recepcionLinea,
+  LINEA_ANULADA,
+  lineaVigente,
   retirada,
   retiradaAnulacion,
   retiradaLinea,
@@ -187,7 +189,7 @@ const MOVIMIENTOS_CONSERVADOS = sql`
   select l.cn, l.lote, l.nombre_farmaco as nombre, l.caducidad, coalesce(r.fecha_recepcion, r.fecha_compra) as fecha,
     di.nombre as proveedor, r.albaran as referencia, l.seriales
   from recepcion_linea l join recepcion r on r.id = l.recepcion_id join distribuidor di on di.id = r.distribuidor_id
-  where r.estado in ${ESTADOS_CON_ENTRADA} and l.tipo = 'medicamento'
+  where r.estado in ${ESTADOS_CON_ENTRADA} and l.tipo = 'medicamento' and l.estado <> ${LINEA_ANULADA}
   union all
   select e.cn, e.lote, e.nombre_farmaco, e.caducidad, coalesce(e.fecha_recepcion, e.fecha),
     e.distribuidor, e.albaran, null
@@ -383,6 +385,7 @@ export class RegistrosService {
                 d.dniRetiraEnc,
               )
             : titularDeReceta(r?.confirmacion, lee, d.dniRetiraEnc),
+        rega: opts.incluirPropietario ? (r?.rega ?? null) : null,
         dniRetira: opts.incluirPropietario ? lee.leerDni(d.dniRetiraEnc) : null,
         tieneDni: !!(d.dniRetiraEnc || (p ? p.dniEnc : titularCifrado(r?.confirmacion)?.dni)),
         tipoReceta: r?.tipo ?? null,
@@ -543,6 +546,7 @@ export class RegistrosService {
           sql`${fechaEntradaRecepcion} <= ${hasta}`,
           inArray(recepcion.estado, ESTADOS_CON_ENTRADA),
           eq(recepcionLinea.tipo, 'medicamento'),
+          lineaVigente,
           soloCns(recepcionLinea.cn, filtro),
         ),
       )
@@ -1187,6 +1191,7 @@ export class RegistrosService {
       .where(
         and(
           inArray(recepcionLinea.nregistro, psico),
+          lineaVigente,
           sql`${fechaEntradaRecepcion} >= ${desde}`,
           sql`${fechaEntradaRecepcion} <= ${hasta}`,
           inArray(recepcion.estado, ESTADOS_CON_ENTRADA),
