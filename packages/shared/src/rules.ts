@@ -149,6 +149,35 @@ export const MotivosDniRulesSchema = z.object({
 });
 export type MotivosDniRules = z.infer<typeof MotivosDniRulesSchema>;
 
+const EspecieId = z.number().int().positive();
+
+/** Especies de destino de CIMAVet: qué se ofrece y qué textos se reconocen (specs/037). */
+export const EspeciesRulesSchema = z
+  .object({
+    version: z.string(),
+    /** Texto normalizado → especie. */
+    sinonimos: z.record(z.string(), EspecieId),
+    /** Ni se ofrecen ni se reconocen. */
+    excluidas: z.array(EspecieId),
+    /** Se ofrecen, pero no se asignan solas a partir de un texto. */
+    genericas: z.array(EspecieId),
+    /** Especie → ¿productora de alimentos? Si no está, hay que preguntarlo. */
+    produccion: z.record(z.string().regex(/^\d+$/), z.boolean()),
+    habituales: z.array(EspecieId),
+  })
+  .refine(
+    (r) => {
+      const usadas = [
+        ...Object.values(r.sinonimos),
+        ...r.genericas,
+        ...Object.keys(r.produccion).map(Number),
+      ];
+      return ![...usadas, ...r.habituales].some((id) => r.excluidas.includes(id));
+    },
+    { message: 'Una especie excluida no puede estar en otra lista' },
+  );
+export type EspeciesRules = z.infer<typeof EspeciesRulesSchema>;
+
 /** Conjunto de reglas activas, con la versión que se guarda en cada evaluación. */
 export interface RulesBundle {
   /** Identificador compuesto (`fichero@hash` de cada fichero) que se guarda con cada decisión. */
@@ -159,6 +188,7 @@ export interface RulesBundle {
   equivalencia: EquivalenciaRules;
   precios: PreciosRules;
   motivosDni: MotivosDniRules;
+  especies: EspeciesRules;
 }
 
 export const RULE_FILES = {
@@ -168,4 +198,5 @@ export const RULE_FILES = {
   equivalencia: { fichero: 'equivalencia.v1.yaml', schema: EquivalenciaRulesSchema },
   precios: { fichero: 'precios.v2.yaml', schema: PreciosRulesSchema },
   motivosDni: { fichero: 'motivos-dni.v1.yaml', schema: MotivosDniRulesSchema },
+  especies: { fichero: 'especies.v1.yaml', schema: EspeciesRulesSchema },
 } as const;

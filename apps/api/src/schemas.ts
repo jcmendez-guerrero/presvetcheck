@@ -108,7 +108,8 @@ export const DispensacionSinRecetaDto = z.object({
   envases: z.array(EnvaseDto).min(1).max(50),
   motivoLoteDistinto: z.string().max(500).nullable().default(null),
   forzado: SolicitudForzadoDto.nullable().default(null),
-  especie: z.string().max(100).nullable().default(null),
+  /** Nulo: las especies de destino autorizadas del medicamento. */
+  especieId: z.number().int().nullable().default(null),
   propietario: PropietarioDto.nullable().default(null),
   referenciaPedido: z.string().max(100).nullable().default(null),
   modo: z.enum(['en_vivo', 'retrospectivo']).default('en_vivo'),

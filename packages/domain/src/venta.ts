@@ -40,11 +40,3 @@ export function validarPropietario(canal: Canal, p: PropietarioVenta | null): vo
   }
   if (p && !vacio(p.dni) && !documentoValido(p.dni, p.tipoDocumento)) throw new DomainError('DNI_INVALIDO');
 }
-
-/**
- * Especie para el registro de una venta sin receta (§4.8): la que indica el cliente o, si no la
- * indica, las especies de destino autorizadas del medicamento.
- */
-export function especieVentaSinReceta(especieCliente: string | null, especiesAutorizadas: string[]): string {
-  return especieCliente?.trim() || especiesAutorizadas.join(', ');
-}

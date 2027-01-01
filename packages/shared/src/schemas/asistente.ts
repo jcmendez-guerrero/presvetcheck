@@ -70,7 +70,7 @@ export type CriterioComparativaSustitucion = z.infer<typeof CriterioComparativaS
 export const PeticionCompararMedicamentos = z.object({
   prescritoNregistro: z.string().min(1, 'El registro del medicamento prescrito es obligatorio'),
   candidatoNregistro: z.string().min(1, 'El registro del candidato es obligatorio'),
-  especie: z.string().min(1, 'La especie es obligatoria'),
+  especieId: z.number({ error: 'La especie es obligatoria' }).int(),
   indicacion: z.string().optional(),
 });
 export type PeticionCompararMedicamentos = z.infer<typeof PeticionCompararMedicamentos>;

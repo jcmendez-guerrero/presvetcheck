@@ -188,6 +188,8 @@ export const cimavetMaestra = pgTable(
     id: integer(),
     codigo: text(),
     nombre: text().notNull(),
+    /** Sigue en el diccionario del Nomenclátor. Solo se mantiene para las especies (specs/037). */
+    vigente: boolean().notNull().default(true),
   },
   (t) => [primaryKey({ columns: [t.tipo, t.clave] }), index().on(t.tipo, t.id)],
 );

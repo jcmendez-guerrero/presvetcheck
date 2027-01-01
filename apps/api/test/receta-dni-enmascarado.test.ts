@@ -241,7 +241,13 @@ it('con el registro pendiente se ve completo; al completarlo se tapa (specs/038)
     expect(res.body, url).not.toContain('12345678');
   }
   const semanal = await generarReporteSemanal(
-    { db: E.h.db, cipher: E.deps.cipher, lotesProximos: null, producto_no_valido: [] },
+    {
+      db: E.h.db,
+      cipher: E.deps.cipher,
+      rules: E.deps.rules.bundle,
+      lotesProximos: null,
+      producto_no_valido: [],
+    },
     { desde: '2026-10-12', hasta: '2026-10-18' },
     '2026-10-19',
   );

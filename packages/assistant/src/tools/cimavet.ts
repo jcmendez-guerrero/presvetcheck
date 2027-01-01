@@ -16,8 +16,12 @@ export function herramientaBuscarMedicamento(
       'Busca un medicamento veterinario por nombre en los datos de CIMAVet de la aplicación. Devuelve candidatos (nregistro, presentaciones y código nacional). Si hay más de uno, preséntalos y pide que la persona elija; nunca elijas tú.',
     args: ArgsBuscarMedicamento,
     async ejecutar({ nombre, especie }) {
-      const especieId = especie ? await d.cimavet.especiePorTexto(especie) : null;
-      const filas = await d.cimavet.buscar(nombre, { especieId, limite: 30 });
+      const especies = await d.cimavet.especies(d.rules);
+      const especieId = especies.resolver(especie ?? null);
+      const filas = await d.cimavet.buscar(nombre, {
+        especieIds: especieId === null ? null : especies.equivalentes(especieId),
+        limite: 30,
+      });
       const porRegistro = new Map<
         string,
         {
@@ -53,6 +57,9 @@ export function herramientaBuscarMedicamento(
           fuenteId: fuente.fuenteId,
           version: fuente.version,
           candidatos,
+          ...(especie && especieId === null
+            ? { avisoEspecie: `No se reconoce la especie «${especie}»: pide que la persona la concrete.` }
+            : {}),
           ...(candidatos.length === 0
             ? { aviso: 'No hay ningún medicamento veterinario con ese nombre en los datos de CIMAVet.' }
             : {}),

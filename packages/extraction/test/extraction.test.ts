@@ -11,14 +11,7 @@ import { confianzaCampo } from '../src/confianza';
 import { AzureRecipeExtractor } from '../src/azure/extractor';
 import { DocumentIntelligenceClient } from '../src/azure/docintel';
 import { crearExtractor, DisabledRecipeExtractor } from '../src/factory';
-import {
-  borradorDesdeExtraccion,
-  esExcepcional,
-  especieId,
-  fechaIso,
-  plazo,
-  tipoDispensacion,
-} from '../src/borrador';
+import { borradorDesdeExtraccion, esExcepcional, fechaIso, plazo, tipoDispensacion } from '../src/borrador';
 import { compararExtraccion, costeEstimado } from '../src/eval/metricas';
 
 const DIR = resolve(__dirname, '../../../fixtures/recetas');
@@ -417,18 +410,6 @@ describe('borrador para la revisión humana', () => {
     expect(plazo('3 meses')).toEqual({ cantidad: 3, unidad: 'meses' });
     expect(plazo('larga')).toBeNull();
   });
-});
-
-describe('especie propuesta desde el texto', () => {
-  it.each([
-    ['CANINA', 14],
-    ['Canino', 14],
-    ['PERROS', 14],
-    ['Felina', 15],
-    ['gato', 15],
-    ['Bovino', null],
-    [null, null],
-  ])('%s → %s', (t, id) => expect(especieId(t)).toBe(id));
 });
 
 describe('métricas del banco de evaluación', () => {

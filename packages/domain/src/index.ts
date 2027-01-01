@@ -5,6 +5,7 @@ export * from './unidades';
 export * from './severidad';
 export * from './validez';
 export * from './medicamento';
+export * from './especies';
 export * from './validacion-receta';
 export * from './evaluacion';
 export * from './indicacion';

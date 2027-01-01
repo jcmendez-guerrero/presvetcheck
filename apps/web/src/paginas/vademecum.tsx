@@ -6,6 +6,7 @@ import { EstadoBusqueda, ListaResultados } from '../componentes/estado-busqueda'
 import { Pagina } from '../componentes/layout';
 import { Boton, Mensaje, Tarjeta } from '../componentes/ui';
 import { TablaComparativaCriterios } from '../componentes/asistente';
+import { SelectorEspecie } from '../componentes/selector-especie';
 
 interface BusquedaItem {
   cn: string;
@@ -15,18 +16,6 @@ interface BusquedaItem {
   labtitular: string | null;
 }
 
-const ESPECIES_COMUNES = [
-  'Perro',
-  'Gato',
-  'Bovino',
-  'Equino',
-  'Porcino',
-  'Ovino',
-  'Caprino',
-  'Conejo',
-  'Aves',
-];
-
 export function Vademecum() {
   const [qA, setQA] = useState('');
   const [qB, setQB] = useState('');
@@ -34,7 +23,7 @@ export function Vademecum() {
   const [medB, setMedB] = useState<BusquedaItem | null>(null);
   const busA = useBusquedaMedicamentos<BusquedaItem>(qA, { activo: !medA });
   const busB = useBusquedaMedicamentos<BusquedaItem>(qB, { activo: !medB });
-  const [especie, setEspecie] = useState('Perro');
+  const [especieId, setEspecieId] = useState<number | null>(null);
   const [indicacion, setIndicacion] = useState('');
   const [comparando, setComparando] = useState(false);
   const [resultado, setResultado] = useState<RespuestaCompararMedicamentos | null>(null);
@@ -45,13 +34,17 @@ export function Vademecum() {
       setError('Selecciona tanto el medicamento de referencia (A) como el sustituto candidato (B)');
       return;
     }
+    if (especieId === null) {
+      setError('Elige la especie del animal');
+      return;
+    }
     setComparando(true);
     setError(null);
     try {
       const res = await post<RespuestaCompararMedicamentos>('/api/medicamentos/comparar', {
         prescritoNregistro: medA.nregistro,
         candidatoNregistro: medB.nregistro,
-        especie,
+        especieId,
         indicacion: indicacion.trim() || undefined,
       });
       setResultado(res);
@@ -212,24 +205,11 @@ export function Vademecum() {
       <div className="mt-6">
         <Tarjeta titulo="3. Parámetros de destino">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="select-especie" className="block text-sm font-semibold text-texto mb-1">
-                Especie animal
-              </label>
-              <select
-                id="select-especie"
-                className="w-full rounded-lg border border-borde-campo p-2 text-sm bg-superficie text-texto"
-                value={especie}
-                onChange={(e) => setEspecie(e.target.value)}
-                data-testid="select-especie"
-              >
-                {ESPECIES_COMUNES.map((esp) => (
-                  <option key={esp} value={esp}>
-                    {esp}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <SelectorEspecie
+              etiqueta="Especie animal"
+              valor={especieId}
+              onElegir={(e) => setEspecieId(e?.id ?? null)}
+            />
             <div>
               <label htmlFor="input-indicacion" className="block text-sm font-semibold text-texto mb-1">
                 Indicación o patología clínica (opcional)

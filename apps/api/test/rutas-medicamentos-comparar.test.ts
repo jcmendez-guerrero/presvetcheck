@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { cimavetMedEspecie } from '@mmx/db';
 import { normalizeText } from '@mmx/shared';
 import { api, entorno, type Entorno } from './entorno';
 
@@ -16,7 +17,7 @@ describe('POST /api/medicamentos/comparar (FR-018)', () => {
     const res = await api(E.app, 'dev-empleado', 'POST', '/api/medicamentos/comparar', {
       prescritoNregistro: 'INEXISTENTE ESP',
       candidatoNregistro: '9999 TEST',
-      especie: 'perro',
+      especieId: 14,
     });
     expect(res.status).toBe(404);
   });
@@ -25,7 +26,7 @@ describe('POST /api/medicamentos/comparar (FR-018)', () => {
     const res = await api(E.app, 'dev-empleado', 'POST', '/api/medicamentos/comparar', {
       prescritoNregistro: '1868 ESP',
       candidatoNregistro: '9999 TEST',
-      especie: 'perro',
+      especieId: 14,
       indicacion: 'Infección cutánea',
     });
 
@@ -51,11 +52,32 @@ describe('POST /api/medicamentos/comparar (FR-018)', () => {
     expect(comparativa.length).toBe(7);
   });
 
+  it('compara para «Caballos» y rechaza una especie que no se ofrece (specs/037)', async () => {
+    const { json: lista } = await api(E.app, 'dev-empleado', 'GET', '/api/especies');
+    const { id: caballos } = lista.find((e: { nombre: string }) => e.nombre === 'Caballos');
+    await E.h.db
+      .insert(cimavetMedEspecie)
+      .values(['1868 ESP', '9999 TEST'].map((nregistro) => ({ nregistro, especieId: caballos })));
+    const comparar = (especieId: number) =>
+      api(E.app, 'dev-empleado', 'POST', '/api/medicamentos/comparar', {
+        prescritoNregistro: '1868 ESP',
+        candidatoNregistro: '9999 TEST',
+        especieId,
+      });
+    const r = await comparar(caballos);
+    expect(r.status).toBe(200);
+    expect(
+      r.json.evidencias.comparativa.find((c: { criterio: string }) => c.criterio === 'Especie de destino')
+        .coincide,
+    ).toBe(true);
+    expect((await comparar(6)).status).toBe(400);
+  });
+
   it('compara medicamentos sin indicación clínica específica devolviendo EQUIVALENTE y estado aviso en indicación (FR-021)', async () => {
     const res = await api(E.app, 'dev-empleado', 'POST', '/api/medicamentos/comparar', {
       prescritoNregistro: '1868 ESP',
       candidatoNregistro: '9999 TEST',
-      especie: 'perro',
+      especieId: 14,
     });
 
     expect(res.status).toBe(200);
@@ -196,7 +218,7 @@ describe('POST /api/medicamentos/comparar (FR-018)', () => {
     const res = await api(E.app, 'dev-empleado', 'POST', '/api/medicamentos/comparar', {
       prescritoNregistro: '4332 ESP',
       candidatoNregistro: '4161 ESP',
-      especie: 'perro',
+      especieId: 14,
     });
 
     expect(res.status).toBe(200);

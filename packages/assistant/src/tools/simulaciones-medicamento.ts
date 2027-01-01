@@ -45,7 +45,7 @@ export function herramientaSimularCambioFormato(d: DepsHerramientas): Herramient
         faltantes.push('el medicamento prescrito (nregistro y código nacional que existan en CIMAVet)');
       if (!c || !cp || cp.nregistro !== args.candidato.nregistro)
         faltantes.push('el medicamento alternativo (nregistro y código nacional que existan en CIMAVet)');
-      const especieId = await d.cimavet.especiePorTexto(args.especie ?? null);
+      const especieId = (await d.cimavet.especies(d.rules)).resolver(args.especie ?? null);
       if (especieId === null) faltantes.push('la especie del animal (por ejemplo, perro o gato)');
       if (faltantes.length || !p || !pp || !c || !cp)
         return faltan('simular_cambio_formato', args, faltantes, v);
@@ -88,7 +88,7 @@ export function herramientaSimularEquivalencia(d: DepsHerramientas): Herramienta
       const faltantes: string[] = [];
       if (!p) faltantes.push(`el medicamento prescrito ${args.prescrito.nregistro} (no está en CIMAVet)`);
       if (!c) faltantes.push(`el medicamento candidato ${args.candidato.nregistro} (no está en CIMAVet)`);
-      const especieId = await d.cimavet.especiePorTexto(args.especie ?? null);
+      const especieId = (await d.cimavet.especies(d.rules)).resolver(args.especie ?? null);
       if (especieId === null) faltantes.push('la especie del animal (por ejemplo, perro o gato)');
       if (faltantes.length || !p || !c) return faltan('simular_equivalencia', args, faltantes, v);
 
