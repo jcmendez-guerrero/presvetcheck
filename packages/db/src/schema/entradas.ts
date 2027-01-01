@@ -88,6 +88,7 @@ export const recepcionLinea = pgTable(
     actualizarStock: boolean().notNull().default(true),
     /** Este precio pasa a ser el coste de la variante en Siweb360 y el de referencia en la app (el coste del proveedor se envía siempre; specs/016). */
     actualizarPrecio: boolean().notNull().default(true),
+    /** OK | ENCOLADA | SINCRONIZADA | ERROR | PENDIENTE_ALTA_SIWEB | SIN_ACTUALIZAR_STOCK | ANULADA (con su `recepcion_ajuste`). */
     estado: text().notNull().default('OK'),
     empleado: text().notNull(),
     ...timestamps,

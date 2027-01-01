@@ -55,6 +55,8 @@ interface LineaRecepcion {
   siwebSku: string | null;
   /** «Otro producto» finalizado sin SKU y con stock o coste por enviar (specs/019). */
   esperaSku: boolean;
+  /** Anulada tras finalizar: se ve, pero no cuenta. */
+  anulacion?: { motivo: string | null; empleado: string; at: string } | null;
   estado: string;
   faltan: string[];
   avisos: Motivo[];
@@ -925,7 +927,7 @@ export function RecepcionDetalle() {
               </div>
             </Tarjeta>
           )}
-          <Tarjeta titulo={`Líneas (${r.lineas.length})`}>
+          <Tarjeta titulo={`Líneas (${r.lineas.filter((x) => !x.anulacion).length})`}>
             <div className="overflow-x-auto">
               <table className="tabla">
                 <thead>
@@ -939,7 +941,7 @@ export function RecepcionDetalle() {
                     <th className="text-right">IVA · RE</th>
                     <th className="text-right">Total</th>
                     <th>Stock · Precio</th>
-                    {abierta && <th />}
+                    {r.estado !== 'DESCARTADA' && <th />}
                   </tr>
                 </thead>
                 <tbody>
@@ -949,6 +951,7 @@ export function RecepcionDetalle() {
                       x={x}
                       recepcionId={id}
                       editable={abierta}
+                      finalizada={!abierta && r.estado !== 'DESCARTADA'}
                       onCambio={() => void refrescar()}
                     />
                   ))}
@@ -1127,16 +1130,18 @@ export function SkuSiweb({
   );
 }
 
-/** Línea de la recepción, con edición en el sitio mientras la recepción está abierta. */
-function FilaLinea({
+/** Línea de la recepción, con edición en el sitio mientras está abierta; finalizada, solo se puede anular. */
+export function FilaLinea({
   x,
   recepcionId,
   editable,
+  finalizada,
   onCambio,
 }: {
   x: LineaRecepcion;
   recepcionId: string;
   editable: boolean;
+  finalizada: boolean;
   onCambio: () => void;
 }) {
   const [editando, setEditando] = useState(false);
@@ -1185,6 +1190,22 @@ function FilaLinea({
         actualizarStock: c.stock,
         actualizarPrecio: c.precio,
       });
+      onCambio();
+    } catch (err) {
+      setMsg(erroresDe(err).mensaje);
+    }
+  };
+
+  // Con stock enviado o en curso no se anula desde aquí: la API también lo rechaza.
+  const anulable = finalizada && !x.anulacion && !['ENCOLADA', 'SINCRONIZADA', 'ERROR'].includes(x.estado);
+  const anular = async () => {
+    const motivo = window.prompt(
+      `¿Por qué se anula la línea ${x.numero} (${x.nombreFarmaco})? No se borra: queda guardada con el motivo, deja de contar como entrada y no se puede deshacer.`,
+    );
+    if (motivo === null) return;
+    try {
+      await post(`/api/recepciones/${recepcionId}/lineas/${x.id}/anular`, { motivo });
+      setMsg(null);
       onCambio();
     } catch (err) {
       setMsg(erroresDe(err).mensaje);
@@ -1293,9 +1314,15 @@ function FilaLinea({
   return (
     <tr className="align-top">
       <td className="min-w-[12rem] max-w-[22rem]">
-        <span className="line-clamp-2 text-sm" title={x.nombreFarmaco}>
+        <span className={`line-clamp-2 text-sm ${x.anulacion ? 'line-through' : ''}`} title={x.nombreFarmaco}>
           {x.nombreFarmaco}
         </span>
+        {x.anulacion && (
+          <span className="block text-sm text-noconforme">
+            Anulada, no cuenta como entrada · {x.anulacion.motivo} ({x.anulacion.empleado},{' '}
+            {new Date(x.anulacion.at).toLocaleString('es-ES', { timeZone: 'Europe/Madrid' })})
+          </span>
+        )}
         <span className="block text-sm text-texto-atenuado">
           {[x.cn && `${CN} ${x.cn}`, x.principioActivoTxt, x.formaTxt].filter(Boolean).join(' · ')}
         </span>
@@ -1308,7 +1335,7 @@ function FilaLinea({
         {x.ivaRevisar && (
           <span className="block text-sm text-noconforme">{ivaNoValido(String(Number(x.ivaPct)))}</span>
         )}
-        {x.avisos.map((a) => (
+        {(x.anulacion ? [] : x.avisos).map((a) => (
           <span key={a.code} className="block text-sm text-sustituir">
             {textoMotivo(a).titulo}
           </span>
@@ -1382,6 +1409,15 @@ function FilaLinea({
           >
             <Trash2 aria-hidden className="h-4 w-4" />
           </Boton>
+        </td>
+      )}
+      {finalizada && (
+        <td className="whitespace-nowrap">
+          {anulable && (
+            <Boton variante="texto" aria-label={`Anular la línea ${x.numero}`} onClick={() => void anular()}>
+              Anular
+            </Boton>
+          )}
         </td>
       )}
     </tr>
@@ -1660,8 +1696,9 @@ function CabeceraRecepcion({ r, onCambio }: { r: Recepcion; onCambio: () => void
       {!abierta && (
         <>
           <Mensaje tipo="info">
-            La recepción está finalizada: puedes corregir estos datos, pero las líneas y el régimen ya no
-            cambian. La corrección queda registrada con el motivo, quién la hace y cuándo.
+            La recepción está finalizada: puedes corregir estos datos, pero el régimen ya no cambia y las
+            líneas solo se pueden anular. La corrección queda registrada con el motivo, quién la hace y
+            cuándo.
           </Mensaje>
           <div className="mt-3">
             <Campo
