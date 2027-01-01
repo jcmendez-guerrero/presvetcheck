@@ -149,6 +149,7 @@ export const TicketSchema = z.looseObject({
   fecha: z.string().nullish(),
   hora: z.string().nullish(),
   estado: z.string().nullish(),
+  total: numN,
   observaciones: z.string().nullish(),
   items_count: numN,
   items: z.array(TicketItemSchema).nullish(),

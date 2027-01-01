@@ -12,6 +12,7 @@ import {
   MovimientosAnalisis,
   MovimientosAnalisisQuery,
   OposicionRegistrada,
+  SinContenido,
   diaMadrid,
   type FiltrosAnalisis,
   type PeriodoAnalisis,
@@ -144,10 +145,7 @@ export async function rutasAnalisis(app: App, d: AppDeps) {
         response: { 200: Actividad },
       },
     },
-    async (req, reply) => {
-      reply.header('Cache-Control', 'no-store');
-      return actividad(req.query);
-    },
+    async (req) => actividad(req.query),
   );
 
   app.get(
@@ -161,10 +159,7 @@ export async function rutasAnalisis(app: App, d: AppDeps) {
         response: { 200: MovimientosAnalisis },
       },
     },
-    async (req, reply) => {
-      reply.header('Cache-Control', 'no-store');
-      return movimientos(req.query);
-    },
+    async (req) => movimientos(req.query),
   );
 
   app.get(
@@ -179,10 +174,7 @@ export async function rutasAnalisis(app: App, d: AppDeps) {
         response: { 200: Localidades },
       },
     },
-    async (req, reply) => {
-      reply.header('Cache-Control', 'no-store');
-      return localidades(req.query);
-    },
+    async (req) => localidades(req.query),
   );
 
   app.get(
@@ -193,6 +185,7 @@ export async function rutasAnalisis(app: App, d: AppDeps) {
         tags: ['analisis'],
         summary: 'Tabla de un bloque en Excel, con las mismas cifras que la pantalla. Queda en la auditoría',
         querystring: DescargaAnalisisQuery,
+        'x-ficheros': [XLSX],
       },
     },
     async (req, reply) => {
@@ -247,6 +240,7 @@ export async function rutasAnalisis(app: App, d: AppDeps) {
         tags: ['analisis'],
         summary: 'Retira la oposición de un cliente: sus entregas vuelven a contar en el panel',
         body: ClienteOposicion,
+        response: { 204: SinContenido },
       },
     },
     async (req, reply) => {
@@ -256,7 +250,7 @@ export async function rutasAnalisis(app: App, d: AppDeps) {
           throw new DomainError('NO_ENCONTRADO', 'No hay ninguna oposición registrada con esos datos.');
         await auditar(tx, usuario(req).id, 'retirar_oposicion_estadisticas', personaId);
       });
-      return reply.status(204).send();
+      return reply.status(204).send(null);
     },
   );
 }

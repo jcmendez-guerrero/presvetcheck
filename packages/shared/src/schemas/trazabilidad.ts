@@ -30,20 +30,22 @@ export const TEXTO_GRUPO_TRAZA: Record<GrupoTraza, string> = {
 
 export const MovimientoTraza = MovimientoFicha.extend({
   /** Único dentro de la respuesta. */
-  id: z.string(),
+  id: z.string().meta({ personal: false }),
   grupo: z.enum(GRUPOS_TRAZA),
   /** Tal como se escribió; nulo si no consta. */
-  lote: z.string().nullable(),
-  proveedor: z.string().nullable(),
-  motivo: z.string().nullable(),
-  empleado: z.string().nullable(),
+  lote: z.string().meta({ personal: false }).nullable(),
+  proveedor: z.string().meta({ personal: false }).nullable(),
+  motivo: z.string().meta({ personal: 'libre' }).nullable(),
+  empleado: z.string().meta({ personal: 'profesional' }).nullable(),
   fechaAnulacion: IsoDate.nullable(),
   altaManual: z.boolean(),
   /** Medicamento prescrito, si se dispensó otro. */
-  prescrito: z.string().nullable(),
-  documento: z.object({ tipo: z.enum(['receta', 'recepcion', 'retirada']), id: z.string() }).nullable(),
+  prescrito: z.string().meta({ personal: false }).nullable(),
+  documento: z
+    .object({ tipo: z.enum(['receta', 'recepcion', 'retirada']), id: z.string().meta({ personal: false }) })
+    .nullable(),
   /** Entrada de la que salió el envase: solo si lo dice el número de serie. */
-  entradaId: z.string().nullable(),
+  entradaId: z.string().meta({ personal: false }).nullable(),
 });
 export type MovimientoTraza = z.infer<typeof MovimientoTraza>;
 
@@ -90,18 +92,18 @@ export function textoAvisoTraza(a: AvisoTraza): string {
 }
 
 export const Recorrido = z.object({
-  cn: z.string(),
+  cn: z.string().meta({ personal: false }),
   /** Nulo: todo el medicamento, también lo que no tiene lote. */
-  lote: z.string().nullable(),
-  nombre: z.string(),
+  lote: z.string().meta({ personal: false }).nullable(),
+  nombre: z.string().meta({ personal: false }),
   /** Formas distintas en que aparece escrito el lote. */
-  escrituras: z.array(z.string()),
+  escrituras: z.array(z.string().meta({ personal: false })),
   caducidades: z.array(IsoDate),
   origenes: z.array(
     z.object({
-      id: z.string(),
-      proveedor: z.string(),
-      albaran: z.string().nullable(),
+      id: z.string().meta({ personal: false }),
+      proveedor: z.string().meta({ personal: false }),
+      albaran: z.string().meta({ personal: false }).nullable(),
       fecha: IsoDate,
       unidades: z.number().int(),
     }),
@@ -120,7 +122,7 @@ export const Recorrido = z.object({
   /** Solo en el recorrido de un medicamento: cada lote, el más reciente primero, y al final lo que no lo tiene. */
   lotes: z.array(
     z.object({
-      lote: z.string().nullable(),
+      lote: z.string().meta({ personal: false }).nullable(),
       caducidades: z.array(IsoDate),
       totales: TotalesFicha,
       saldo: z.number().int(),
@@ -130,7 +132,10 @@ export const Recorrido = z.object({
   movimientos: z.array(MovimientoTraza),
   /** Fecha del movimiento más antiguo que se conserva en la app. */
   registrosDesde: IsoDate.nullable(),
-  generado: z.object({ at: z.string(), por: z.string() }),
+  generado: z.object({
+    at: z.string().meta({ personal: false }),
+    por: z.string().meta({ personal: 'profesional' }),
+  }),
 });
 export type Recorrido = z.infer<typeof Recorrido>;
 
@@ -139,9 +144,9 @@ export const textoOrigenTraza = (o: Recorrido['origenes'][number]) =>
   `${o.albaran ? `el albarán ${o.albaran}` : `la entrada del ${formatFechaEs(o.fecha)}`} de ${o.proveedor}`;
 
 export const ResultadoBusqueda = z.object({
-  cn: z.string().nullable(),
-  lote: z.string().nullable(),
-  nombre: z.string(),
+  cn: z.string().meta({ personal: false }).nullable(),
+  lote: z.string().meta({ personal: false }).nullable(),
+  nombre: z.string().meta({ personal: false }),
   caducidades: z.array(IsoDate),
   primerMovimiento: IsoDate,
   ultimoMovimiento: IsoDate,
@@ -184,11 +189,11 @@ export const RecorridoQuery = z.object({
 
 /** Persona a la que avisar si se retira el lote (specs/036). Nunca lleva el documento de identidad. */
 export const Destinatario = z.object({
-  nombre: z.string().nullable(),
-  telefono: z.string().nullable(),
+  nombre: z.string().meta({ personal: 'titular' }).nullable(),
+  telefono: z.string().meta({ personal: 'titular' }).nullable(),
   /** Solo si no consta un teléfono que se pueda leer. */
-  direccion: z.string().nullable(),
-  rega: z.string().nullable(),
+  direccion: z.string().meta({ personal: 'titular' }).nullable(),
+  rega: z.string().meta({ personal: 'titular' }).nullable(),
   /** Contacto voluntario de una venta sin receta en la tienda: se borra si el cliente lo pide. */
   borrable: z.boolean(),
 });
@@ -204,7 +209,7 @@ const Entregas = z.object({
 });
 export const DestinatariosResponse = z.object({
   /** Por identificador de movimiento. Las entregas sin ningún dato no están. */
-  destinatarios: z.record(z.string(), Destinatario),
+  destinatarios: z.record(z.string().meta({ personal: false }), Destinatario),
   localizables: Entregas,
   sinLocalizar: Entregas,
 });
@@ -224,11 +229,11 @@ export const ACCION_BORRAR_CONTACTO = 'contacto_voluntario_borrar';
 export const ConsultasDestinatariosResponse = z.object({
   consultas: z.array(
     z.object({
-      at: z.string(),
-      nombre: z.string(),
+      at: z.string().meta({ personal: false }),
+      nombre: z.string().meta({ personal: 'profesional' }),
       accion: z.enum([...USOS_DESTINATARIOS, 'borrado']),
-      cn: z.string(),
-      lote: z.string().nullable(),
+      cn: z.string().meta({ personal: false }),
+      lote: z.string().meta({ personal: false }).nullable(),
       entregas: z.number().int(),
     }),
   ),

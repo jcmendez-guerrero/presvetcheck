@@ -96,12 +96,11 @@ const irALogin = () => {
 
 /**
  * Autenticación. Modo dev: selector de usuario/rol (cabecera x-dev-user; la API lo prohíbe en producción).
- * Modo entra: autenticación integrada de Container Apps; se usa el id_token de /.auth/me como Bearer.
+ * Modo entra: autenticación integrada de Container Apps, que identifica a la persona en cada petición.
  *
  * La sesión perdida la detecta el cliente: el service worker sirve la aplicación al recargar (la plataforma no
- * llega a redirigir), /.auth/me puede entregar un id_token ya caducado (la API responde 401) y, sin la cabecera
- * X-Requested-With, la plataforma respondería con un 302 a Microsoft en vez de 401. Un 401 se intenta resolver
- * renovando la sesión una vez; si no, se redirige a Microsoft (como mucho una vez por minuto) o se muestra la página
+ * llega a redirigir) y, sin la cabecera X-Requested-With, la plataforma respondería con un 302 a Microsoft en vez de
+ * 401. Un 401 se intenta resolver renovando la sesión una vez; si no, se redirige a Microsoft (como mucho una vez por minuto) o se muestra la página
  * de acceso. Con el token caducado la plataforma también puede responder 403; api.ts lo convierte en 401. Un fallo de
  * red, un 5xx o la falta de respuesta significan «servidor no disponible», nunca «sin sesión».
  * Ver specs/009-fix-session-expiry-sso/research.md y specs/015-fix-expired-token-403/research.md.
@@ -177,16 +176,9 @@ export function ProveedorAuth({ children }: { children: ReactNode }) {
 
     const entra = config.authMode === 'entra';
     if (entra) {
-      configurarCabeceras(async () => {
-        const r = await fetch('/.auth/me');
-        // Sin sesión de plataforma no se envía token: la API responde 401 y lo resuelve un único camino.
-        if (!r.ok) return {};
-        // Con token store se envía el id_token. Sin él, /.auth/me no lo atiende la plataforma (llega a la app y
-        // devuelve HTML) y basta la cabecera X-MS-CLIENT-PRINCIPAL que inyecta en cada petición a la API.
-        if (!(r.headers.get('content-type') ?? '').includes('json')) return {};
-        const [s] = ((await r.json().catch(() => [])) as Array<{ id_token?: string }>) ?? [];
-        return s?.id_token ? { Authorization: `Bearer ${s.id_token}` } : {};
-      });
+      // Basta la cabecera X-MS-CLIENT-PRINCIPAL que la plataforma añade a cada petición. El id_token de /.auth/me no
+      // se envía: la API no lo admite como acceso (specs/028, R2).
+      configurarCabeceras(async () => ({}));
       // Una sola renovación en curso aunque fallen varias peticiones a la vez.
       const refrescar = () =>
         (refrescoRef.current ??= fetch('/.auth/refresh', {

@@ -1,29 +1,29 @@
 import { z } from 'zod';
+import { FechaHora } from '../privacidad';
+import { Autor, TextoLibre, TextoPublico } from './respuestas/comun';
 
 /** Especie de destino de CIMAVet que se puede elegir (specs/037). */
 export const EspecieOfrecidaDto = z.object({
   id: z.number().int(),
-  nombre: z.string(),
+  nombre: TextoPublico,
   habitual: z.boolean(),
   /** Productora de alimentos; null = no consta y hay que preguntarlo. */
   produccion: z.boolean().nullable(),
 });
 export type EspecieOfrecidaDto = z.infer<typeof EspecieOfrecidaDto>;
 
-const EspecieRef = z.object({ id: z.number().int(), nombre: z.string() });
+const EspecieRef = z.object({ id: z.number().int(), nombre: TextoPublico });
 
 /** Textos de especie de las salidas que CIMAVet no identifica y lo que se les ha asignado (specs/037). */
 export const ConciliacionEspecies = z.object({
-  pendientes: z.array(z.object({ texto: z.string(), salidas: z.number().int() })),
+  pendientes: z.array(z.object({ texto: TextoLibre, salidas: z.number().int() })),
   asignadas: z.array(
     z.object({
-      texto: z.string(),
+      texto: TextoLibre,
       especie: EspecieRef,
       salidas: z.number().int(),
       /** De la primera a la última; `especie` nula = se retiró la asignación. */
-      historial: z.array(
-        z.object({ especie: EspecieRef.nullable(), por: z.string(), fecha: z.iso.datetime() }),
-      ),
+      historial: z.array(z.object({ especie: EspecieRef.nullable(), por: Autor, fecha: FechaHora })),
     }),
   ),
 });

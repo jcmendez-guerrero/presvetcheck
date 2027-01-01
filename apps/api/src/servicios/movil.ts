@@ -125,7 +125,7 @@ export class MovilService {
       sesionId: s.id,
       expiraAt: s.expiraAt.toISOString(),
       ctx: {
-        usuario: { id: s.usuarioId, nombre: s.usuarioNombre, roles, mfa: false },
+        usuario: { id: s.usuarioId, nombre: s.usuarioNombre, roles, mfa: false, tipo: 'persona' },
         ip,
         userAgent: userAgent ? `movil · ${userAgent}` : 'movil',
       },

@@ -1,14 +1,13 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
-import { resolve } from 'node:path';
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { loadRules } from '@mmx/shared/node';
 import { conRolApp, createTestDb } from '../src/testing';
 import { cargarCatalogoEspecies } from '../src/especies';
 import { importarMaestras } from '../src/seed/maestras';
-import type { DbHandle } from '../src/client';
+import { MIGRATIONS_DIR, type DbHandle } from '../src/client';
 import { appendAudit, verifyAuditChain } from '../src/audit';
 import { ColumnCipher, maskDni } from '../src/crypto';
 import {
@@ -58,6 +57,19 @@ const baseDisp = {
   empleado: 'dev-empleado',
   fechaVenta: new Date('2026-10-14T10:00:00Z'),
 };
+
+it('las migraciones están todas en el diario y en orden: Drizzle se salta sin avisar una más antigua', () => {
+  const { entries } = JSON.parse(readFileSync(join(MIGRATIONS_DIR, 'meta/_journal.json'), 'utf8')) as {
+    entries: Array<{ idx: number; when: number; tag: string }>;
+  };
+  expect(entries.map((e) => `${e.tag}.sql`)).toEqual(
+    readdirSync(MIGRATIONS_DIR)
+      .filter((f) => f.endsWith('.sql'))
+      .sort(),
+  );
+  const cuando = entries.map((e) => e.when);
+  expect(cuando).toEqual([...new Set(cuando)].sort((a, b) => a - b));
+});
 
 describe('seed de maestros', () => {
   it('carga especies, formas, vías y unidades desde los diccionarios reales', async () => {

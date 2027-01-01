@@ -51,6 +51,7 @@ import {
   totalesCompra,
   type IvaElegido,
   type LineaEntrada,
+  taparDnis,
 } from '@mmx/domain';
 import {
   codigosDe,
@@ -68,6 +69,7 @@ import {
   enParalelo,
   normalizeText,
   rangoMadrid,
+  type LecturaAlbaranDto,
 } from '@mmx/shared';
 import type { ListaRecepcionesDto, ListarRecepcionesQuery } from '../schemas';
 import { hoyDe, politica, type AppDeps } from '../deps';
@@ -86,6 +88,14 @@ interface AvisoEan {
 
 /** Espera máxima al buscar un código de barras: la persona está escaneando y no puede quedarse parada. */
 const ESPERA_EAN_MS = 5000;
+
+/** La lectura va aparte (`lectura`) y la ruta del fichero es interna. */
+const sinDocumento = ({
+  lecturaDocumento: _l,
+  documentoPath: _d,
+  version: _v,
+  ...r
+}: typeof recepcion.$inferSelect) => r;
 
 /** Línea finalizada sin SKU que aún tiene algo que enviar: su entrada de stock o, sin ella, el coste del proveedor. */
 const esperaSku = (r: typeof recepcion.$inferSelect, l: typeof recepcionLinea.$inferSelect) =>
@@ -217,7 +227,7 @@ export class RecepcionesService {
         ip: c.ip,
         userAgent: c.userAgent,
       });
-      return r!;
+      return sinDocumento(r!);
     });
   }
 
@@ -493,7 +503,7 @@ export class RecepcionesService {
       throw new DomainError('VALIDACION', 'El documento leído no existe o ya pertenece a otra recepción', {
         campo: 'documentoId',
       });
-    const lectura = fila.lectura as { proveedor: string | null; numero: string | null };
+    const lectura = fila.lectura as LecturaAlbaranDto;
     const [mismo] = await this.d.db
       .select({ recepcionId: albaranDocumento.recepcionId })
       .from(albaranDocumento)
@@ -502,7 +512,7 @@ export class RecepcionesService {
     const sugerido = await this.distribuidorSugerido(lectura.proveedor);
     return {
       documentoId: fila.id,
-      lectura: fila.lectura,
+      lectura,
       distribuidorSugerido: sugerido?.nombre ?? null,
       duplicados: sugerido?.id && lectura.numero ? await this.duplicados(sugerido.id, lectura.numero) : [],
       mismoFichero: mismo?.recepcionId ? { recepcionId: mismo.recepcionId } : null,
@@ -864,7 +874,7 @@ export class RecepcionesService {
       : [];
     const anulacionDe = (lineaId: string) => {
       const a = ajustes.find((x) => x.recepcionLineaId === lineaId);
-      return a ? { motivo: textoSinDni(a.motivo), empleado: a.empleado, at: a.createdAt } : null;
+      return a ? { motivo: taparDnis(a.motivo), empleado: a.empleado, at: a.createdAt } : null;
     };
     const pendientesProveedor = lineaIds.length
       ? await this.d.db
@@ -884,14 +894,14 @@ export class RecepcionesService {
     ).length;
     const costeProveedorPendiente = pendientesProveedor.length - costeProveedorSinConsulta;
     return {
-      ...r,
+      ...sinDocumento(r),
       motivoDescarte: textoSinDni(r.motivoDescarte),
       totales,
       costeProveedorPendiente,
       costeProveedorSinConsulta,
       distribuidor: dist?.nombre ?? null,
       correcciones: r.estado === 'ABIERTA' ? [] : await this.correcciones(id),
-      lectura: r.lecturaDocumento ?? null,
+      lectura: (r.lecturaDocumento ?? null) as LecturaAlbaranDto | null,
       documento: r.documentoPath
         ? {
             url: `/api/recepciones/${id}/documento`,

@@ -7,7 +7,7 @@ import {
   recetaLinea,
   type DbOrTx,
 } from '@mmx/db';
-import { DomainError } from '@mmx/shared';
+import { DomainError, type EstadoLinea } from '@mmx/shared';
 import { ahoraDe, type AppDeps } from '../deps';
 import type { ContextoPeticion } from './recetas';
 
@@ -51,8 +51,8 @@ export async function hayEntregas(tx: DbOrTx, recetaId: string): Promise<boolean
 }
 
 /** Leída por error, o recetada pero el propietario no la quiere: ni se entrega, ni se pide, ni se sustituye (specs/032). */
-export const NO_DISPENSABLES = ['NO_EN_RECETA', 'NO_QUERIDA'];
-export function exigirDispensable(l: { estado: string }) {
+export const NO_DISPENSABLES: EstadoLinea[] = ['NO_EN_RECETA', 'NO_QUERIDA'];
+export function exigirDispensable(l: { estado: EstadoLinea }) {
   if (NO_DISPENSABLES.includes(l.estado)) throw new DomainError('MEDICAMENTO_NO_DISPENSABLE');
 }
 

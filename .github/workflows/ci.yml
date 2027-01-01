@@ -125,6 +125,19 @@ jobs:
       - run: pnpm --filter '!./.github/**' --filter '!./.claude/**' lint
       - run: pnpm --filter '!./.github/**' --filter '!./.claude/**' typecheck
       - run: pnpm --filter '!./.github/**' --filter '!./.claude/**' test
+      # Que apps/api/openapi.json esté al día lo comprueba apps/api/test/contrato.test.ts, en el paso anterior.
+      # Imagen fijada por su huella (v1.46.0) y sin red: el contrato no sale de aquí.
+      - name: Cambios incompatibles del contrato (ADR-22)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          git show "origin/$BASE:apps/api/openapi.json" > "$RUNNER_TEMP/base.json"
+          docker run --rm --network none \
+            -v "$RUNNER_TEMP/base.json:/base.json:ro" -v "$PWD/apps/api:/api:ro" \
+            tufin/oasdiff@sha256:67581554d27e2ea46d16723da327be473d4d5480541f57dabb91fee8a7ae06cf \
+            breaking /base.json /api/openapi.json --fail-on ERR \
+            --err-ignore /api/oasdiff-ignore.txt --deprecation-days-stable 90
       - name: Integración (Testcontainers, PostgreSQL 16)
         run: pnpm --filter '!./.github/**' --filter '!./.claude/**' test:int
       - run: pnpm --filter '!./.github/**' --filter '!./.claude/**' build

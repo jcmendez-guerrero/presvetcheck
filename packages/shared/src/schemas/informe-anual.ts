@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { formatFechaEs } from '../text';
 import { IsoDate } from './receta';
+import { Autor, TextoLibre, TextoPublico } from './respuestas/comun';
 import { CnRetirada } from './retirada';
 import { MOTIVOS_JUSTIFICACION } from './stock-siweb';
 import { FechaReal } from './trazabilidad';
@@ -109,10 +110,11 @@ const claves = Object.keys(CIFRAS_INFORME) as [CifraInforme, ...CifraInforme[]];
 const dato = (max: number) => z.string().trim().min(1, 'Este dato es obligatorio').max(max);
 
 export const Establecimiento = z.object({
-  nombre: dato(200),
-  nif: dato(20),
-  direccion: dato(200),
-  poblacion: dato(200),
+  nombre: dato(200).meta({ personal: false }),
+  /** El de un autónomo es su DNI. */
+  nif: dato(20).meta({ personal: 'profesional' }),
+  direccion: dato(200).meta({ personal: false }),
+  poblacion: dato(200).meta({ personal: false }),
 });
 export type Establecimiento = z.infer<typeof Establecimiento>;
 
@@ -187,27 +189,27 @@ export type DefinitivoInformeBody = z.infer<typeof DefinitivoInformeBody>;
 
 // ── Respuestas ───────────────────────────────────────────────────────────────
 export const LineaInforme = z.object({
-  id: z.string().uuid(),
+  id: z.string().uuid().meta({ personal: false }),
   origen: z.enum(['siweb', 'registro', 'manual']),
-  cn: z.string().nullable(),
-  nombre: z.string(),
-  loteSiweb: z.string().nullable(),
+  cn: TextoPublico.nullable(),
+  nombre: TextoPublico,
+  loteSiweb: TextoPublico.nullable(),
   caducidadSiweb: IsoDate.nullable(),
   unidadesSiweb: envases.nullable(),
   aviso: z.enum(['SIN_RELACIONAR', 'SIN_LOTE', 'SIN_CADUCIDAD', 'ILIMITADO', 'NEGATIVO']).nullable(),
   saldoRegistro: envases.nullable(),
   saldoIncompleto: z.boolean(),
   ajusteLista: envases,
-  lote: z.string().nullable(),
+  lote: TextoPublico.nullable(),
   caducidad: IsoDate.nullable(),
   unidades: envases.nullable(),
   noEsMedicamento: z.boolean(),
   ajuste: envases.nullable(),
   unidadesCierre: envases.nullable(),
   motivo: z.enum(MOTIVOS_JUSTIFICACION).nullable(),
-  nota: z.string().nullable(),
-  confirmadaPor: z.string().nullable(),
-  confirmadaAt: z.string().nullable(),
+  nota: TextoLibre.nullable(),
+  confirmadaPor: Autor.nullable(),
+  confirmadaAt: TextoPublico.nullable(),
   estado: z.enum(['sin_confirmar', 'por_revisar', 'confirmada']),
 });
 export type LineaInforme = z.infer<typeof LineaInforme>;
@@ -228,41 +230,41 @@ export const InformeAnual = z.object({
   iniciales: z.object({
     valor: envases.nullable(),
     origen: z.enum(['primer_informe', 'anio_anterior', 'manual', 'falta']),
-    motivo: z.string().nullable(),
+    motivo: TextoLibre.nullable(),
   }),
   confirmacion: z.object({
     listaEstado: z.enum(['sin_lista', 'leyendo', 'completa', 'error']),
-    listaAt: z.string().nullable(),
+    listaAt: TextoPublico.nullable(),
     listaOmitidos: z.number().int(),
     total: z.number().int(),
     confirmadas: z.number().int(),
     porRevisar: z.number().int(),
-    terminadaAt: z.string().nullable(),
+    terminadaAt: TextoPublico.nullable(),
     existencias: envases.nullable(),
   }),
   /** Nula si la confirmación no está terminada. */
   diferencia: envases.nullable(),
-  explicacion: z.string().nullable(),
-  explicacionPropuesta: z.string().nullable(),
+  explicacion: TextoLibre.nullable(),
+  explicacionPropuesta: TextoPublico.nullable(),
   movimientosSinConfirmar: z.array(
     z.object({
       id: z.number().int(),
       fecha: IsoDate,
-      nombre: z.string().nullable(),
-      cn: z.string().nullable(),
-      lote: z.string().nullable(),
+      nombre: TextoPublico.nullable(),
+      cn: TextoPublico.nullable(),
+      lote: TextoPublico.nullable(),
       unidades: envases,
     }),
   ),
   faltaParaDefinitivo: z.array(z.enum(FALTA_PARA_DEFINITIVO)),
   /** De todo lo que se copiaría en la versión definitiva. */
-  huella: z.string(),
+  huella: TextoPublico,
   versiones: z.array(
     z.object({
       version: z.number().int(),
-      creadoAt: z.string(),
-      creadoPor: z.string(),
-      motivoCorreccion: z.string().nullable(),
+      creadoAt: TextoPublico,
+      creadoPor: Autor,
+      motivoCorreccion: TextoLibre.nullable(),
     }),
   ),
   cambiosDesdeDefinitivo: z
@@ -280,9 +282,9 @@ export const VersionInformeAnual = InformeAnual.pick({
   explicacion: true,
 }).extend({
   version: z.number().int(),
-  creadoAt: z.string(),
-  creadoPor: z.string(),
-  motivoCorreccion: z.string().nullable(),
+  creadoAt: TextoPublico,
+  creadoPor: Autor,
+  motivoCorreccion: TextoLibre.nullable(),
   establecimiento: Establecimiento,
   existencias: envases,
   lineas: z.array(LineaInforme),

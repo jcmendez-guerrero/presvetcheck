@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { desc, eq, sql } from 'drizzle-orm';
 import ExcelJS from 'exceljs';
 import {
+  accesoApi,
   auditEvent,
   distribuidor,
   entradaImportada,
@@ -470,6 +471,16 @@ describe('persona destinataria (specs/036)', () => {
     ids = { receta: conReceta, online, importada: importada!.id, tienda, anonima, anulada };
   });
 
+  it.each(['pantalla', 'lista', 'informe'])(
+    'uso %s: queda en el rastro de acceso (specs/028)',
+    async (uso) => {
+      const rastro = () => E.h.db.select().from(accesoApi).where(eq(accesoApi.datosTitular, true));
+      const antes = (await rastro()).length;
+      expect((await pedir({ uso })).status).toBe(200);
+      expect(await rastro()).toHaveLength(antes + 1);
+    },
+  );
+
   it('cada entrega con su persona, sin DNI, y un apunte sin datos personales', async () => {
     const antes = (await apuntes()).length;
     const r = await pedir({ lote: ' dest-1' });
@@ -533,8 +544,13 @@ describe('persona destinataria (specs/036)', () => {
 
   it('un usuario sin ningún rol no entra', async () => {
     const app = await buildApp({
-      deps: { ...E.deps, config: { ...E.deps.config, AUTH_MODE: 'entra' } as typeof E.deps.config },
-      auth: { verificar: async () => ({ oid: 'sin-rol', name: 'Sin Rol', roles: [] }) },
+      deps: {
+        ...E.deps,
+        config: { ...E.deps.config, AUTH_MODE: 'entra', ENTRA_CLIENT_ID: 'c' } as typeof E.deps.config,
+      },
+      auth: {
+        verificar: async () => ({ oid: 'sin-rol', name: 'Sin Rol', azp: 'c', scp: 'acceso', roles: [] }),
+      },
     });
     const r = await app.inject({
       method: 'POST',

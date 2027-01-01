@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { IsoDate } from './receta';
+import { Autor, FechaPublica, IdPublico, TextoLibre, TextoPublico } from './respuestas/comun';
 
 /** Acciones de `audit_event` que forman el rastro (specs/023). */
 export const ACCIONES_DNI = {
@@ -51,13 +52,14 @@ export const PeriodoConsultasDni = z
   .refine(periodoValido, PERIODO);
 
 export const RespuestaMotivosDni = z.object({
-  version: z.string(),
-  motivos: z.array(z.object({ codigo: z.string(), texto: z.string(), exigeExplicacion: z.boolean() })),
+  version: TextoPublico,
+  motivos: z.array(z.object({ codigo: TextoPublico, texto: TextoPublico, exigeExplicacion: z.boolean() })),
 });
 export type RespuestaMotivosDni = z.infer<typeof RespuestaMotivosDni>;
+const DniTitular = z.string().meta({ personal: 'titular' });
 export const RespuestaConsultaDni = z.object({
-  propietario: z.string().nullable(),
-  retira: z.string().nullable(),
+  propietario: DniTitular.nullable(),
+  retira: DniTitular.nullable(),
 });
 export type RespuestaConsultaDni = z.infer<typeof RespuestaConsultaDni>;
 export const RespuestaVistaPreviaDni = z.object({ salidas: z.number().int(), dnis: z.number().int() });
@@ -65,24 +67,24 @@ export type RespuestaVistaPreviaDni = z.infer<typeof RespuestaVistaPreviaDni>;
 
 /** Un apunte del rastro. Nunca lleva un DNI, ni enmascarado. */
 export const ApunteConsultaDni = z.object({
-  at: z.string(),
-  actor: z.string(),
+  at: FechaPublica,
+  actor: Autor,
   /** Nombre actual de la persona; si no consta, su id. */
-  nombre: z.string(),
+  nombre: Autor,
   resultado: z.enum(['concedida', 'denegada']),
   tipo: z.enum(['consulta', 'exportacion']),
-  motivo: z.string().nullable(),
-  motivoTexto: z.string().nullable(),
-  motivoVersion: z.string().nullable(),
-  referencia: z.string().nullable(),
-  destinatario: z.string().nullable(),
-  explicacion: z.string().nullable(),
+  motivo: TextoPublico.nullable(),
+  motivoTexto: TextoPublico.nullable(),
+  motivoVersion: TextoPublico.nullable(),
+  referencia: TextoLibre.nullable(),
+  destinatario: TextoLibre.nullable(),
+  explicacion: TextoLibre.nullable(),
   alcance: z.object({
-    salidaId: z.string().nullable(),
-    desde: z.string().nullable(),
-    hasta: z.string().nullable(),
-    cn: z.string().nullable(),
-    lote: z.string().nullable(),
+    salidaId: IdPublico.nullable(),
+    desde: FechaPublica.nullable(),
+    hasta: FechaPublica.nullable(),
+    cn: TextoPublico.nullable(),
+    lote: TextoPublico.nullable(),
     numSalidas: z.number().nullable(),
   }),
   numDni: z.number().nullable(),

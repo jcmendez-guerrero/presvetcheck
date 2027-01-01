@@ -29,8 +29,8 @@ export const DesvincularTicketBody = z.object({
 export type DesvincularTicketBody = z.infer<typeof DesvincularTicketBody>;
 
 export const LineaConciliacionResumen = z.object({
-  cn: z.string(),
-  nombre: z.string(),
+  cn: z.string().meta({ personal: false }),
+  nombre: z.string().meta({ personal: false }),
   unidadesTicket: z.number().int().nonnegative(),
   unidadesDispensadasTotal: z.number().int().nonnegative(),
   estadoLinea: z.enum(['COINCIDE', 'DEFICIT_TICKET', 'EXCESO_DISPENSADO', 'SIN_DISPENSACION']),
@@ -38,26 +38,26 @@ export const LineaConciliacionResumen = z.object({
 export type LineaConciliacionResumen = z.infer<typeof LineaConciliacionResumen>;
 
 export const DetalleTicketMultiReceta = z.object({
-  ticketId: z.string(),
-  ticketNumero: z.string(),
+  ticketId: z.string().meta({ personal: false }),
+  ticketNumero: z.string().meta({ personal: false }),
   estado: z.enum(['vinculado', 'confirmado']),
   recetas: z.array(
     z.object({
-      recetaId: z.string().uuid(),
-      numeroReceta: z.string().nullable(),
-      fecha: z.string(),
+      recetaId: z.string().uuid().meta({ personal: false }),
+      numeroReceta: z.string().meta({ personal: false }).nullable(),
+      fecha: z.string().meta({ personal: false }),
     }),
   ),
   conciliacionLineas: z.array(LineaConciliacionResumen),
   puedeConfirmar: z.boolean(),
-  bloqueos: z.array(z.string()),
+  bloqueos: z.array(z.string().meta({ personal: false })),
 });
 export type DetalleTicketMultiReceta = z.infer<typeof DetalleTicketMultiReceta>;
 
 export const ConfirmarTicketResponse = z.object({
   ok: z.boolean(),
-  ticketId: z.string(),
-  ticketNumero: z.string(),
+  ticketId: z.string().meta({ personal: false }),
+  ticketNumero: z.string().meta({ personal: false }),
   salidasConciliadas: z.number().int().nonnegative(),
 });
 export type ConfirmarTicketResponse = z.infer<typeof ConfirmarTicketResponse>;

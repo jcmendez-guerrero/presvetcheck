@@ -2,10 +2,11 @@ import {
   BuscarTrazabilidadBody,
   ConsultasDestinatariosResponse,
   DestinatariosBody,
+  DestinatariosResponse,
   PeriodoConsultasDni,
   RecorridoQuery,
-  type BuscarTrazabilidadResponse,
-  type Recorrido,
+  BuscarTrazabilidadResponse,
+  Recorrido,
 } from '@mmx/shared';
 import { aXlsx, tablaAvisar, tablasTrazabilidad } from '@mmx/reports';
 import type { AppDeps } from '../deps';
@@ -32,10 +33,10 @@ export async function rutasTrazabilidad(app: App, d: AppDeps) {
         tags: ['trazabilidad'],
         summary: 'Busca lotes por lote, código, medicamento, proveedor, albarán, receta, retirada o serie',
         body: BuscarTrazabilidadBody,
+        response: { 200: BuscarTrazabilidadResponse },
       },
     },
-    async (req, reply): Promise<BuscarTrazabilidadResponse> => {
-      reply.header('Cache-Control', 'no-store');
+    async (req): Promise<BuscarTrazabilidadResponse> => {
       return svc.buscar(req.body);
     },
   );
@@ -49,10 +50,11 @@ export async function rutasTrazabilidad(app: App, d: AppDeps) {
         summary:
           'Recorrido de un lote, o de todo el medicamento si no se indica: orígenes, destinos, saldo y avisos, sin datos del propietario',
         querystring: RecorridoQuery,
+        response: { 200: Recorrido },
+        'x-ficheros': [XLSX],
       },
     },
     async (req, reply): Promise<Recorrido> => {
-      reply.header('Cache-Control', 'no-store');
       const r = await svc.recorrido(req.query, usuario(req).nombre);
       if (req.query.formato === 'json') return r;
       const nombre = `trazabilidad-${r.cn}${r.lote ? `-${enFichero(r.lote)}` : ''}.xlsx`;
@@ -70,9 +72,12 @@ export async function rutasTrazabilidad(app: App, d: AppDeps) {
         summary:
           'Personas a las que se entregó un lote, sin documento de identidad: en pantalla, en lista o en informe. Cada acceso se audita',
         body: DestinatariosBody,
+        response: { 200: DestinatariosResponse },
+        'x-ficheros': [XLSX],
       },
     },
     async (req, reply) => {
+      req.datosTitular = true;
       const { recorrido: r, personas } = await svc.destinatarios(req.body, ctx(req));
       const fichero = `${r.cn}-${enFichero(r.lote!)}`;
       if (req.body.uso === 'lista')
@@ -89,7 +94,7 @@ export async function rutasTrazabilidad(app: App, d: AppDeps) {
           XLSX,
           await aXlsx(tablasTrazabilidad(r, personas.destinatarios)),
         );
-      return reply.header('Cache-Control', 'no-store').send(personas);
+      return personas;
     },
   );
 
@@ -104,9 +109,6 @@ export async function rutasTrazabilidad(app: App, d: AppDeps) {
         response: { 200: ConsultasDestinatariosResponse },
       },
     },
-    async (req, reply) => {
-      reply.header('Cache-Control', 'no-store');
-      return { consultas: await svc.consultas(req.query.desde, req.query.hasta) };
-    },
+    async (req) => ({ consultas: await svc.consultas(req.query.desde, req.query.hasta) }),
   );
 }

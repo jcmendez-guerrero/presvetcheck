@@ -11,6 +11,7 @@ import {
   uuid,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
+import type { CodigoEstadoRecepcion } from '@mmx/shared';
 import { createdOnly, pk, timestamps } from './common';
 import { distribuidor } from './config';
 
@@ -31,8 +32,8 @@ export const recepcion = pgTable(
     lecturaDocumento: jsonb(),
     documentoPath: text(),
     /** recargo_equivalencia (farmacia, por defecto) | nacional (solo IVA). */
-    regimen: text().notNull().default('recargo_equivalencia'),
-    estado: text().notNull().default('ABIERTA'), // ABIERTA | FINALIZADA | SINCRONIZADA | ERROR_SINCRONIZACION | DESCARTADA
+    regimen: text().$type<'recargo_equivalencia' | 'nacional'>().notNull().default('recargo_equivalencia'),
+    estado: text().$type<CodigoEstadoRecepcion>().notNull().default('ABIERTA'),
     /** Recepción abierta descartada (no se borra: queda con quién, cuándo y por qué). */
     descartadaAt: timestamp({ withTimezone: true }),
     descartadaPor: text(),
@@ -44,6 +45,8 @@ export const recepcion = pgTable(
     costeProveedor: boolean().notNull().default(false),
     /** Finalizada enviando también los «otros productos» (specs/019); los de recepciones anteriores no se envían nunca. */
     productosSiweb: boolean().notNull().default(false),
+    /** La incrementa cada cambio (specs/028, R11). */
+    version: integer().notNull().default(0),
     ...timestamps,
   },
   (t) => [index().on(t.estado)],
@@ -58,7 +61,7 @@ export const recepcionLinea = pgTable(
       .notNull()
       .references(() => recepcion.id),
     numero: integer().notNull(),
-    tipo: text().notNull().default('medicamento'), // medicamento | producto
+    tipo: text().$type<'medicamento' | 'producto'>().notNull().default('medicamento'),
     cn: text(),
     nregistro: text(),
     nombreFarmaco: text().notNull(),
